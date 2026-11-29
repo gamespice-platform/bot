@@ -4,6 +4,8 @@ extends RefCounted
 ## (GSBotArms.drops_of, then the loop), to the bit: drop sets that come and go over a catalogue with unknown weapons,
 ## infinite ones, odd caps, rounds as int, float or missing, entries the pack refuses (it then falls back), with and
 ## without a game rater, every third pack on a worker thread; ids, positions and rows must agree byte for byte.
+## A world wired once and kept across the steps must hand back its last table, the same object, while the drops'
+## revision, the catalogue and the definitions read stand still, and a fresh pack's bytes after any of them changes.
 
 const STEPS := 3000
 
@@ -16,6 +18,7 @@ class Def:
 	var infinite_reserve := false
 	var use_interval_ticks := 1
 	var tuning: Variant = null
+	var revision := 0
 
 	func reserve_cap() -> int:
 		return cap
@@ -43,9 +46,13 @@ class Arsenal:
 class Drops:
 	extends RefCounted
 	var list: Array = []
+	var rev := 0
 
 	func snapshot() -> Array:
 		return list
+
+	func revision() -> int:
+		return rev
 
 
 ## An empty string when every pack matched, else what differed; [param stats] gets the counts.
@@ -65,10 +72,17 @@ static func run(stats: Dictionary) -> String:
 	var refused := 0
 	var worker := 0
 	var rows := 0
+	# The kept world: its own catalogue swaps come from another die, so the parity sequence is the one it always was.
+	var kept := GSBotWorld.new()
+	GSBotArms.wire(kept, func() -> Object: return drops, func() -> Object: return arsenal, rater)
+	var swap_dice := RandomNumberGenerator.new()
+	swap_dice.seed = 43
+	var reuse := {"reused": 0, "touched": 0, "swapped": 0}
 	for t in STEPS:
 		if t % 500 == 0:
 			arsenal.catalogue = _catalogue(dice)
 		_shuffle(drops.list, dice)
+		drops.rev += 1
 		var rated := rater if t % 2 == 0 else Callable()
 		var a := GSBotWorld.new()
 		var b := GSBotWorld.new()
@@ -98,6 +112,10 @@ static func run(stats: Dictionary) -> String:
 			return "drops pack %d: native %s %s %s, script %s %s %s" % [t, n.ids, n.at, n.rows, want.ids, want.at, want.rows]
 		packs += 1
 		rows += want.ids.size()
+		var kept_failed := _kept_step(kept, t, drops, arsenal, rater, swap_dice, reuse)
+		GSBotWorld.native_drops = was
+		if kept_failed != "":
+			return kept_failed
 	if native < STEPS / 2 or refused < 20 or rows < STEPS * 3:
 		return "too little packed to compare: %d native, %d refused, %d rows over %d packs" % [native, refused, rows, STEPS]
 	stats["packs"] = packs
@@ -105,6 +123,57 @@ static func run(stats: Dictionary) -> String:
 	stats["refused"] = refused
 	stats["rows"] = rows
 	stats["worker"] = worker
+	if reuse["reused"] < STEPS / 4 or reuse["touched"] < 10 or reuse["swapped"] < 3:
+		return "too little reuse to trust: %s over %d steps" % [reuse, STEPS]
+	stats.merge(reuse)
+	return ""
+
+
+## Step [param t] of the kept world: a new contacts version after the drops changed must pack afresh; another with
+## nothing changed must hand back the same table; one after a definition was edited in place ([code]revision[/code]
+## bumped) or the catalogue swapped must pack afresh. Every table must equal a fresh world's to the byte.
+static func _kept_step(kept: GSBotWorld, t: int, drops: Drops, arsenal: Arsenal, rater: Callable,
+		swap_dice: RandomNumberGenerator, reuse: Dictionary) -> String:
+	GSBotWorld.native_drops = true
+	kept.contacts_version = t * 2
+	var before: GSBotWorld.DropTable = kept.drop_table()
+	var failed := _same_as_fresh(before, drops, arsenal, rater, "kept world after a change, step %d" % t)
+	if failed != "":
+		return failed
+	var edited := ""
+	if t % 500 == 250:
+		arsenal.catalogue = _catalogue(swap_dice)
+		edited = "swapped"
+	elif t % 7 == 0:
+		for d: Dictionary in drops.list:
+			var def: Def = arsenal.catalogue.get_def(StringName(d["state"]["id"]))
+			if def != null:
+				def.magazine = (def.magazine + 5) % 41
+				def.revision += 1
+				edited = "touched"
+				break
+	kept.contacts_version = t * 2 + 1
+	var after: GSBotWorld.DropTable = kept.drop_table()
+	failed = _same_as_fresh(after, drops, arsenal, rater, "kept world, %s, step %d" % [edited if edited != "" else "nothing changed", t])
+	if failed != "":
+		return failed
+	if not before.native:
+		return ""
+	if edited == "" and after != before:
+		return "kept world packed again with nothing changed, step %d" % t
+	if edited != "" and after == before:
+		return "kept world reused its table after the catalogue was %s, step %d" % [edited, t]
+	reuse["reused" if edited == "" else edited] += 1
+	return ""
+
+
+static func _same_as_fresh(got: GSBotWorld.DropTable, drops: Drops, arsenal: Arsenal, rater: Callable, what: String) -> String:
+	var fresh := GSBotWorld.new()
+	fresh.contacts_version = 0
+	GSBotArms.wire(fresh, func() -> Object: return drops, func() -> Object: return arsenal, rater)
+	var want := fresh.drop_table()
+	if [var_to_bytes(got.ids), var_to_bytes(got.at), var_to_bytes(got.rows)] != [var_to_bytes(want.ids), var_to_bytes(want.at), var_to_bytes(want.rows)]:
+		return "%s: kept %s %s %s, fresh %s %s %s" % [what, got.ids, got.at, got.rows, want.ids, want.at, want.rows]
 	return ""
 
 

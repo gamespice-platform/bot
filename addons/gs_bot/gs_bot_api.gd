@@ -70,5 +70,6 @@ extends RefCounted
 # 53: GSBotBrain.think_mt_row / think_mt_mind / think_mt_put / think_mt_available, mt_hits / mt_misses: the threaded native perceive pass (gs-sim GSSimBotThinkMt.perceive_all).
 # 54: GSBotWorld.scan_every (the perception stride: a brain with no visible target scans for one every that many thinks; 1, the default, every think).
 # 55: GSBotWorld.pair_sight (one eye-to-eye ray per pair of bodies per tick, shared by both bots, native and script) and GSBotWorld.sight_grid (the native scan's cell size).
-const LEVEL := 55
+# 56: GSBotWorld.drop_table_key_fn, DropTable.key/native and GSBotArms.drop_table_key (GSBotArms.wire keys the native drop table on the drops' revision(), the catalogue and the definitions read, and drop_table() hands back the last table while the key holds).
+const LEVEL := 56
 const OLDEST := 1

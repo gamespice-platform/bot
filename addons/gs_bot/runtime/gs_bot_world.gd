@@ -349,6 +349,10 @@ class DropTable:
 	var at := PackedVector3Array()
 	## Per drop: slot, value, ammo, read as [method GSBotPickup.gain] reads them.
 	var rows := PackedFloat64Array()
+	## [member GSBotWorld.drop_table_key_fn]'s answer when this was packed (-1: none, never reused).
+	var key := -1
+	## Packed by [member GSBotWorld.drop_table_fn] (natively); only such a table is reused under an unchanged key.
+	var native := false
 
 
 var _drop_table: DropTable = null
@@ -356,6 +360,12 @@ var _drop_table: DropTable = null
 ## in script); [method GSBotArms.wire] sets it to [method GSBotArms.pack_drops]. A game that sets [member drops_fn]
 ## itself leaves this empty.
 var drop_table_fn: Callable = Callable()
+## [code]drop_table_key_fn.call() -> int[/code]: a number that changes whenever [member drop_table_fn]'s pack could
+## (a drop added, removed, moved or its ammunition changed, another drops node or catalogue, a definition edited), or
+## -1 when it cannot tell. Under an unchanged key [method drop_table] keeps the last native pack for a new
+## [member contacts_version] instead of packing again. [method GSBotArms.wire] sets it when the drops have a
+## [code]revision()[/code] (gs-weapon's GSWeaponDrops, API 60); empty, every version packs.
+var drop_table_key_fn: Callable = Callable()
 ## Whether [method drop_table] may take [member drop_table_fn]'s native pack (the same columns to the bit); off, it
 ## packs [method drops] in script.
 static var native_drops := true
@@ -370,13 +380,22 @@ func drop_table() -> DropTable:
 	_drop_lock.lock()
 	var t := _drop_table
 	if t == null or t.version != contacts_version:
+		var native := native_drops and drop_table_fn.is_valid()
+		var key: int = drop_table_key_fn.call() if native and drop_table_key_fn.is_valid() else -1
+		if t != null and t.native and key >= 0 and key == t.key:
+			# Nothing the pack reads changed: the same columns (readers only read them).
+			t.version = contacts_version
+			_drop_lock.unlock()
+			return t
 		t = DropTable.new()
 		t.version = contacts_version
-		var packed: Variant = drop_table_fn.call() if native_drops and drop_table_fn.is_valid() else null
+		var packed: Variant = drop_table_fn.call() if native else null
 		if packed is Array:
 			t.ids = packed[0]
 			t.at = packed[1]
 			t.rows = packed[2]
+			t.key = key
+			t.native = true
 		else:
 			for d: Dictionary in drops():
 				t.ids.push_back(int(d["id"]))

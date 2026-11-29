@@ -84,7 +84,39 @@ static func drops_of(drops: Object, arsenal: Object, rater: Callable = Callable(
 ## [param arsenal_source] any arsenal whose catalogue knows the weapons.
 static func wire(world: GSBotWorld, drops_source: Callable, arsenal_source: Callable, rater: Callable = Callable()) -> void:
 	world.drops_fn = func() -> Array: return drops_of(drops_source.call(), arsenal_source.call(), rater)
-	world.drop_table_fn = func() -> Variant: return pack_drops(drops_source.call(), arsenal_source.call(), rater)
+	# What the last pack read of each weapon: id -> [definition, its revision]; the key checks them still hold.
+	var seen := {}
+	world.drop_table_fn = func() -> Variant: return pack_drops(drops_source.call(), arsenal_source.call(), rater, seen)
+	# [drops instance id, catalogue instance id, drops revision, key]
+	var last := [0, 0, -1, 0]
+	world.drop_table_key_fn = func() -> int: return drop_table_key(drops_source.call(), arsenal_source.call(), seen, last)
+
+
+## [member GSBotWorld.drop_table_key_fn] as [method wire] sets it: a key that changes when the drops object, its
+## [code]revision()[/code], the catalogue object, or a definition the last pack read (another object under the id, or
+## its [code]revision[/code] after [code]touch()[/code]) changed; -1 when the drops have no [code]revision()[/code].
+## A rater's value is taken to depend on the definition alone, as [method rate]'s does.
+static func drop_table_key(drops: Object, arsenal: Object, seen: Dictionary, last: Array) -> int:
+	if drops == null or not drops.has_method(&"revision"):
+		return -1
+	var catalogue: Object = arsenal.get("catalogue") if arsenal != null else null  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
+	if catalogue == null:
+		return -1
+	var rev: int = drops.call(&"revision")  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
+	var same := int(last[0]) == drops.get_instance_id() and int(last[1]) == catalogue.get_instance_id() and int(last[2]) == rev
+	if same:
+		for id: Variant in seen:
+			var held: Array = seen[id]
+			var def: Object = catalogue.call("get_def", StringName(id))  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
+			if def != held[0] or (def != null and def.get("revision") != held[1]):  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
+				same = false
+				break
+	if not same:
+		last[0] = drops.get_instance_id()
+		last[1] = catalogue.get_instance_id()
+		last[2] = rev
+		last[3] = int(last[3]) + 1
+	return int(last[3])
 
 
 ## gs-sim's native drop pack, reached by name (GSSimBotDrops.pack).
@@ -96,7 +128,7 @@ static var _drops_known := -1
 ## [method drops_of] as [GSBotWorld]'s drop table columns ([code][ids, at, rows][/code]) in one native call
 ## (GSSimBotDrops.pack): the same columns to the bit, each weapon read once per pack rather than once per drop.
 ## null when the library has no pack or refuses an entry; the world then packs [method drops_of] in script.
-static func pack_drops(drops: Object, arsenal: Object, rater: Callable = Callable()) -> Variant:
+static func pack_drops(drops: Object, arsenal: Object, rater: Callable = Callable(), seen: Variant = null) -> Variant:
 	if _drops_known < 0:
 		_drops_known = 1 if ClassDB.class_exists(DROPS_CLASS) and ClassDB.class_has_method(DROPS_CLASS, &"pack") else 0
 	if _drops_known == 0:
@@ -105,8 +137,12 @@ static func pack_drops(drops: Object, arsenal: Object, rater: Callable = Callabl
 	if drops == null or catalogue == null:
 		return [PackedInt64Array(), PackedVector3Array(), PackedFloat64Array()]
 	# What drops_of reads of a weapon: slot, value, the rounds when full ([method ammo_fraction]) and whether infinite.
+	if seen is Dictionary:
+		(seen as Dictionary).clear()
 	var def_row := func(id: Variant) -> PackedFloat64Array:
 		var def: Object = catalogue.call("get_def", StringName(id))  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
+		if seen is Dictionary:
+			seen[id] = [def, def.get("revision") if def != null else null]  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
 		if def == null:
 			return PackedFloat64Array()
 		var infinite := bool(def.get("infinite_reserve"))  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
