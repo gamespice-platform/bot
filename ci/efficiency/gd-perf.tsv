@@ -26,15 +26,11 @@ addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::alloc	3
 addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::dynamic_call	1
 addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::untyped_array	1
 addons/gs_bot/runtime/gs_bot_arms.gd::wire::dynamic_call	2
-addons/gs_bot/runtime/gs_bot_brain.gd::_candidates::alloc	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_candidates::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_candidates_native::alloc	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_candidates_native::dynamic_call	3
-addons/gs_bot/runtime/gs_bot_brain.gd::_choose::alloc	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_choose::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_contact::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_every::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_hear::dynamic_call	3
 addons/gs_bot/runtime/gs_bot_brain.gd::_hear::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_hear_native::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_perceive::alloc	1
