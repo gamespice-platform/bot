@@ -53,7 +53,7 @@ var body_above: int = 24
 var _view_cos: float = cos(deg_to_rad(60.0))
 var _eyes := PackedVector3Array()
 var _looks := PackedVector3Array()
-var _pinned: Dictionary = {}
+var _pinned: Dictionary[int, bool] = {}
 var _on: bool = false
 var _body_on: bool = false
 ## Answers of [method period] since the tier was made, by reason, for a profile: off, engaged, pinned, close, view,
@@ -71,6 +71,10 @@ var native: bool = true
 var _native: Object = null
 var _use: bool = false
 var _native_pinned: int = 0
+## Whether the native tier knows max_period (older builds do not); asked once in _init, not every begin.
+var _native_caps := false
+## [method begin]'s settings for the native tier, written in place each tick (a fresh array per begin otherwise).
+var _config := PackedFloat64Array()
 var _warned := false
 const _REASONS: Array[StringName] = [&"off", &"engaged", &"pinned", &"close", &"view", &"idle_view", &"engaged_far", &"near", &"far"]
 
@@ -78,6 +82,8 @@ const _REASONS: Array[StringName] = [&"off", &"engaged", &"pinned", &"close", &"
 func _init() -> void:
 	if ClassDB.class_exists(&"GSSimThinkTier"):
 		_native = ClassDB.instantiate(&"GSSimThinkTier")
+		_native_caps = _native != null and _native.has_method(&"max_period")
+		_config.resize(16)
 
 
 ## Whether the native tier answers this tick.
@@ -101,11 +107,26 @@ func begin(players: int, eyes: PackedVector3Array, looks: PackedVector3Array, bo
 	_flush()
 	if max_period < 0 and not _warned:
 		_warned = true
-		push_error("GSBotThinkTier.max_period %d is negative (0 is unlimited); the periods are held to nothing" % max_period)
-	_use = native and _native != null and (max_period == DEFAULT_MAX_PERIOD or _native.has_method(&"max_period"))
+		push_error("GSBotThinkTier.max_period %d is negative (0 is unlimited); the periods are held to nothing" % max_period)  # perf-lint: allow string_build once per tier, behind _warned
+	_use = native and _native != null and (max_period == DEFAULT_MAX_PERIOD or _native_caps)
 	if _use:
-		_use = _native.configure(PackedFloat64Array([above, near_every, far_every, far_range, close_range, nearest, engaged_far_every,
-			engaged_range, idle_view_every, load_scale, view_range, _view_cos, body_near_every, body_far_every, body_above, max_period])) != false
+		_config[0] = above
+		_config[1] = near_every
+		_config[2] = far_every
+		_config[3] = far_range
+		_config[4] = close_range
+		_config[5] = nearest
+		_config[6] = engaged_far_every
+		_config[7] = engaged_range
+		_config[8] = idle_view_every
+		_config[9] = load_scale
+		_config[10] = view_range
+		_config[11] = _view_cos
+		_config[12] = body_near_every
+		_config[13] = body_far_every
+		_config[14] = body_above
+		_config[15] = max_period
+		_use = _native.configure(_config) != false
 	if _use:
 		_native_pinned = _native.begin(players, eyes, looks, bot_ids, bot_positions)
 		return

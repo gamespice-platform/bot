@@ -24,28 +24,29 @@ static func solve(muzzle: Vector3, target: Vector3, velocity: Vector3, tuning: V
 	for i in 5:
 		var flat := Vector2(aim.x - muzzle.x, aim.z - muzzle.z).length()
 		var h := aim.y - muzzle.y
-		var sol := _pitch(v0, g, drag, flat, h)
-		if sol.is_empty():
+		var pitch := _pitch(v0, g, drag, flat, h)
+		if is_nan(pitch):
 			return target
-		t = sol[1]
+		t = _height_at(v0, g, drag, pitch, flat).y
 		aim = target + velocity * t
 	var r := Vector2(aim.x - muzzle.x, aim.z - muzzle.z).length()
 	if r < 0.001:
 		return target
 	var last := _pitch(v0, g, drag, r, aim.y - muzzle.y)
-	if last.is_empty():
+	if is_nan(last):
 		return target
-	return Vector3(aim.x, muzzle.y + tan(last[0]) * r, aim.z)
+	return Vector3(aim.x, muzzle.y + tan(last) * r, aim.z)
 
 
-## Launch pitch (radians, absolute) that reaches horizontal [param r] at height [param h], and the
-## flight time; empty when out of reach.
-static func _pitch(v0: float, g: float, drag: float, r: float, h: float) -> Array:
+## Launch pitch (radians, absolute) that reaches horizontal [param r] at height [param h]; NAN when out
+## of reach. A float, not [pitch, time]: no array per call, and the pitch keeps its 64-bit precision (a
+## Vector2 would round it). Callers that need the flight time ask _height_at, which is deterministic.
+static func _pitch(v0: float, g: float, drag: float, r: float, h: float) -> float:
 	var lo := -0.6
 	var hi := 1.0
 	var at_hi := _height_at(v0, g, drag, hi, r)
 	if is_nan(at_hi.x) or at_hi.x < h:
-		return []
+		return NAN
 	for i in 24:
 		var mid := (lo + hi) * 0.5
 		var res := _height_at(v0, g, drag, mid, r)
@@ -55,8 +56,8 @@ static func _pitch(v0: float, g: float, drag: float, r: float, h: float) -> Arra
 			hi = mid
 	var best := _height_at(v0, g, drag, hi, r)
 	if is_nan(best.x) or absf(best.x - h) > 0.25 + r * 0.01:
-		return []
-	return [hi, best.y]
+		return NAN
+	return hi
 
 
 ## (height, time) when a bullet launched at [param pitch] passes horizontal [param r]; (NAN, NAN) if it

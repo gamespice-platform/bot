@@ -289,7 +289,7 @@ func track(eye: Vector3, point: Vector3, velocity: Vector3, now: float, dt: floa
 			_vel_est = velocity
 		aim += (_vel_est - velocity) * LAG_REACH
 	if aim_solver.is_valid():
-		aim = aim_solver.call(eye, aim, velocity)
+		aim = aim_solver.call(eye, aim, velocity)  # perf-lint: allow dynamic_call game-injected solver Callable; no typed target to call instead
 	elif projectile_speed > 0.0:
 		aim += velocity * (eye.distance_to(aim) / projectile_speed) * p.prediction
 	var want := angles_to(eye, aim)
