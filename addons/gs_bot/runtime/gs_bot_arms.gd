@@ -84,7 +84,10 @@ static func drops_of(drops: Object, arsenal: Object, rater: Callable = Callable(
 ## [param arsenal_source] any arsenal whose catalogue knows the weapons.
 static func wire(world: GSBotWorld, drops_source: Callable, arsenal_source: Callable, rater: Callable = Callable()) -> void:
 	world.drops_fn = func() -> Array: return drops_of(drops_source.call(), arsenal_source.call(), rater)
-	world.drop_table_fn = DropPacker.new(drops_source, arsenal_source, rater).table
+	# A lambda holds the packer: a bound method Callable would not keep the RefCounted alive, and the world would
+	# silently fall back to the script pack.
+	var packer := DropPacker.new(drops_source, arsenal_source, rater)
+	world.drop_table_fn = func() -> Variant: return packer.table()
 
 
 ## [member GSBotWorld.drop_table_fn] as [method wire] sets it: [method pack_drops] of the sources, handing back the
