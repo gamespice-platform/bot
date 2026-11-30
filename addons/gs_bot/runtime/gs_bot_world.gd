@@ -150,7 +150,7 @@ static func rows_of(all: Array) -> Array:
 
 
 func contacts() -> Array:
-	return contacts_fn.call() if contacts_fn.is_valid() else []
+	return contacts_fn.call() if contacts_fn.is_valid() else []  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 ## Whether GameSpice Sim's native sight scan is loaded (never on the web, where no extension is).
@@ -296,13 +296,13 @@ func line_of_sight(from: Vector3, to: Vector3) -> bool:
 		var b: Dictionary = sight_blockers[id]
 		if segment_hits_sphere(from, to, b["center"], float(b["radius"])):
 			return false
-	return bool(line_of_sight_fn.call(from, to)) if line_of_sight_fn.is_valid() else true
+	return bool(line_of_sight_fn.call(from, to)) if line_of_sight_fn.is_valid() else true  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 ## What a native mind asks sight through (`(from, to) -> bool`): [method line_of_sight] here. A game whose line_of_sight is one engine ray may hand a native one (GameSpice Sim's `GSSimSightRay.clear`), which the mind asks with no call into script.
 ## It must answer to the bit as the game's line_of_sight does. Asked once per native perceive, so the game may switch it from tick to tick.
 func sight_callable() -> Callable:
-	return Callable(self, &"line_of_sight")
+	return Callable(self, &"line_of_sight")  # perf-lint: allow dynamic_call by name so a subclass's line_of_sight answers; once per native perceive
 
 
 ## Changes whenever a sight blocker is added or removed, so cached sight results can be dropped.
@@ -338,7 +338,7 @@ static func segment_hits_sphere(from: Vector3, to: Vector3, center: Vector3, rad
 
 
 func drops() -> Array:
-	return drops_fn.call() if drops_fn.is_valid() else []
+	return drops_fn.call() if drops_fn.is_valid() else []  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 ## [method drops] as packed columns, for a native pickup choice (GSSimBotMind.pickup_choose).
@@ -372,7 +372,7 @@ func drop_table() -> DropTable:
 	if t == null or t.version != contacts_version:
 		t = DropTable.new()
 		t.version = contacts_version
-		var packed: Variant = drop_table_fn.call() if native_drops and drop_table_fn.is_valid() else null
+		var packed: Variant = drop_table_fn.call() if native_drops and drop_table_fn.is_valid() else null  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 		if packed is Array:
 			t.ids = packed[0]
 			t.at = packed[1]
@@ -390,29 +390,29 @@ func drop_table() -> DropTable:
 
 
 func wall_ahead(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
-	return wall_fn.call(from, dir, reach) if wall_fn.is_valid() else {}
+	return wall_fn.call(from, dir, reach) if wall_fn.is_valid() else {}  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 ## The nearest standable point to [param at], or [constant Vector3.INF] when the game has none.
 func walkable_near(at: Vector3) -> Vector3:
-	return walkable_fn.call(at) if walkable_fn.is_valid() else Vector3.INF
+	return walkable_fn.call(at) if walkable_fn.is_valid() else Vector3.INF  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 func waypoints() -> PackedVector3Array:
-	var out := waypoints_fn.call() if waypoints_fn.is_valid() else PackedVector3Array()
+	var out := waypoints_fn.call() if waypoints_fn.is_valid() else PackedVector3Array()  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 	out.append_array(extra_waypoints)
 	return out
 
 
 func route(from: Vector3, to: Vector3) -> PackedVector3Array:
-	return route_fn.call(from, to) if route_fn.is_valid() else PackedVector3Array()
+	return route_fn.call(from, to) if route_fn.is_valid() else PackedVector3Array()  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 ## A route that may ride: see [member route_detail_fn]. A subclass that overrides [method route]
 ## and not this gets its corners, all walked.
 func route_detail(from: Vector3, to: Vector3) -> Dictionary:
 	if route_detail_fn.is_valid():
-		return route_detail_fn.call(from, to)
+		return route_detail_fn.call(from, to)  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 	var points := route(from, to)
 	var rides := PackedInt32Array()
 	rides.resize(points.size())
@@ -425,11 +425,11 @@ var ladder_fn := Callable()
 
 
 func ladder(ride_id: int) -> Dictionary:
-	return ladder_fn.call(ride_id) if ladder_fn.is_valid() else {}
+	return ladder_fn.call(ride_id) if ladder_fn.is_valid() else {}  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 func projectile_speed(shooter: GSBotContact) -> float:
-	return float(projectile_speed_fn.call(shooter)) if projectile_speed_fn.is_valid() else 0.0
+	return float(projectile_speed_fn.call(shooter)) if projectile_speed_fn.is_valid() else 0.0  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
 ## Records a sound. [param loudness] scales every bot's hearing distance: 1 a gunshot, about
@@ -437,7 +437,14 @@ func projectile_speed(shooter: GSBotContact) -> float:
 func emit_sound(position: Vector3, loudness: float, source: int, now: float) -> void:
 	_seq += 1
 	sounds.append({"position": position, "loudness": loudness, "source": source, "at": now, "seq": _seq})
-	_sound_rows.append_array([float(_seq), float(source), position.x, position.y, position.z, loudness, now])
+	# One push per field: append_array([...]) built a throwaway array per sound.
+	_sound_rows.push_back(float(_seq))
+	_sound_rows.push_back(float(source))
+	_sound_rows.push_back(position.x)
+	_sound_rows.push_back(position.y)
+	_sound_rows.push_back(position.z)
+	_sound_rows.push_back(loudness)
+	_sound_rows.push_back(now)
 	_prune(now)
 
 
