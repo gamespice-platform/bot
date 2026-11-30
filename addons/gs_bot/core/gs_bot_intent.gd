@@ -58,9 +58,9 @@ var state: StringName = &"roam"
 func write_move(command: Object, air_jump_button: String = "") -> void:
 	if command == null:
 		return
-	command.set(&"yaw", yaw)
-	command.set(&"pitch", pitch)
-	command.set(&"move", move.limit_length(1.0))
+	command.set(&"yaw", yaw)  # perf-lint: allow dynamic_call duck-typed command: set() leaves a command without the field alone
+	command.set(&"pitch", pitch)  # perf-lint: allow dynamic_call duck-typed command: set() leaves a command without the field alone
+	command.set(&"move", move.limit_length(1.0))  # perf-lint: allow dynamic_call duck-typed command: set() leaves a command without the field alone
 	_button(command, "BUTTON_CROUCH", crouch)
 	_button(command, "BUTTON_JUMP", jump)
 	_button(command, "BUTTON_WALK", walk)
@@ -73,28 +73,35 @@ func write_move(command: Object, air_jump_button: String = "") -> void:
 func write_fire(command: Object, throw_button: String = "") -> void:
 	if command == null:
 		return
-	command.set(&"yaw", yaw)
-	command.set(&"pitch", pitch)
+	command.set(&"yaw", yaw)  # perf-lint: allow dynamic_call duck-typed command: set() leaves a command without the field alone
+	command.set(&"pitch", pitch)  # perf-lint: allow dynamic_call duck-typed command: set() leaves a command without the field alone
 	_button(command, "BUTTON_USE", use)
 	_button(command, "BUTTON_ATTACK", fire)
 	if throw_button != "":
 		_button(command, throw_button, throw)
 
 
-## Script -> its constant map: get_script_constant_map builds a new Dictionary per call, six times per bot per tick.
-static var _constants: Dictionary = {}
+## Script -> its constant map, or an empty map when the script's commands have no set_button: get_script_constant_map
+## builds a new Dictionary per call and has_method walks the script, six times per bot per tick, so each is asked once per script.
+static var _constants: Dictionary[Script, Dictionary] = {}
 
 
 static func _button(command: Object, constant: String, pressed: bool) -> void:
-	var script: Variant = command.get_script()
-	if not (script is Script) or not command.has_method(&"set_button"):
+	var script := command.get_script() as Script
+	if script == null:
 		return
-	var constants: Variant = _constants.get(script)
-	if constants == null:
-		constants = (script as Script).get_script_constant_map()
-		_constants[script] = constants
-	if (constants as Dictionary).has(constant):
-		command.call(&"set_button", int(constants[constant]), pressed)
+	var known: Variant = _constants.get(script)
+	var constants: Dictionary = known if known != null else _learn(script, command)  # perf-lint: allow untyped_array the engine's constant map is a bare Dictionary
+	if constants.has(constant):
+		var cmd: Variant = command
+		cmd.set_button(int(constants[constant]), pressed)
+
+
+static func _learn(script: Script, command: Object) -> Dictionary:  # perf-lint: allow untyped_array the engine's constant map is a bare Dictionary
+	var answers := command.has_method(&"set_button")  # perf-lint: allow dynamic_call once per command script
+	var constants: Dictionary = script.get_script_constant_map() if answers else {}  # perf-lint: allow untyped_array the engine's constant map is a bare Dictionary
+	_constants[script] = constants
+	return constants
 
 
 ## The direction the intent looks along, -Z forward at yaw 0.

@@ -384,7 +384,8 @@ func _perceive(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile,
 		if p.hesitate > 0.0:
 			_hesitate_until = now + p.hesitate * (0.3 + 0.7 * _rng.next_unit())
 		style.engage()
-		GSLog.trace(CHANNEL, "bot acquires a target", {"bot": id, "target": chosen.id})
+		if GSLog.enabled(GSLog.Level.TRACE, CHANNEL):
+			GSLog.trace(CHANNEL, "bot acquires a target", {"bot": id, "target": chosen.id})  # perf-lint: allow alloc behind GSLog.enabled
 
 	_visible = true
 	target_id = chosen.id
@@ -586,14 +587,16 @@ static func _every(world: GSBotWorld, all: Array) -> Array:
 func _candidates_native(senses: Object, world: GSBotWorld, me: GSBotContact, p: GSBotProfile, eye: Vector3, forward: Vector3, half: float, scores: PackedFloat32Array) -> Array[GSBotContact]:
 	var cand := _cand
 	cand.clear()
-	var idx: PackedInt32Array = senses.call(&"candidates", me.id, me.team, eye, forward, half, p.sight, CLOSE_NOTICE, target_id, _visible)
-	if senses.call(&"target_dead"):
+	# Called on a Variant: one method lookup per call, where Object.call adds a second.
+	var scan: Variant = senses
+	var idx: PackedInt32Array = scan.candidates(me.id, me.team, eye, forward, half, p.sight, CLOSE_NOTICE, target_id, _visible)
+	if scan.target_dead():
 		_target_down()
 	if idx.is_empty():
 		return cand
 	for i in idx:
 		cand.append(world.sensed_at(i))
-	scores.append_array(senses.call(&"scores"))
+	scores.append_array(scan.scores())
 	return cand
 
 
@@ -625,7 +628,7 @@ func _sees(world: GSBotWorld, eye: Vector3, c: GSBotContact, now: float) -> bool
 		var first := world.sees_body(_me_id, eye, c)
 		if t_sight2:
 			GSBotClock.add(_clock, GSBotClock.Q_SIGHT, t_sight2)
-		_sight_cache[c.id] = [now, first, stamp]
+		_sight_cache[c.id] = [now, first, stamp]  # perf-lint: allow alloc once per body, then the row is written in place
 		return first
 	var row := held as Array
 	var at: float = row[0]
