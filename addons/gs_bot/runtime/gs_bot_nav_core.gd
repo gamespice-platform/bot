@@ -9,8 +9,7 @@ const CHANNEL := "gs.bot.nav"
 ## them). The radius rounds up to whole cells, so a body whose radius is not a multiple wants its own
 ## cell: 0.4064 m at 0.175 bakes as 0.525 m. Finer costs bake time on a big map.
 const CELL := 0.175
-## Read-only "no edges" default for graph lookups.
-const _NO_NEXT: Array = []
+const _NO_NEXT: Array = []  ## Read-only "no edges" default for graph lookups.
 const CELL_HEIGHT := 0.1
 
 ## The baked mesh, or null before [method bake].
