@@ -27,8 +27,10 @@ const GLANCE := 1.2
 ## a tick (up to two ray casts per enemy in the cone), and a person's eyes do not change their
 ## mind about a doorway in 40 ms either.
 const SIGHT_REUSE := 0.045
+## The route of a brain with no world: no corners.
+const NO_ROUTE: Dictionary = {}
 
-var _one: Array = [null]
+var _one: Array[GSBotContact] = [null]
 ## [method _choose]'s candidates and their scores, reused across thinks (the scans clear them).
 var _cand: Array[GSBotContact] = []
 var _scores := PackedFloat32Array()
@@ -65,7 +67,7 @@ var _scan_turn: int = 0
 var _me_id: int = 0
 
 ## Per target id: [time asked, answer] of the last line-of-sight test, see [constant SIGHT_REUSE].
-var _sight_cache: Dictionary = {}
+var _sight_cache: Dictionary[int, Array] = {}
 var _roll_stop: bool = false
 var _roll_crouch: bool = false
 var _roll_cover: bool = false
@@ -391,7 +393,7 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 	if goal != _route_goal:
 		_route_goal = goal
 		var t_route := Time.get_ticks_usec() if GSBotClock.on else 0
-		var detail := world.route_detail(me.position, goal) if world != null else {}
+		var detail: Dictionary = world.route_detail(me.position, goal) if world != null else NO_ROUTE  # perf-lint: allow untyped_array GSBotWorld.route_detail's public return is a bare Dictionary
 		if t_route:
 			GSBotClock.add(_clock, GSBotClock.Q_ROUTE, t_route)
 		_route = detail.get("points", PackedVector3Array())
