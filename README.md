@@ -1,4 +1,4 @@
-[![Bot - GameSpice addon](docs/banner.png)](https://moddingcommunity.com/a/96-gs-bot)
+[![Bot - GameSpice addon](https://raw.githubusercontent.com/gamespice-platform/bot/main/docs/banner.png)](https://moddingcommunity.com/a/96-gs-bot)
 
 Player bots for Godot 4.7+. A brain that plays like a person, difficulty presets, a pool of bot names and a roster that keeps the bot count right. Part of the [GameSpice](https://github.com/gamespice-platform) family and needs only [GameSpice Core](https://github.com/gamespice-platform/core).
 
