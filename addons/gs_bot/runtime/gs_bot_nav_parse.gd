@@ -7,6 +7,9 @@ extends RefCounted
 ## the identity) with each shape owner's transform taken relative to the bake root. The engine then writes the very
 ## triangles it would have written in one call; the selftest checks they are the same to the bit.
 ## A node the engine parses some other way (CSG, a GridMap, an obstacle that carves) falls back to the one call.
+## A group bake (the caller handed its bodies over) takes every shape and its place on the calling tick, and only the
+## engine's parse is sliced: a caller may pose doors open or add copies for the bake and undo it as soon as the call
+## returns, so a body read on a later frame would be baked where it stands then, or be gone.
 ## Nothing outside the nav names this script.
 
 ## Shape owners handed to the engine per parse call: fewer costs more calls, more overshoots the slice.
@@ -31,6 +34,14 @@ var _fallback: bool = false
 var _group := StringName()
 var _tops: Array[Node] = []
 var _done: bool = false
+## A group bake's shape owners as they stood on the calling tick: each one's transform relative to the bake root and
+## its shapes, in the engine's order; [member _snap_ends] is the index past each body's last owner.
+var _snapped: bool = false
+var _snap_xf: Array[Transform3D] = []
+var _snap_shapes: Array[Array] = []
+var _snap_ends := PackedInt32Array()
+var _snap_at: int = 0
+var _snap_body: int = 0
 
 
 ## Starts on [param root] with [param mesh]'s parse settings: [method step] then walks it.
@@ -52,6 +63,12 @@ func _init(root: Node3D, mesh: NavigationMesh) -> void:
 		_fallback = true
 	for i in range(_tops.size() - 1, -1, -1):
 		_stack.append(_tops[i])
+	if not _group.is_empty() and not _fallback:
+		_snapshot()
+		if _fallback:
+			# Still the calling tick, the caller's bodies still in the group and posed: the one call now.
+			NavigationServer3D.parse_source_geometry_data(mesh, _source, _root)
+			_done = true
 
 
 ## Whether all is parsed: [method source] is then the engine's own result.
@@ -72,13 +89,17 @@ func step(mesh: NavigationMesh, until_usec: int) -> bool:
 	_until_usec = until_usec
 	if not _fallback:
 		_root.get_tree().root.add_child(_host)
-		_walk()
+		if _snapped:
+			_walk_snapshot()
+		else:
+			_walk()
 		_host.get_parent().remove_child(_host)
 	if _fallback:
 		# One call over everything: what was merged so far is dropped, so nothing is parsed twice. The caller
 		# may have emptied its group since the parse began, so the nodes go back in it for the call.
 		_source.clear()
-		var regrouped := _tops.filter(func(top: Node) -> bool: return is_instance_valid(top) and not _group.is_empty() and not top.is_in_group(_group))
+		# Validity is checked on the Variant: a freed node in a typed parameter is a script error.
+		var regrouped := _tops.filter(func(top: Variant) -> bool: return is_instance_valid(top) and not _group.is_empty() and not (top as Node).is_in_group(_group))
 		for top: Node in regrouped:
 			top.add_to_group(_group)
 		NavigationServer3D.parse_source_geometry_data(mesh, _source, _root)
@@ -106,9 +127,11 @@ func _walk() -> void:
 		if _stack.is_empty():
 			_done = true
 			return
-		var node: Node = _stack.pop_back()
-		if not is_instance_valid(node):
+		# Checked on the Variant first: assigning a freed node to a typed variable is a script error.
+		var popped: Variant = _stack.pop_back()
+		if not is_instance_valid(popped):
 			continue
+		var node: Node = popped
 		# The engine's order: a node, then its children (internal ones too) in turn.
 		for i in range(node.get_child_count(true) - 1, -1, -1):
 			_stack.append(node.get_child(i, true))
@@ -119,6 +142,63 @@ func _walk() -> void:
 			_body = node
 			_owners = _body.get_shape_owners()
 			_next_owner = 0
+
+
+## Takes every shape owner the walk would reach, now: see [member _snap_xf]. A node parsed some other way sets
+## [member _fallback] instead.
+func _snapshot() -> void:
+	while not _stack.is_empty():
+		var popped: Variant = _stack.pop_back()
+		if not is_instance_valid(popped):
+			continue
+		var node: Node = popped
+		for i in range(node.get_child_count(true) - 1, -1, -1):
+			_stack.append(node.get_child(i, true))
+		if node.is_class("CSGShape3D") or node.is_class("GridMap") or node is NavigationObstacle3D:
+			_fallback = true
+			_stack.clear()
+			return
+		if not (node is StaticBody3D and (node as StaticBody3D).collision_layer & _mask != 0):
+			continue
+		var body := node as StaticBody3D
+		var at := body.global_transform
+		for owner_id in body.get_shape_owners():
+			if body.is_shape_owner_disabled(owner_id):
+				continue
+			var shapes: Array[Shape3D] = []
+			for s in body.shape_owner_get_shape_count(owner_id):
+				shapes.append(body.shape_owner_get_shape(owner_id, s))
+			_snap_xf.append(_inverse * (at * body.shape_owner_get_transform(owner_id)))
+			_snap_shapes.append(shapes)
+		if _snap_xf.size() > (0 if _snap_ends.is_empty() else _snap_ends[_snap_ends.size() - 1]):
+			_snap_ends.append(_snap_xf.size())
+	_snapped = true
+
+
+## [method _walk] over the snapshot: up to [constant CHUNK] owners of one body a parse call, at least one call.
+func _walk_snapshot() -> void:
+	var first := true
+	while first or not _past():
+		first = false
+		if _snap_body >= _snap_ends.size():
+			_done = true
+			return
+		var end := _snap_ends[_snap_body]
+		var taken := 0
+		while _snap_at < end and taken < CHUNK:
+			var held := _host.create_shape_owner(_host)
+			_host.shape_owner_set_transform(held, _snap_xf[_snap_at])
+			for shape: Shape3D in _snap_shapes[_snap_at]:
+				_host.shape_owner_add_shape(held, shape)
+			_snap_at += 1
+			taken += 1
+		if _snap_at >= end:
+			_snap_body += 1
+		_piece.clear()
+		NavigationServer3D.parse_source_geometry_data(_chunk_mesh, _piece, _host)
+		_source.merge(_piece)
+		for held in _host.get_shape_owners():
+			_host.remove_shape_owner(held)
 
 
 ## Up to [constant CHUNK] of the body's shape owners onto the host, parsed and merged, then taken off again.

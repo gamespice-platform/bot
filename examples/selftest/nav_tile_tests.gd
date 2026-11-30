@@ -166,6 +166,30 @@ func _same_source(a: NavigationMeshSourceGeometryData3D, b: NavigationMeshSource
 	return a.get_vertices() == b.get_vertices() and a.get_indices() == b.get_indices() and a.get_vertices().size() > 0
 
 
+## A caller poses a door open or adds a copy for the bake and undoes it as the call returns: the calling tick counts.
+func _check_parse_on_call(nav: GSBotNav, root: Node3D, agent: Dictionary) -> void:
+	var copy_body := (root.get_child(2) as Node3D).duplicate() as Node3D
+	root.add_child(copy_body)
+	copy_body.position += Vector3(0.0, 2.0, 0.0)
+	var posed: Array = [root.get_child(1), root.get_child(0), copy_body]
+	var _posed_set_up := nav._set_up(root, agent, 0, posed)
+	var at_call := NavigationMeshSourceGeometryData3D.new()
+	NavigationServer3D.parse_source_geometry_data(nav.mesh, at_call, root)
+	var posed_parser := NavParse.new(root, nav.mesh)
+	nav._ungroup(posed)
+	var moved := root.get_child(1) as Node3D
+	var was := moved.transform
+	moved.position += Vector3(0.0, 5.0, 0.0)
+	copy_body.free()
+	var posed_steps := 1
+	while not posed_parser.step(nav.mesh, Time.get_ticks_usec() + 1) and posed_steps < 100000:
+		posed_steps += 1
+	moved.transform = was
+	_check(_same_source(at_call, posed_parser.source()) and posed_steps > 2,
+		"bodies passed in are parsed as they stood on the call: one moved and a copy freed after it change nothing",
+		"%d/%d vertices in %d steps" % [at_call.get_vertices().size(), posed_parser.source().get_vertices().size(), posed_steps])
+
+
 ## The collider parse a slice per frame (API level 45): the engine's own triangles to the bit, a bake from it the same mesh.
 func _test_nav_parse_slices() -> void:
 	_section("nav parse slices: the sliced collider parse writes the engine's one-call triangles, and a background bake from it the same mesh")
@@ -183,6 +207,7 @@ func _test_nav_parse_slices() -> void:
 	var grouped := _parse_both(nav, root, agent, 0, some)
 	_check(_same_source(grouped[0], grouped[1]) and not (some[0] as Node).is_in_group(nav._group()),
 		"only the bodies passed in, in the engine's order, and the group is left empty", "%d vertices" % grouped[1].get_vertices().size())
+	_check_parse_on_call(nav, root, agent)
 	var csg: Node3D = ClassDB.instantiate("CSGBox3D") if ClassDB.class_exists("CSGBox3D") else null
 	if csg != null:
 		csg.set("use_collision", true)
