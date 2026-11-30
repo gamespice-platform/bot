@@ -28,3 +28,10 @@ addons/gs_bot/runtime/surf/gs_bot_surf_pilot*.gd
 addons/gs_bot/runtime/surf/gs_bot_surf_ride.gd
 # Run once: the model load and encode, the nav bake's set-up and its link/stitch build jobs.
 cold+: from_data|encode|_set_up|begin_edges|_run_edges|_step_stitches|_stitch_best|_stitch_links
+# Reporting reads (tests, profiles), not called by the tick.
+cold+: engagement
+# Nav bake, its cache, ride registration and the edge-finding jobs: once per map (the ride graph is cached until rides change).
+cold+: bake|_bake_now|bake_in_background|_parse_slice|_bake_parsed|_on_baked|_on_tile|_group|_planned|cache_path|_digest_of|_cache_load|_cache_store|_take_in|_rides_between_islands|add_ride
+cold+: find_drops|find_hops|find_stitches|_prep_step|_step_edges|_stitch_rim|_buried|_clear_fall|_drop_landing|spread_points
+# State hand-offs to a native mind: only when a different mind takes the state (first think, or a swap).
+cold+: _hand_to|_glance_hand_to
