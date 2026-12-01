@@ -71,5 +71,6 @@ extends RefCounted
 # 54: GSBotWorld.scan_every (the perception stride: a brain with no visible target scans for one every that many thinks; 1, the default, every think).
 # 55: GSBotWorld.pair_sight (one eye-to-eye ray per pair of bodies per tick, shared by both bots, native and script) and GSBotWorld.sight_grid (the native scan's cell size).
 # 56: GSBotArms.DropPacker (GSBotArms.wire's drop_table_fn hands back the same packed columns while the drops' revision(), the catalogue and the definitions read hold) and DropTable.native/packed (drop_table() keeps the last table for the same columns).
-const LEVEL := 56
+# 57: GSBotScheduleColumns (the bots' think schedules as packed columns, one row per bot: the ticks a think covers, its tick and the coast's views) and its gate (the bots that coast a tick and the view each holds; natively through GSSimBotSchedule.gate when the library has it, GSBotScheduleColumns.native_enabled; the same answer to the bit).
+const LEVEL := 57
 const OLDEST := 1

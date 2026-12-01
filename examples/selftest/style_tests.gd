@@ -163,3 +163,22 @@ func _test_intent_table() -> void:
 	n.finish(move_map, fire_map)
 	_check(n.digest() == t.digest(), "the native finish (%s) digests as the script one" % ("on" if GSBotIntentTable.native_available() else "absent, script both ways"))
 	_done()
+
+
+func _test_schedule_columns() -> void:
+	_section("schedule columns: the bots that coast a tick and their views, from packed rows")
+	var c := GSBotScheduleColumns.new()
+	c.reset(4)
+	c.set_row(0, 4, 10, Vector2(350.0, 5.0), Vector2(10.0, -5.0))
+	c.set_row(1, 1, 10, Vector2.ZERO, Vector2.ZERO)
+	c.set_row(2, 3, 11, Vector2(0.0, 0.0), Vector2(90.0, 30.0))
+	c.set_row(3, 5, 10, Vector2(0.0, 0.0), Vector2(1.0, 1.0))
+	c.clear_row(3)
+	var got := c.gate(12, false)
+	_check(got.size() == 6 and int(got[0]) == 0 and int(got[3]) == 2, "rows inside their think's ticks coast; every 1 and a blank row do not", str(got))
+	_check(is_equal_approx(got[1], 365.0) and is_equal_approx(got[2], -2.5), "the view turns the short way, (step + 1) / every of it", str(got))
+	_check(c.gate(14, false).size() == 0 and c.gate(10, false).size() == 0, "no row coasts on its think tick or once its ticks run out")
+	var s := c.gate(12, false).duplicate()
+	var n := c.gate(12)
+	_check(n == s, "the native gate (%s) answers as the script one" % ("on" if GSBotScheduleColumns.native_available() else "absent, script both ways"), "%s %s" % [n, s])
+	_done()
