@@ -1,6 +1,6 @@
-extends RefCounted
+extends "gs_bot_nav_rides.gd"
 
-## [GSBotNav]'s bake, cache, routes, ride edges and islands. Split out of gs_bot_nav.gd for file size;
+## [GSBotNav]'s bake, cache, routes and islands (ride edges in gs_bot_nav_rides.gd). Split out of gs_bot_nav.gd for file size;
 ## nothing outside the nav names this script.
 
 const CHANNEL := "gs.bot.nav"
@@ -60,14 +60,8 @@ var _baking: bool = false
 ## Bumped by [method clear]; a background bake started under another number is dropped.
 var _generation: int = 0
 
-var _map: RID = RID()
 var _synced: bool = false
 var _region: RID = RID()
-
-## Ride edges: `{"id", "from", "to", "cost", "rid"}`, linked into the map whenever it is baked.
-var _rides: Array[Dictionary] = []
-## Link RID -> ride id, for [method route].
-var _ride_of_link: Dictionary = {}
 
 ## Polygon index -> island, from [method islands]; empty until asked.
 var _island_of: PackedInt32Array = PackedInt32Array()
@@ -75,8 +69,6 @@ var _islands: Array[Dictionary] = []
 ## Polygon indices bucketed by [constant GSBotNavGeometry.ISLAND_CELL] cell over their bounds, built the first time [method polygon_at] asks.
 var _poly_grid: Dictionary = {}
 var _poly_grid_for := Vector2i.ZERO
-## Island -> islands one ride edge reaches, for [method joined]; null until asked.
-var _ride_graph: Variant = null
 ## Island -> per island 1 when rides (any number of them) reach it, built with [member _ride_graph]: [method joined] is a lookup.
 var _ride_reach: Dictionary[int, PackedByteArray] = {}
 
@@ -376,7 +368,7 @@ func _take_in() -> GSResult:
 ## Baked, and taken in by the navigation server, which happens on a later frame (it syncs its maps on the process frame), never during [method bake]: a query before then answers with the origin or fails.
 ## [method random_point] needs only the bake. False while [member held].
 func is_ready() -> bool:
-	return not held and _live()
+	return not held and not _settling and _live()
 
 
 func _live() -> bool:
@@ -478,6 +470,9 @@ func clear() -> void:
 	_map = RID()
 	_synced = false
 	_baking = false
+	_settling = false
+	_batching = false
+	_batch_dirty = false
 	held = false
 	_generation += 1
 	mesh = null
@@ -498,102 +493,8 @@ func _index_areas() -> void:
 		_areas.append(_total_area)
 
 
-# Ride edges.
-
 ## How far a ride edge's ends may be from the mesh and still join it, metres.
 const LINK_RADIUS := 1.5
-
-var _batching := false
-var _batch_dirty := false
-
-## Set while a game steps a [method begin_edges] job over frames: [method is_ready] answers false, so no
-## route is laid over a half-joined mesh, and bots start once it is cleared. [method clear] clears it.
-var held := false:
-	set(on):
-		var was := held
-		held = on
-		# joined() snaps through closest() only when ready, so a graph cached while held is stale
-		_ride_graph = null
-		if was and not on:
-			_link_pending()
-
-
-## Adds a one-way edge from [param from] to [param to] that is ridden, not walked (a surf ramp, a drop), under [param id]; [method route] crosses it when cheaper and says where. [param cost] scales its length. Kept across a re-bake; [method clear_rides] drops them.
-## It is a navigation link because the bake leaves out faces steeper than the slope limit, so surf maps are islands.
-func add_ride(from: Vector3, to: Vector3, id: int, cost: float = 1.0) -> void:
-	var ride := {"id": id, "from": from, "to": to, "cost": cost, "rid": RID()}
-	_rides.append(ride)
-	_ride_graph = null
-	# Held: the rides wait unlinked and go to the server together when the hold ends, as each link added
-	# dirties the map and the server re-syncs all of it in the next physics step, a frame's worth of work per slice.
-	if _map.is_valid() and not held:
-		_link(ride)
-		if _batching:
-			_batch_dirty = true
-		else:
-			NavigationServer3D.map_force_update(_map)
-
-
-## Holds back the server's map update until [method end_batch], for a run of [method add_ride] calls: each update costs time in the size of the whole map.
-func begin_batch() -> void:
-	_batching = true
-
-
-func end_batch() -> void:
-	_batching = false
-	if _batch_dirty and _map.is_valid():
-		NavigationServer3D.map_force_update(_map)
-	_batch_dirty = false
-
-
-## The ride edges added, as `{"id", "from", "to", "cost"}`.
-func rides() -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
-	for ride in _rides:
-		out.append({"id": ride["id"], "from": ride["from"], "to": ride["to"], "cost": ride["cost"]})
-	return out
-
-
-func clear_rides() -> void:
-	_ride_graph = null
-	_unlink_all()
-	_rides.clear()
-	if _map.is_valid():
-		NavigationServer3D.map_force_update(_map)
-
-
-## Sends the server the rides added while [member held], in one map update.
-func _link_pending() -> void:
-	if not _map.is_valid():
-		return
-	var any := false
-	for ride in _rides:
-		if not (ride["rid"] as RID).is_valid():
-			_link(ride)
-			any = true
-	if any:
-		NavigationServer3D.map_force_update(_map)
-	_batch_dirty = false
-
-
-func _link(ride: Dictionary) -> void:
-	var link := NavigationServer3D.link_create()
-	NavigationServer3D.link_set_map(link, _map)
-	NavigationServer3D.link_set_bidirectional(link, false)
-	NavigationServer3D.link_set_start_position(link, ride["from"])
-	NavigationServer3D.link_set_end_position(link, ride["to"])
-	NavigationServer3D.link_set_travel_cost(link, float(ride["cost"]))
-	ride["rid"] = link
-	_ride_of_link[link] = int(ride["id"])
-
-
-func _unlink_all() -> void:
-	for ride in _rides:
-		var rid: RID = ride["rid"]
-		if rid.is_valid():
-			NavigationServer3D.free_rid(rid)
-		ride["rid"] = RID()
-	_ride_of_link.clear()
 
 
 ## A way from [param from] to [param to] that may ride: `{"points": PackedVector3Array, "rides":
@@ -694,13 +595,11 @@ func joined(from: Vector3, to: Vector3) -> bool:
 	return b < reach.size() and reach[b] == 1
 
 
+## The island under [param at] snapped to the mesh: the polygon grid's nearest polygon within a metre up or down,
+## one bucket per ask (not a pass over every island, whose grids a converted map with hundreds of islands built on
+## the first route after a join: 40-630 ms on the main thread).
 func _island_near(at: Vector3) -> int:
-	var snapped_at := closest(at) if is_ready() else at
-	var all := islands()
-	for island in all:
-		if on_island(int(island["index"]), snapped_at, 0.6):
-			return int(island["index"])
-	return island_at(snapped_at, 1.0)
+	return island_at(closest(at) if is_ready() else at, 1.0)
 
 
 func _rides_between_islands() -> Dictionary:

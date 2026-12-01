@@ -7,7 +7,7 @@ extends "gs_bot_nav_core.gd"
 
 ## The edge searches (drops, hops, stitches) are here; the bake, routes and islands are in gs_bot_nav_core.gd, split out for file size.
 
-## Adds one-way drop edges from the mesh's open borders down to lower floor, id [param first_id] up, one per [param spacing] metres of rim, at most [param limit]; returns how many.
+## Adds one-way drop edges from the mesh's open borders down to lower floor, id [param first_id] up, one per [param spacing] metres of rim, at most [param limit] (0 = no limit); returns how many.
 ## A landing is the nearest mesh point below the rim, kept only when it lies under the probe and physics rays out and down hit nothing.
 func find_drops(first_id: int, min_drop: float = 1.2, max_drop: float = 24.0, spacing: float = 4.0, limit: int = 400, cost: float = 2.0) -> int:
 	return _run_edges(begin_edges(&"drops", first_id, {"min_drop": min_drop, "max_drop": max_drop, "spacing": spacing, "limit": limit, "cost": cost}))
@@ -40,7 +40,7 @@ func _run_edges(job: Dictionary) -> int:
 
 ## [method find_drops], [method find_hops] or [method find_stitches] ([param kind] `&"drops"`, `&"hops"`,
 ## `&"stitches"`) as a job [method step_edges] works through a slice at a time, for a map whose search
-## outlasts a frame. [param options] are those methods' parameters by name. Same edges, ids and count (`"added"`).
+## outlasts a frame, checking [param until_usec] per rim sample. [param options] are those methods' parameters by name; a `limit` of 0 is no limit. Same edges, ids and count (`"added"`).
 func begin_edges(kind: StringName, first_id: int, options: Dictionary = {}) -> Dictionary:
 	var job := {"kind": kind, "first_id": first_id, "generation": _generation, "stage": 0, "i": 0, "added": 0, "done": not _live()}
 	var limit_default: int = 400 if kind == &"drops" else (800 if kind == &"hops" else 600)
@@ -142,13 +142,18 @@ func _step_edges(job: Dictionary, until_usec: int) -> bool:
 	var first_id: int = job["first_id"]
 	var added: int = job["added"]
 	var i: int = job["i"]
+	# where the last slice stopped inside polygon i: the side, and the rim sample on it
+	var k0: int = job.get("k", 0)
+	var s0: int = job.get("s", 0)
+	# one sample at least per call, so a deadline already past still moves the job on
+	var fresh := true
 	while i < count:
 		var polygon := mesh.get_polygon(i)
 		var centre := Vector3.ZERO
 		for index in polygon:
 			centre += vertices[index]
 		centre /= float(polygon.size())
-		for k in polygon.size():
+		for k in range(k0, polygon.size()):
 			var pa := vertices[polygon[k]]
 			var pb := vertices[polygon[(k + 1) % polygon.size()]]
 			if _edge_uses(i, k) != 1:
@@ -158,7 +163,15 @@ func _step_edges(job: Dictionary, until_usec: int) -> bool:
 			if out.dot(Vector3(pa.x - centre.x, 0.0, pa.z - centre.z)) < 0.0:
 				out = -out
 			var steps := maxi(1, int(along.length() / spacing))
-			for s in steps:
+			for s in range(s0 if k == k0 else 0, steps):
+				# the deadline per rim sample, each a handful of rays: one long rim side can outlast a frame
+				if not fresh and _past(until_usec):
+					job["i"] = i
+					job["k"] = k
+					job["s"] = s
+					job["added"] = added
+					return false
+				fresh = false
 				var rim := pa + along * ((float(s) + 0.5) / float(steps))
 				if _buried(rim):
 					continue
@@ -173,15 +186,17 @@ func _step_edges(job: Dictionary, until_usec: int) -> bool:
 				seen[cell_key] = true
 				add_ride(rim, found, first_id + added, cost)
 				added += 1
-				if added >= limit:
+				if limit > 0 and added >= limit:
 					job["added"] = added
 					return true
+		k0 = 0
+		s0 = 0
 		i += 1
-		if _past(until_usec):
-			break
 	job["i"] = i
+	job["k"] = 0
+	job["s"] = 0
 	job["added"] = added
-	return i >= count
+	return true
 
 
 func _step_stitches(job: Dictionary, until_usec: int) -> bool:
@@ -269,7 +284,7 @@ func _stitch_links(best_of: Dictionary[Vector2i, PackedVector3Array], pairs: Arr
 			if high.y - low.y <= max_rise:
 				add_ride(low, high, first_id + added, cost)
 				added += 1
-			if added >= limit:
+			if limit > 0 and added >= limit:
 				return Vector2i(pairs.size(), added)
 		if _past(until_usec):
 			break

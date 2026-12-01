@@ -75,8 +75,11 @@ var _dropped_once := false
 # join_step's searches still to run, and the stats it fills
 var _jobs: Array[Dictionary] = []
 var _stepping: Dictionary = {}
-## Microseconds a [method join_step] called with no deadline may search before it returns (0 = unlimited, the
-## whole join in one call). A game's per-tick budget for the join, so a converted map's first slice stays in a tick.
+enum Stage { IDLE, TELEPORTS, LADDERS, PLATFORMS, EDGES, SETTLE }
+var _stage: Stage = Stage.IDLE
+var _cursor: int = 0
+## Microseconds a [method join_step] called with no deadline may work before it returns (0 = unlimited, the
+## whole join in one call, its map update on this thread). A game's per-tick budget for the join, so a converted map's first slice stays in a tick.
 var slice_usec: int = 0
 ## Metres a button may be used from, and how far from the mesh a teleport box may lie and still be entered by a step.
 const USE_REACH := 1.6
@@ -179,65 +182,100 @@ func join(nav: GSBotNav) -> Dictionary:
 	return joined
 
 
-## [method join] a slice at a time, for a map whose drop, hop and stitch search outlasts a frame: true when
-## done, [member joined] then set. The first call joins teleports, ladders and platforms; each call searches
-## until [param until_usec] ([method Time.get_ticks_usec]; 0 for [member slice_usec] from now, or to the end),
-## with [member GSBotNav.held] set meanwhile. [member GSBotNav.native_join] picks the native edge passes.
+## [method join] a slice at a time, for a map whose join outlasts a frame: true when done, [member joined]
+## then set. Each call works until [param until_usec] ([method Time.get_ticks_usec]; 0 for [member slice_usec]
+## from now, or to the end): the teleports, ladders and platforms an item at a time, then the drop, hop and
+## stitch searches with [member GSBotNav.held] set, then the one map update that takes every new edge in,
+## which runs on the navigation server's threads when there is a deadline ([method GSBotNav.release]).
+## [member GSBotNav.native_join] picks the native edge passes.
 func join_step(nav: GSBotNav, until_usec: int = 0) -> bool:
 	if until_usec == 0 and slice_usec > 0:
 		until_usec = Time.get_ticks_usec() + slice_usec
-	if _jobs.is_empty():
-		_stepping = _join_now(nav)
+	if _stage == Stage.IDLE:
+		_stepping = {"joined": 0, "off_mesh": 0, "stranded": 0}
+		off_mesh.clear()
+		_cursor = 0
+		_stage = Stage.TELEPORTS
+		# every edge joined goes to the server in one map update at the end, not one each
+		nav.begin_batch()
+	if _stage == Stage.TELEPORTS:
+		while _cursor < teleports.size():
+			_join_teleport(nav, _cursor)
+			_cursor += 1
+			if _past(until_usec):
+				return false
+		_cursor = 0
+		_stage = Stage.LADDERS
+	if _stage == Stage.LADDERS:
+		if not ladders.is_empty():
+			while _cursor < ladders.size():
+				if _join_ladder(nav, _cursor):
+					_stepping["ladders"] = int(_stepping.get("ladders", 0)) + 1
+				_cursor += 1
+				if _past(until_usec):
+					return false
+			_stepping["ladders"] = int(_stepping.get("ladders", 0))
+		_cursor = 0
+		_stage = Stage.PLATFORMS
+	if _stage == Stage.PLATFORMS:
+		if not _platforms_joined:
+			while _cursor < platforms.size():
+				_stepping["platforms"] = int(_stepping.get("platforms", 0)) + _join_platform(nav, _cursor)
+				_cursor += 1
+				if _past(until_usec):
+					return false
+			_platforms_joined = true
+			_stepping["platforms"] = int(_stepping.get("platforms", 0))
+		_stage = Stage.EDGES
 		if drops and not _dropped_once:
 			_dropped_once = true
 			_jobs = [nav.begin_edges(&"drops", DROP_ID, {"min_drop": DROP_MIN}), nav.begin_edges(&"hops", HOP_ID), nav.begin_edges(&"stitches", STITCH_ID)]
 			nav.held = true
-	while not _jobs.is_empty():
-		var job: Dictionary = _jobs[0]
-		if not nav.step_edges(job, until_usec):
-			return false
-		_jobs.pop_front()
-		var added := int(job["added"])
-		_stepping[String(job["kind"])] = added
-		if job["kind"] == &"drops":
-			dropped = added
-		elif job["kind"] == &"hops":
-			hopped = added
-		if _jobs.is_empty():
-			nav.held = false
-		elif until_usec > 0 and Time.get_ticks_usec() >= until_usec:
-			return false
+	if _stage == Stage.EDGES:
+		while not _jobs.is_empty():
+			var job: Dictionary = _jobs[0]
+			if not nav.step_edges(job, until_usec):
+				return false
+			_jobs.pop_front()
+			var added := int(job["added"])
+			_stepping[String(job["kind"])] = added
+			if job["kind"] == &"drops":
+				dropped = added
+			elif job["kind"] == &"hops":
+				hopped = added
+			if not _jobs.is_empty() and _past(until_usec):
+				return false
+		_stage = Stage.SETTLE
+		nav.release(until_usec > 0)
+	if not nav.settled():
+		return false
+	_stage = Stage.IDLE
 	joined = _stepping
 	return true
 
 
-func _join_now(nav: GSBotNav) -> Dictionary:
-	var stats := {"joined": 0, "off_mesh": 0, "stranded": 0}
-	off_mesh.clear()
-	for i in teleports.size():
-		var t := teleports[i]
-		if _attached.has(i):
-			continue
-		var from := _entry(nav, t["box"], ENTRY_SLACK)
-		if from == Vector3.INF:
-			stats["off_mesh"] += 1
-			var box: AABB = t["box"]
-			off_mesh.append({"entity": t["entity"], "box": box, "gap": nav.closest(box.get_center()).distance_to(box.get_center())})
-			continue
-		var to: Vector3 = t["to"]
-		if nav.closest(to).distance_to(to) > DESTINATION_REACH:
-			stats["stranded"] += 1
-			continue
-		nav.add_ride(from, to, TELEPORT_ID + i, TELEPORT_COST)
-		_attached[i] = true
-		t["from"] = from
-		stats["joined"] += 1
-	if not ladders.is_empty():
-		stats["ladders"] = _join_ladders(nav)
-	if not _platforms_joined:
-		_platforms_joined = true
-		stats["platforms"] = _join_platforms(nav)
-	return stats
+func _join_teleport(nav: GSBotNav, i: int) -> void:
+	var t := teleports[i]
+	if _attached.has(i):
+		return
+	var from := _entry(nav, t["box"], ENTRY_SLACK)
+	if from == Vector3.INF:
+		_stepping["off_mesh"] += 1
+		var box: AABB = t["box"]
+		off_mesh.append({"entity": t["entity"], "box": box, "gap": nav.closest(box.get_center()).distance_to(box.get_center())})
+		return
+	var to: Vector3 = t["to"]
+	if nav.closest(to).distance_to(to) > DESTINATION_REACH:
+		_stepping["stranded"] += 1
+		return
+	nav.add_ride(from, to, TELEPORT_ID + i, TELEPORT_COST)
+	_attached[i] = true
+	t["from"] = from
+	_stepping["joined"] += 1
+
+
+static func _past(until_usec: int) -> bool:
+	return until_usec > 0 and Time.get_ticks_usec() >= until_usec
 
 
 ## Joins [param boxes] (ladder volumes in world space) into [param nav] as one-way climbs and returns the links, or null when none attached.
@@ -262,23 +300,20 @@ func ladder_of(ride_id: int) -> Dictionary:
 	return ladders[i]
 
 
-## One-way up edges from each ladder's foot to its top, both on the mesh; returns how many were added.
-func _join_ladders(nav: GSBotNav) -> int:
-	var added := 0
-	for i in ladders.size():
-		var l := ladders[i]
-		if l.has("from"):
-			continue
-		var box: AABB = l["box"]
-		var from := _ladder_end(nav, box, box.position.y, LADDER_FOOT_OFFSETS)
-		var to := _ladder_end(nav, box, box.end.y, LADDER_TOP_OFFSETS)
-		if from == Vector3.INF or to == Vector3.INF or to.y - from.y < LADDER_MIN_RISE:
-			continue
-		l["from"] = from
-		l["to"] = to
-		nav.add_ride(from, to, LADDER_ID + i, LADDER_COST)
-		added += 1
-	return added
+## One-way up edge from ladder [param i]'s foot to its top, both on the mesh; false when it is joined already or has no ends.
+func _join_ladder(nav: GSBotNav, i: int) -> bool:
+	var l := ladders[i]
+	if l.has("from"):
+		return false
+	var box: AABB = l["box"]
+	var from := _ladder_end(nav, box, box.position.y, LADDER_FOOT_OFFSETS)
+	var to := _ladder_end(nav, box, box.end.y, LADDER_TOP_OFFSETS)
+	if from == Vector3.INF or to == Vector3.INF or to.y - from.y < LADDER_MIN_RISE:
+		return false
+	l["from"] = from
+	l["to"] = to
+	nav.add_ride(from, to, LADDER_ID + i, LADDER_COST)
+	return true
 
 
 ## The mesh point nearest to where a body would stand at [param y] out from either face of the ladder.
@@ -475,26 +510,26 @@ func platform_link_near(at: Vector3, reach: float) -> Dictionary:
 	return {}
 
 
-func _join_platforms(nav: GSBotNav) -> int:
+## The legs of platform [param i]'s train between stops on the mesh, both ways; returns how many were added.
+func _join_platform(nav: GSBotNav, i: int) -> int:
 	var count := 0
-	for i in platforms.size():
-		var stops: Array = platforms[i]["stops"]
-		var top: float = platforms[i]["top"]
-		var points: Array = []
-		for stop: Vector3 in stops:
-			var near := nav.closest(Vector3(stop.x, top, stop.z))
-			var ok := Vector2(near.x - stop.x, near.z - stop.z).length() < 0.9 and absf(near.y - top) < 0.8
-			points.append(near if ok else Vector3.INF)
-		for k in stops.size() - 1:
-			if points[k] == Vector3.INF or points[k + 1] == Vector3.INF:
-				continue
-			for dir in 2:
-				var a := k if dir == 0 else k + 1
-				var b := k + 1 if dir == 0 else k
-				var id := PLATFORM_ID + platform_links.size()
-				nav.add_ride(points[a], points[b], id, TELEPORT_COST)
-				platform_links.append({"from": points[a], "to": points[b], "platform": i, "stop_from": a, "stop_to": b, "id": id})
-				count += 1
+	var stops: Array = platforms[i]["stops"]
+	var top: float = platforms[i]["top"]
+	var points: Array = []
+	for stop: Vector3 in stops:
+		var near := nav.closest(Vector3(stop.x, top, stop.z))
+		var ok := Vector2(near.x - stop.x, near.z - stop.z).length() < 0.9 and absf(near.y - top) < 0.8
+		points.append(near if ok else Vector3.INF)
+	for k in stops.size() - 1:
+		if points[k] == Vector3.INF or points[k + 1] == Vector3.INF:
+			continue
+		for dir in 2:
+			var a := k if dir == 0 else k + 1
+			var b := k + 1 if dir == 0 else k
+			var id := PLATFORM_ID + platform_links.size()
+			nav.add_ride(points[a], points[b], id, TELEPORT_COST)
+			platform_links.append({"from": points[a], "to": points[b], "platform": i, "stop_from": a, "stop_to": b, "id": id})
+			count += 1
 	return count
 
 
