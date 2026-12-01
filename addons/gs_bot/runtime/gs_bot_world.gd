@@ -429,9 +429,16 @@ func drop_table() -> DropTable:
 		_drop_spare = t
 		t = spare if spare != null else DropTable.new()
 		t.version = contacts_version
-		t.ids.clear()
-		t.at.clear()
-		t.rows.clear()
+		if t.native:
+			# A native table borrowed the pack's columns, which the packer hands on to later tables (a move keeps the
+			# ids and rows): packed arrays are shared, so clearing them would empty those. Let go of them instead.
+			t.ids = PackedInt64Array()
+			t.at = PackedVector3Array()
+			t.rows = PackedFloat64Array()
+		else:
+			t.ids.clear()
+			t.at.clear()
+			t.rows.clear()
 		t.native = false
 		t.packed = null
 		if packed is Array:

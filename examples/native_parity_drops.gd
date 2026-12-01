@@ -6,8 +6,13 @@ extends RefCounted
 ## without a game rater, every third pack on a worker thread; ids, positions and rows must agree byte for byte.
 ## A world wired once and kept across the steps must hand back its last table, the same object, while the drops'
 ## revision, the catalogue and the definitions read stand still, and a fresh pack's bytes after any of them changes.
+## Drops that move every step (contents_revision holding, GameSpice Weapon API 68) must refresh the positions alone,
+## without a snapshot, to a fresh pack's bytes, and a native pickup over that kept world must choose as one over a
+## world packed afresh every step.
 
 const STEPS := 3000
+const MOVING_STEPS := 1500
+const PickupParity := preload("res://examples/native_parity_pickup.gd")
 
 
 class Def:
@@ -53,6 +58,38 @@ class Drops:
 
 	func revision() -> int:
 		return rev
+
+
+## Drops as GSWeaponDrops hands them: unique ids, the contents' revision apart from the moves', positions by id.
+class MovingDrops:
+	extends RefCounted
+	var list: Array = []
+	var rev := 0
+	var contents := 0
+	var snapshots := 0
+
+	func snapshot() -> Array:
+		snapshots += 1
+		return list
+
+	func revision() -> int:
+		return rev
+
+	func contents_revision() -> int:
+		return contents
+
+	func positions_of(ids: PackedInt64Array) -> PackedVector3Array:
+		var out := PackedVector3Array()
+		for id in ids:
+			var found := false
+			for d: Dictionary in list:
+				if int(d["id"]) == id:
+					out.append((d["at"] as Transform3D).origin)
+					found = true
+					break
+			if not found:
+				return PackedVector3Array()
+		return out
 
 
 ## An empty string when every pack matched, else what differed; [param stats] gets the counts.
@@ -126,6 +163,95 @@ static func run(stats: Dictionary) -> String:
 	if reuse["reused"] < STEPS / 4 or reuse["touched"] < 10 or reuse["swapped"] < 3:
 		return "too little reuse to trust: %s over %d steps" % [reuse, STEPS]
 	stats.merge(reuse)
+	return _moving(stats)
+
+
+## Drops that roll every step, now and then one coming, going or its rounds changing: the kept world must refresh
+## the positions alone on a move (no snapshot), pack afresh on a contents change, and match a fresh pack to the byte
+## each step; a native pickup walking over it must plan as one over a world packed afresh each step.
+static func _moving(stats: Dictionary) -> String:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 47
+	var arsenal := Arsenal.new()
+	arsenal.catalogue = _catalogue(dice)
+	var drops := MovingDrops.new()
+	var next_id := 1
+	var rater := func(def: Object) -> float: return fmod(float(def.get("magazine")) * 0.037 + float(def.get("slot")) * 0.11, 1.0)
+	var was := GSBotWorld.native_drops
+	GSBotWorld.native_drops = true
+	var kept := GSBotWorld.new()
+	GSBotArms.wire(kept, func() -> Object: return drops, func() -> Object: return arsenal, rater)
+	var sight := func(_from: Vector3, to: Vector3) -> bool: return fmod(absf(to.x * 7.3 + to.z * 3.1), 1.0) > 0.3
+	kept.line_of_sight_fn = sight
+	var picks: bool = GSBotBrain._pickup_available()
+	var mind: Object = GSBotBrain.new(5)._pickup_mind() if picks else null
+	picks = mind != null
+	var me := GSBotContact.new()
+	me.id = 5
+	me.alive = true
+	me.loadout = PickupParity._loadout(dice)
+	var p := GSBotProfile.new()
+	p.pickup_weapons = 1.0
+	p.reaction = 0.2
+	p.pickup_range = 40.0
+	var on_kept := GSBotPickup.new()
+	var on_fresh := GSBotPickup.new()
+	var counts := {"moved": 0, "repacked": 0, "goals": 0}
+	var failed := ""
+	for t in MOVING_STEPS:
+		var changed := t == 0 or dice.randf() < 0.08
+		if changed:
+			for i in range(drops.list.size() - 1, -1, -1):
+				if dice.randf() < 0.15:
+					drops.list.remove_at(i)
+			for _k in dice.randi_range(0, 3):
+				var state := {"id": "w%d" % dice.randi_range(0, 14), "magazine": dice.randi_range(0, 40), "reserve": dice.randi_range(0, 300)}
+				var at := Transform3D(Basis(), Vector3(dice.randf_range(-30.0, 30.0), dice.randf_range(0.0, 4.0), dice.randf_range(-30.0, 30.0)))
+				drops.list.append({"id": next_id, "state": state, "at": at})
+				next_id += 1
+			if not drops.list.is_empty() and dice.randf() < 0.5:
+				var d: Dictionary = drops.list[dice.randi_range(0, drops.list.size() - 1)]
+				d["state"]["magazine"] = dice.randi_range(0, 40)
+			drops.contents += 1
+		for d: Dictionary in drops.list:
+			var at: Transform3D = d["at"]
+			at.origin += Vector3(dice.randf_range(-0.3, 0.3), dice.randf_range(-0.2, 0.05), dice.randf_range(-0.3, 0.3))
+			d["at"] = at
+		drops.rev += 1
+		var snaps := drops.snapshots
+		kept.contacts_version = t
+		var got: GSBotWorld.DropTable = kept.drop_table()
+		if not got.native:
+			failed = "moving drops: kept world fell back to script, step %d" % t
+			break
+		var took := drops.snapshots - snaps
+		if not changed and took != 0:
+			failed = "moving drops: a move alone took %d snapshots, step %d" % [took, t]
+			break
+		counts["repacked" if took > 0 else "moved"] += 1
+		failed = _same_as_fresh(got, drops, arsenal, rater, "moving drops, step %d" % t)
+		if failed != "":
+			break
+		if picks:
+			var fresh := GSBotWorld.new()
+			GSBotArms.wire(fresh, func() -> Object: return drops, func() -> Object: return arsenal, rater)
+			fresh.line_of_sight_fn = sight
+			fresh.contacts_version = t
+			me.position += Vector3(dice.randf_range(-0.6, 0.6), 0.0, dice.randf_range(-0.6, 0.6))
+			var now := t / 30.0
+			var a: Dictionary = on_kept.step(me, kept, p, now, true, mind)
+			var b: Dictionary = on_fresh.step(me, fresh, p, now, true, mind)
+			if a != b or on_kept._goal != on_fresh._goal:
+				failed = "moving drops: pickup over the kept world %s goal %d, over a fresh one %s goal %d, step %d" % [a, on_kept._goal, b, on_fresh._goal, t]
+				break
+			if on_kept._goal != -1:
+				counts["goals"] += 1
+	GSBotWorld.native_drops = was
+	if failed != "":
+		return failed
+	if counts["moved"] < MOVING_STEPS / 2 or counts["repacked"] < 50 or (picks and counts["goals"] < 100):
+		return "too little moving to trust: %s over %d steps" % [counts, MOVING_STEPS]
+	stats["moving"] = counts
 	return ""
 
 
@@ -167,7 +293,7 @@ static func _kept_step(kept: GSBotWorld, t: int, drops: Drops, arsenal: Arsenal,
 	return ""
 
 
-static func _same_as_fresh(got: GSBotWorld.DropTable, drops: Drops, arsenal: Arsenal, rater: Callable, what: String) -> String:
+static func _same_as_fresh(got: GSBotWorld.DropTable, drops: Object, arsenal: Arsenal, rater: Callable, what: String) -> String:
 	var fresh := GSBotWorld.new()
 	fresh.contacts_version = 0
 	GSBotArms.wire(fresh, func() -> Object: return drops, func() -> Object: return arsenal, rater)
