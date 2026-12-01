@@ -9,7 +9,6 @@ const CHANNEL := "gs.bot.nav"
 ## them). The radius rounds up to whole cells, so a body whose radius is not a multiple wants its own
 ## cell: 0.4064 m at 0.175 bakes as 0.525 m. Finer costs bake time on a big map.
 const CELL := 0.175
-const _NO_NEXT: Array = []  ## Read-only "no edges" default for graph lookups.
 const _NO_REACH := PackedByteArray()  ## "Reaches nothing", for an island no ride leaves.
 const CELL_HEIGHT := 0.1
 
@@ -55,6 +54,7 @@ var _tiler: GSBotNavTiles = GSBotNavTiles.new()
 ## them in one call on the spot, which stalls a big map's frame for seconds. Same triangles either way.
 var parse_slice_usec: int = 4000
 const GSBotNavParse := preload("gs_bot_nav_parse.gd")
+const GSBotNavReach := preload("gs_bot_nav_reach.gd")
 ## The root last baked, for [method find_drops]'s clearance rays.
 var _root: Node3D = null
 var _baking: bool = false
@@ -714,34 +714,8 @@ func _rides_between_islands() -> Dictionary:
 				graph[a] = []
 			graph[a].append(b)
 	_ride_graph = graph
-	_ride_reach = _reach_of(graph)
+	_ride_reach = GSBotNavReach.reach_of(graph)
 	return graph
-
-
-## Per island with a ride out of it, which islands rides reach from there (a walk over each from [param graph]).
-static func _reach_of(graph: Dictionary) -> Dictionary[int, PackedByteArray]:  # perf-lint: allow untyped_array the ride graph as _rides_between_islands builds it
-	var size := 0
-	for a: int in graph:
-		size = maxi(size, a + 1)
-		for b: int in graph[a]:
-			size = maxi(size, b + 1)
-	var out: Dictionary[int, PackedByteArray] = {}
-	var queue := PackedInt32Array()
-	for start: int in graph:
-		var seen := PackedByteArray()
-		seen.resize(size)
-		seen[start] = 1
-		queue.clear()
-		queue.push_back(start)
-		while not queue.is_empty():
-			var at := queue[queue.size() - 1]
-			queue.resize(queue.size() - 1)
-			for next: int in graph.get(at, _NO_NEXT):
-				if seen[next] == 0:
-					seen[next] = 1
-					queue.push_back(next)
-		out[start] = seen
-	return out
 
 
 ## The index of the polygon under [param at] (within [param reach] metres up or down, and inside
