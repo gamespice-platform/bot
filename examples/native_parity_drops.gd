@@ -201,23 +201,8 @@ static func _moving(stats: Dictionary) -> String:
 	for t in MOVING_STEPS:
 		var changed := t == 0 or dice.randf() < 0.08
 		if changed:
-			for i in range(drops.list.size() - 1, -1, -1):
-				if dice.randf() < 0.15:
-					drops.list.remove_at(i)
-			for _k in dice.randi_range(0, 3):
-				var state := {"id": "w%d" % dice.randi_range(0, 14), "magazine": dice.randi_range(0, 40), "reserve": dice.randi_range(0, 300)}
-				var at := Transform3D(Basis(), Vector3(dice.randf_range(-30.0, 30.0), dice.randf_range(0.0, 4.0), dice.randf_range(-30.0, 30.0)))
-				drops.list.append({"id": next_id, "state": state, "at": at})
-				next_id += 1
-			if not drops.list.is_empty() and dice.randf() < 0.5:
-				var d: Dictionary = drops.list[dice.randi_range(0, drops.list.size() - 1)]
-				d["state"]["magazine"] = dice.randi_range(0, 40)
-			drops.contents += 1
-		for d: Dictionary in drops.list:
-			var at: Transform3D = d["at"]
-			at.origin += Vector3(dice.randf_range(-0.3, 0.3), dice.randf_range(-0.2, 0.05), dice.randf_range(-0.3, 0.3))
-			d["at"] = at
-		drops.rev += 1
+			next_id = _churn(drops, dice, next_id)
+		_drift(drops, dice)
 		var snaps := drops.snapshots
 		kept.contacts_version = t
 		var got: GSBotWorld.DropTable = kept.drop_table()
@@ -238,11 +223,8 @@ static func _moving(stats: Dictionary) -> String:
 			fresh.line_of_sight_fn = sight
 			fresh.contacts_version = t
 			me.position += Vector3(dice.randf_range(-0.6, 0.6), 0.0, dice.randf_range(-0.6, 0.6))
-			var now := t / 30.0
-			var a: Dictionary = on_kept.step(me, kept, p, now, true, mind)
-			var b: Dictionary = on_fresh.step(me, fresh, p, now, true, mind)
-			if a != b or on_kept._goal != on_fresh._goal:
-				failed = "moving drops: pickup over the kept world %s goal %d, over a fresh one %s goal %d, step %d" % [a, on_kept._goal, b, on_fresh._goal, t]
+			failed = _pick_same(me, p, mind, [on_kept, kept], [on_fresh, fresh], t)
+			if failed != "":
 				break
 			if on_kept._goal != -1:
 				counts["goals"] += 1
@@ -252,6 +234,46 @@ static func _moving(stats: Dictionary) -> String:
 	if counts["moved"] < MOVING_STEPS / 2 or counts["repacked"] < 50 or (picks and counts["goals"] < 100):
 		return "too little moving to trust: %s over %d steps" % [counts, MOVING_STEPS]
 	stats["moving"] = counts
+	return ""
+
+
+## The moving parity's change of contents: some drops go, up to three come, maybe one has its ammunition changed.
+## Returns the next free id.
+static func _churn(drops: MovingDrops, dice: RandomNumberGenerator, next_id: int) -> int:
+	for i in range(drops.list.size() - 1, -1, -1):
+		if dice.randf() < 0.15:
+			drops.list.remove_at(i)
+	for _k in dice.randi_range(0, 3):
+		var state := {"id": "w%d" % dice.randi_range(0, 14), "magazine": dice.randi_range(0, 40), "reserve": dice.randi_range(0, 300)}
+		var at := Transform3D(Basis(), Vector3(dice.randf_range(-30.0, 30.0), dice.randf_range(0.0, 4.0), dice.randf_range(-30.0, 30.0)))
+		drops.list.append({"id": next_id, "state": state, "at": at})
+		next_id += 1
+	if not drops.list.is_empty() and dice.randf() < 0.5:
+		var d: Dictionary = drops.list[dice.randi_range(0, drops.list.size() - 1)]
+		d["state"]["magazine"] = dice.randi_range(0, 40)
+	drops.contents += 1
+	return next_id
+
+
+## The moving parity's step of motion: every drop moves a little, and the revision moves with them.
+static func _drift(drops: MovingDrops, dice: RandomNumberGenerator) -> void:
+	for d: Dictionary in drops.list:
+		var at: Transform3D = d["at"]
+		at.origin += Vector3(dice.randf_range(-0.3, 0.3), dice.randf_range(-0.2, 0.05), dice.randf_range(-0.3, 0.3))
+		d["at"] = at
+	drops.rev += 1
+
+
+## One pickup step over the kept world and over a fresh one ([code][GSBotPickup, GSBotWorld][/code] each): the same
+## plan and goal, or why not.
+static func _pick_same(me: GSBotContact, p: GSBotProfile, mind: Object, kept: Array, fresh: Array, t: int) -> String:
+	var on_kept: GSBotPickup = kept[0]
+	var on_fresh: GSBotPickup = fresh[0]
+	var now := t / 30.0
+	var a: Dictionary = on_kept.step(me, kept[1], p, now, true, mind)
+	var b: Dictionary = on_fresh.step(me, fresh[1], p, now, true, mind)
+	if a != b or on_kept._goal != on_fresh._goal:
+		return "moving drops: pickup over the kept world %s goal %d, over a fresh one %s goal %d, step %d" % [a, on_kept._goal, b, on_fresh._goal, t]
 	return ""
 
 
