@@ -93,6 +93,14 @@ var _handed_teams := PackedInt32Array()
 var _handed_alive := PackedByteArray()
 var _handed_eyes := PackedVector3Array()
 var _handed_positions := PackedVector3Array()
+# The columns senses packs itself (no table handed), refilled in place each contacts_version on the main thread.
+var _own_sensed: Array = []  # perf-lint: allow untyped_array the contact list's bodies, as rows_of keeps them
+var _own_ids := PackedInt64Array()
+var _own_points := PackedVector3Array()
+var _own_teams := PackedInt32Array()
+var _own_alive := PackedByteArray()
+var _own_eyes := PackedVector3Array()
+var _own_positions := PackedVector3Array()
 const _NO_SENSED: Array = []  # perf-lint: allow untyped_array read-only empty list, dropped in for a handed one
 
 ## Whether [method senses] takes the table a game handed through [method set_rows] (cvar `bot_native_think`
@@ -150,6 +158,20 @@ static func rows_of(all: Array) -> Array:
 	var alive := PackedByteArray()
 	var eyes := PackedVector3Array()
 	var positions := PackedVector3Array()
+	_fill_rows(all, sensed, ids, points, teams, alive, eyes, positions)
+	return [sensed, ids, points, teams, alive, eyes, positions]
+
+
+## [method rows_of]'s columns of [param all], written into the given lists (cleared first).
+static func _fill_rows(all: Array, sensed: Array, ids: PackedInt64Array, points: PackedVector3Array,  # perf-lint: allow untyped_array the contact list's bodies, as rows_of keeps them
+		teams: PackedInt32Array, alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
+	sensed.clear()
+	ids.clear()
+	points.clear()
+	teams.clear()
+	alive.clear()
+	eyes.clear()
+	positions.clear()
 	for item in all:
 		if item is GSBotContact:
 			var c := item as GSBotContact
@@ -160,7 +182,6 @@ static func rows_of(all: Array) -> Array:
 			alive.append(1 if c.alive else 0)
 			eyes.append(c.eye())
 			positions.append(c.position)
-	return [sensed, ids, points, teams, alive, eyes, positions]
 
 
 func contacts() -> Array:
@@ -196,7 +217,8 @@ func senses(all: Array) -> Object:
 				_load_columns(_handed_sensed, _handed_ids, _handed_points, _handed_teams, _handed_alive, _handed_eyes,
 						_handed_positions)
 			else:
-				_load_rows(rows_of(all))
+				_fill_rows(all, _own_sensed, _own_ids, _own_points, _own_teams, _own_alive, _own_eyes, _own_positions)
+				_load_columns(_own_sensed, _own_ids, _own_points, _own_teams, _own_alive, _own_eyes, _own_positions)
 		_handed_version = -2
 		_handed_sensed = _NO_SENSED
 	return _senses
@@ -215,17 +237,12 @@ func sensed_at(i: int) -> GSBotContact:
 ## Loads [param t]'s sight columns into the native scan.
 func _load_table(t: GSBotContactTable) -> void:
 	_sensed_table = t
-	_sensed = []
+	_sensed = _NO_SENSED
 	_senses.call(&"load_contacts", t.ids, t.points, t.teams, t.alive)
 	if _senses.has_method(&"load_eyes"):
 		_senses.call(&"load_eyes", t.eyes)
 	if _senses.has_method(&"load_positions"):
 		_senses.call(&"load_positions", t.positions)
-
-
-## Loads a table in [method set_rows]'s shape into the native scan.
-func _load_rows(rows: Array) -> void:  # perf-lint: allow untyped_array rows_of's mixed-type columns
-	_load_columns(rows[0], rows[1], rows[2], rows[3], rows[4], rows[5], rows[6])
 
 
 ## Loads [method set_rows]'s columns into the native scan.
@@ -338,7 +355,7 @@ func sight_stamp() -> int:
 ## Blocks sight through a sphere until [param until] (game time); returns an id for [method remove_sight_blocker].
 func add_sight_blocker(center: Vector3, radius: float, until: float) -> int:
 	_blocker_seq += 1
-	sight_blockers[_blocker_seq] = {"center": center, "radius": radius, "until": until}
+	sight_blockers[_blocker_seq] = {"center": center, "radius": radius, "until": until}  # perf-lint: allow alloc once per smoke the game places, kept as the public entry
 	return _blocker_seq
 
 
@@ -381,6 +398,8 @@ class DropTable:
 
 
 var _drop_table: DropTable = null
+## The table before [member _drop_table], refilled for the next pack (a reader of the last one keeps it whole).
+var _drop_spare: DropTable = null
 ## [method drops] already packed as [code][ids, at, rows][/code], or null (then [method drop_table] packs [method drops]
 ## in script); [method GSBotArms.wire] sets it to a [GSBotArms.DropPacker], which hands back the same [Array] while
 ## nothing it packs changed, and [method drop_table] then keeps the last table. A game that sets [member drops_fn]
@@ -406,8 +425,15 @@ func drop_table() -> DropTable:
 			t.version = contacts_version
 			_drop_lock.unlock()
 			return t
-		t = DropTable.new()
+		var spare := _drop_spare
+		_drop_spare = t
+		t = spare if spare != null else DropTable.new()
 		t.version = contacts_version
+		t.ids.clear()
+		t.at.clear()
+		t.rows.clear()
+		t.native = false
+		t.packed = null
 		if packed is Array:
 			t.ids = packed[0]
 			t.at = packed[1]
@@ -454,7 +480,7 @@ func route_detail(from: Vector3, to: Vector3) -> Dictionary:
 	var rides := PackedInt32Array()
 	rides.resize(points.size())
 	rides.fill(-1)
-	return {"points": points, "rides": rides}
+	return {"points": points, "rides": rides}  # perf-lint: allow alloc once per goal change; the brain keeps the route it is handed
 
 
 ## The ladder behind a ride id ([constant GSBotLinks.LADDER_ID] up): `{"box": AABB, "to": Vector3}`, or an empty dictionary. Assign [code]links.ladder_of[/code].
@@ -473,7 +499,7 @@ func projectile_speed(shooter: GSBotContact) -> float:
 ## 0.3 a footstep, 2 an explosion.
 func emit_sound(position: Vector3, loudness: float, source: int, now: float) -> void:
 	_seq += 1
-	sounds.append({"position": position, "loudness": loudness, "source": source, "at": now, "seq": _seq})
+	sounds.append({"position": position, "loudness": loudness, "source": source, "at": now, "seq": _seq})  # perf-lint: allow alloc once per sound the game emits; sounds keeps the public entry
 	# One push per field: append_array([...]) built a throwaway array per sound.
 	_sound_rows.push_back(float(_seq))
 	_sound_rows.push_back(float(source))
@@ -487,7 +513,7 @@ func emit_sound(position: Vector3, loudness: float, source: int, now: float) -> 
 
 ## The sounds after number [param after_seq] (0 for all), oldest first.
 func sounds_after(after_seq: int, now: float) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []
+	var out: Array[Dictionary] = []  # perf-lint: allow alloc a caller that keeps the answer; the brain hears through sounds_into
 	sounds_into(after_seq, now, out)
 	return out
 

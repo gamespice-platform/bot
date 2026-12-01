@@ -202,7 +202,7 @@ func nearest(state: Variant) -> int:
 		if rings == null:
 			rings = _rings_of(centre)
 		var side := Vector3(CELL, CELL, CELL)
-		for r in [0, 2]:
+		for r in range(0, 3, 2):
 			var boxes: PackedVector3Array = rings[r]
 			var buckets: Array = rings[r + 1]
 			for k in boxes.size():
@@ -269,7 +269,7 @@ func _shells_of(centre: Vector3i) -> Array:
 ## nearest opened them before: x, then y, then z, from -radius up.
 func _rings_of(centre: Vector3i) -> Array:
 	var rings: Array = []
-	for radius in [1, 2]:
+	for radius in range(1, 3):
 		var boxes := PackedVector3Array()
 		var buckets: Array = []
 		for dx in range(-radius, radius + 1):

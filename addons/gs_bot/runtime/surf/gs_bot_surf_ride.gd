@@ -102,12 +102,17 @@ static func pick(book: GSBotRideBook, key: String, rng: GSRandomStream) -> Dicti
 func begin_picked(entry: Dictionary, cache: GSBotSurfPilot, p_course: GSBotSurfCourse, sim: Variant, now_tick: int,
 		p_decode: Callable = Callable(), tick_rate: float = 64.0, seconds: float = 20.0) -> GSBotSurfRide:
 	picked = entry
-	var data: Variant = entry.get("data")
-	if entry.get("source", "") == GSBotRideBook.RECORDED and data is Dictionary and (data as Dictionary).has("cache"):
+	var source: String = entry.get("source", "")
+	var raw: Variant = entry.get("data")
+	var has_data := raw is Dictionary
+	var data: Dictionary = raw if has_data else _NO_RECORDING  # perf-lint: allow untyped_array the ride book entry's data, as saved
+	if source == GSBotRideBook.RECORDED and has_data and data.has("cache"):
 		# Verified as a pilot cache, so it rides as one: this ride alone, with the tracking it was verified with.
 		var rows: PackedFloat32Array = data["cache"]
 		var own := GSBotSurfPilot.new()
-		own.load_entries(rows, PackedInt32Array([rows.size() / GSBotSurfPilot.STRIDE]), float(data.get("reference_yaw", 0.0)))
+		var starts := PackedInt32Array()
+		starts.append(rows.size() / GSBotSurfPilot.STRIDE)
+		own.load_entries(rows, starts, float(data.get("reference_yaw", 0.0)))
 		var tracks: bool = sim != null and bool(data.get("tracking", false))
 		own.tracking = tracks
 		own.horizon = cache.horizon
@@ -117,13 +122,13 @@ func begin_picked(entry: Dictionary, cache: GSBotSurfPilot, p_course: GSBotSurfC
 		pilot.tracking = tracks
 		recorded = _NO_RECORDING
 		return self
-	if entry.get("source", "") == GSBotRideBook.RECORDED and data is Dictionary and p_decode.is_valid():
+	if source == GSBotRideBook.RECORDED and has_data and p_decode.is_valid():
 		begin(cache, p_course, sim, now_tick, tick_rate, seconds)
 		recorded = data
 		decode = p_decode
 		return self
 	recorded = _NO_RECORDING
-	return begin(data if data is GSBotSurfPilot else cache, p_course, sim, now_tick, tick_rate, seconds)
+	return begin(raw if raw is GSBotSurfPilot else cache, p_course, sim, now_tick, tick_rate, seconds)
 
 
 ## This tick's legs for a bot in [param state] (its real one, after the last tick), written into
@@ -157,7 +162,7 @@ func steer(state: Variant, intent: GSBotIntent, now_tick: int) -> int:
 		var base := row * size
 		for k in size:
 			_action_row[k] = actions[base + k]
-		decode.call(_action_row, state, intent)
+		decode.call(_action_row, state, intent)  # perf-lint: allow dynamic_call the game's injected action decoder
 		ticks += 1
 		return RIDING
 	var action := pilot.action(state)

@@ -98,6 +98,10 @@ func share_cache(other: GSBotSurfPilot) -> GSBotSurfPilot:
 	_sparse = other._sparse
 	reference_yaw = other.reference_yaw
 	return self
+## Whether the ridden state has [code]is_grounded[/code]: -1 until asked, again after [method reset].
+var _grounded_api: int = -1
+
+
 # Riding.
 
 ## Start over (a new ride): nothing held, no forecast.
@@ -113,6 +117,7 @@ func reset() -> void:
 	_forecast_tick = -1000
 	_vt_pending = false
 	_vt_state = null
+	_grounded_api = -1
 	_drop_forecast()
 
 
@@ -257,7 +262,7 @@ func _veto_run() -> void:
 		_vt_t += 1
 		var ended := true
 		if event == GSBotSurfCourse.EVENT_GOAL or (event == GSBotSurfCourse.EVENT_NONE and _vt_t >= horizon):
-			var sc: float = INF if event == GSBotSurfCourse.EVENT_GOAL else (float(score.call(_vt_s)) if score.is_valid() else 0.0)
+			var sc: float = INF if event == GSBotSurfCourse.EVENT_GOAL else (float(score.call(_vt_s)) if score.is_valid() else 0.0)  # perf-lint: allow dynamic_call the planner's injected score
 			if sc > _vt_best_score:
 				_vt_best_score = sc
 				_vt_best = _vt_a
@@ -321,7 +326,7 @@ func _keep_forecast(state: Variant) -> void:
 		if _end != null and (_cooldown > 0 or _tick - _forecast_tick < RESYNC_GAP):
 			# Just vetoed, or just forecast: wait, as the plain check does.
 			return
-		if state.has_method(&"is_grounded") and state.is_grounded():
+		if _grounds(state) and state.is_grounded():
 			# Walking to the ramp: nothing to fall from yet, and the forecast follows when it leaves.
 			_drop_forecast()
 			return
@@ -480,3 +485,10 @@ func describe_lines() -> PackedStringArray:
 	var d := describe()
 	return PackedStringArray(["surf pilot  %d entries, horizon %d%s; %d futures, %d vetoes (%d hopeless), %d resyncs" % [
 		d["entries"], d["horizon"], " rolling" if rolling else "", d["checks"], d["vetoes"], d["hopeless"], d["resyncs"]]])
+
+
+## Whether [param state] answers [code]is_grounded[/code] (duck typed), asked once a ride.
+func _grounds(state: Variant) -> bool:
+	if _grounded_api < 0:
+		_grounded_api = 1 if (state as Object).has_method(&"is_grounded") else 0  # perf-lint: allow dynamic_call once a ride, then cached
+	return _grounded_api == 1

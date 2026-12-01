@@ -35,3 +35,6 @@ cold+: bake|_bake_now|bake_in_background|_parse_slice|_bake_parsed|_on_baked|_on
 cold+: find_drops|find_hops|find_stitches|_prep_step|_step_edges|_stitch_rim|_buried|_clear_fall|_drop_landing|spread_points
 # State hand-offs to a native mind: only when a different mind takes the state (first think, or a swap).
 cold+: _hand_to|_glance_hand_to
+# Once per load, map or decision, not per think: the policy net's load, the hide-spot survey (once a map) and pick (once a hide), the
+# pilot's offline ride run and cache-file rows, its per-cell ring/shell memo fills, and rows_of (suites; senses fills member columns).
+cold+: set_net|survey|choose|ride|entries_to_rows|_rings_of|_shells_of|rows_of

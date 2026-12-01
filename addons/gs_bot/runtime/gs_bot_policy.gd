@@ -78,15 +78,59 @@ func active(p: GSBotProfile, bot_id: int) -> bool:
 
 ## A fixed number in [0, 1) per bot, so a share always picks the same bots.
 static func _draw(bot_id: int) -> float:
-	# "gsbot-policy" is a hash salt, not a name: renaming it reshuffles every seeded bot's draw.
-	return float(hash(["gsbot-policy", bot_id]) & 0xFFFF) / 65536.0
+	# Equal to hash(["gsbot-policy", bot_id]) (Godot's Array hash), worked out without building the array each think.
+	var h := _mm32(TYPE_ARRAY, _MM_SEED)
+	h = _mm32(_DRAW_SALT_HASH, h)
+	h = _mm32(_hash_int(bot_id), h)
+	return float(_fmix32(h) & 0xFFFF) / 65536.0
+
+
+const _M32 := 0xFFFFFFFF
+const _MM_SEED := 0x7F07C65
+## hash("gsbot-policy"). The string is a hash salt, not a name: changing it reshuffles every seeded bot's draw.
+const _DRAW_SALT_HASH := 2757484513
+
+
+## a * b mod 2^32 for 32-bit a and b, kept inside 64 bits.
+static func _mul32(a: int, b: int) -> int:
+	return (a * (b & 0xFFFF) + (((a * (b >> 16)) & 0xFFFF) << 16)) & _M32
+
+
+## Godot's hash_murmur3_one_32.
+static func _mm32(x: int, seed: int) -> int:
+	x = _mul32(x, 0xcc9e2d51)
+	x = ((x << 15) | (x >> 17)) & _M32
+	x = _mul32(x, 0x1b873593)
+	seed ^= x
+	seed = ((seed << 13) | (seed >> 19)) & _M32
+	return (seed * 5 + 0xe6546b64) & _M32
+
+
+## Godot's hash_fmix32.
+static func _fmix32(h: int) -> int:
+	h ^= h >> 16
+	h = _mul32(h, 0x85ebca6b)
+	h ^= h >> 13
+	h = _mul32(h, 0xc2b2ae35)
+	return h ^ (h >> 16)
+
+
+## Godot's hash_one_uint64 (an int Variant's hash), with logical right shifts.
+static func _hash_int(v: int) -> int:
+	v = (~v) + (v << 18)
+	v ^= (v >> 31) & 0x1FFFFFFFF
+	v = v * 21
+	v ^= (v >> 11) & 0x1FFFFFFFFFFFFF
+	v = v + (v << 6)
+	v ^= (v >> 22) & 0x3FFFFFFFFFF
+	return v & _M32
 
 
 ## Runs the net for [param me] and writes its action into [param out]. [param dt] is the think's step in seconds.
 func apply(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, dt: float, out: GSBotIntent) -> void:
 	if net == null:
 		return
-	observe_fn.call(me, world, _obs)
+	observe_fn.call(me, world, _obs)  # perf-lint: allow dynamic_call the game's injected observation writer
 	var act := net.forward(_obs)
 	if me != null and _has_look and is_finite(me.view_yaw) and is_finite(me.view_pitch):
 		# The net's look is a change to the view the bot has now.
