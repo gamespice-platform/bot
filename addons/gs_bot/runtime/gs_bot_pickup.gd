@@ -129,7 +129,7 @@ func _drop(now: float) -> Dictionary:
 
 
 func _choose(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, drops: Array, now: float) -> Dictionary:
-	var best := {}
+	var best := NONE  # read-only empty answer; [method step] only reads it
 	var best_score := -INF
 	for d: Dictionary in drops:
 		if float(_skip.get(int(d["id"]), -INF)) > now:
