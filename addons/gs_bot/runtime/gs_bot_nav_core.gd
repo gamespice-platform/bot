@@ -9,7 +9,6 @@ const CHANNEL := "gs.bot.nav"
 ## them). The radius rounds up to whole cells, so a body whose radius is not a multiple wants its own
 ## cell: 0.4064 m at 0.175 bakes as 0.525 m. Finer costs bake time on a big map.
 const CELL := 0.175
-const _NO_REACH := PackedByteArray()  ## "Reaches nothing", for an island no ride leaves.
 const CELL_HEIGHT := 0.1
 
 ## The baked mesh, or null before [method bake].
@@ -689,7 +688,9 @@ func joined(from: Vector3, to: Vector3) -> bool:
 	if a == b:
 		return true
 	_rides_between_islands()
-	var reach: PackedByteArray = _ride_reach.get(a, _NO_REACH)
+	if not _ride_reach.has(a):
+		return false
+	var reach: PackedByteArray = _ride_reach[a]
 	return b < reach.size() and reach[b] == 1
 
 
