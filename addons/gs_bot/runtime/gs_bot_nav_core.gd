@@ -10,6 +10,7 @@ const CHANNEL := "gs.bot.nav"
 ## cell: 0.4064 m at 0.175 bakes as 0.525 m. Finer costs bake time on a big map.
 const CELL := 0.175
 const _NO_NEXT: Array = []  ## Read-only "no edges" default for graph lookups.
+const _NO_REACH := PackedByteArray()  ## "Reaches nothing", for an island no ride leaves.
 const CELL_HEIGHT := 0.1
 
 ## The baked mesh, or null before [method bake].
@@ -77,6 +78,8 @@ var _poly_grid: Dictionary = {}
 var _poly_grid_for := Vector2i.ZERO
 ## Island -> islands one ride edge reaches, for [method joined]; null until asked.
 var _ride_graph: Variant = null
+## Island -> per island 1 when rides (any number of them) reach it, built with [member _ride_graph]: [method joined] is a lookup.
+var _ride_reach: Dictionary[int, PackedByteArray] = {}
 
 ## Polygon index -> cumulative area, for [method random_point].
 var _areas: PackedFloat32Array = PackedFloat32Array()
@@ -598,9 +601,8 @@ func _unlink_all() -> void:
 ## PackedInt32Array}`, where `rides[i]` is the id of the ride edge that starts at `points[i]` (its
 ## end is `points[i + 1]`), or -1 for a walked corner. Empty points when unreachable.
 func route(from: Vector3, to: Vector3) -> Dictionary:
-	var out := {"points": PackedVector3Array(), "rides": PackedInt32Array()}
 	if not is_ready():
-		return out
+		return {"points": PackedVector3Array(), "rides": PackedInt32Array()}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
 	var query := NavigationPathQueryParameters3D.new()
 	query.map = _map
 	# a body a little off the mesh (island -1) gets a one-point stub unless snapped
@@ -623,9 +625,8 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 	for i in range(points.size() - 1, 0, -1):
 		if marks[i] >= 0 and marks[i - 1] == marks[i]:
 			marks[i] = -1
-	out["points"] = points
-	out["rides"] = marks
-	return out
+	# Fresh per call, not a reused member: a game (FC) asks under its lock from bot threads and reads it after unlocking.
+	return {"points": points, "rides": marks}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
 
 
 # Islands.
@@ -687,18 +688,9 @@ func joined(from: Vector3, to: Vector3) -> bool:
 		return false
 	if a == b:
 		return true
-	var graph := _rides_between_islands()
-	var seen := {a: true}
-	var queue: Array[int] = [a]
-	while not queue.is_empty():
-		var at: int = queue.pop_back()
-		for next: int in graph.get(at, _NO_NEXT):
-			if next == b:
-				return true
-			if not seen.has(next):
-				seen[next] = true
-				queue.append(next)
-	return false
+	_rides_between_islands()
+	var reach: PackedByteArray = _ride_reach.get(a, _NO_REACH)
+	return b < reach.size() and reach[b] == 1
 
 
 func _island_near(at: Vector3) -> int:
@@ -722,7 +714,34 @@ func _rides_between_islands() -> Dictionary:
 				graph[a] = []
 			graph[a].append(b)
 	_ride_graph = graph
+	_ride_reach = _reach_of(graph)
 	return graph
+
+
+## Per island with a ride out of it, which islands rides reach from there (a walk over each from [param graph]).
+static func _reach_of(graph: Dictionary) -> Dictionary[int, PackedByteArray]:  # perf-lint: allow untyped_array the ride graph as _rides_between_islands builds it
+	var size := 0
+	for a: int in graph:
+		size = maxi(size, a + 1)
+		for b: int in graph[a]:
+			size = maxi(size, b + 1)
+	var out: Dictionary[int, PackedByteArray] = {}
+	var queue := PackedInt32Array()
+	for start: int in graph:
+		var seen := PackedByteArray()
+		seen.resize(size)
+		seen[start] = 1
+		queue.clear()
+		queue.push_back(start)
+		while not queue.is_empty():
+			var at := queue[queue.size() - 1]
+			queue.resize(queue.size() - 1)
+			for next: int in graph.get(at, _NO_NEXT):
+				if seen[next] == 0:
+					seen[next] = 1
+					queue.push_back(next)
+		out[start] = seen
+	return out
 
 
 ## The index of the polygon under [param at] (within [param reach] metres up or down, and inside

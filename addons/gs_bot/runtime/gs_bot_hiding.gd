@@ -29,6 +29,8 @@ const REACH := 30.0
 ## A spot taken by another hider within this many metres costs a spot its score. Wide, because
 ## a hider caught becomes a seeker where it stands, next to anybody hidden near it.
 const SPREAD := 12.0
+## No spot: read-only, the empty answer of [method choose] and [method flee_spot].
+const _NO_SPOT: Dictionary = {}
 
 
 ## For each of [param candidates] (feet positions), the share of [param watchers] within
@@ -61,7 +63,11 @@ static func survey(candidates: PackedVector3Array, watchers: PackedVector3Array,
 ## says so. [param skill] 0..1. An empty dictionary when nothing qualifies.
 static func choose(spots: Array, me: Vector3, threats: PackedVector3Array, taken: PackedVector3Array,
 		stream: GSRandomStream, skill: float, reachable: Callable = Callable(), spread: float = SPREAD) -> Dictionary:
-	var scored: Array[Array] = []
+	# Scores beside the spots, and the spots' indices sorted by them (the same order sorting [score, spot] pairs gave).
+	var scores := PackedFloat64Array()
+	scores.resize(spots.size())
+	var order: Array[int] = []
+	var i := 0
 	for spot: Dictionary in spots:
 		var at: Vector3 = spot["at"]
 		var score := (1.0 - float(spot["exposure"])) * 3.0
@@ -71,21 +77,23 @@ static func choose(spots: Array, me: Vector3, threats: PackedVector3Array, taken
 			var d := at.distance_to(other)
 			if d < spread:
 				score -= (spread - d) / spread * 4.0
-		scored.append([score, spot])
-	scored.sort_custom(func(a: Array, b: Array) -> bool: return a[0] > b[0])
+		scores[i] = score
+		order.append(i)
+		i += 1
+	order.sort_custom(func(a: int, b: int) -> bool: return scores[a] > scores[b])
 
 	# How far down the list: the best two at skill 1, the better third at 0 (medium's 0.4 looks
 	# at about the best fifth).
-	var depth := maxi(1, roundi(lerpf(float(scored.size()) / 3.0, 2.0, clampf(skill, 0.0, 1.0))))
+	var depth := maxi(1, roundi(lerpf(float(order.size()) / 3.0, 2.0, clampf(skill, 0.0, 1.0))))
 	var tries := 0
-	while tries < 24 and not scored.is_empty():
+	while tries < 24 and not order.is_empty():
 		tries += 1
-		var pick: Array = scored[stream.next_range_i(0, mini(depth, scored.size()) - 1)]
-		var spot: Dictionary = pick[1]
+		var k := stream.next_range_i(0, mini(depth, order.size()) - 1)
+		var spot: Dictionary = spots[order[k]]
 		if not reachable.is_valid() or bool(reachable.call(spot["at"])):  # perf-lint: allow dynamic_call the caller's line-of-sight or reach callback
 			return spot
-		scored.erase(pick)
-	return {}
+		order.remove_at(k)
+	return _NO_SPOT
 
 
 ## Where to run from [param threat] (its eye at [param threat_eye]): a spot it cannot see, at
@@ -93,10 +101,12 @@ static func choose(spots: Array, me: Vector3, threats: PackedVector3Array, taken
 ## when there is none within [param within].
 static func flee_spot(spots: Array, me: Vector3, threat: Vector3, threat_eye: Vector3, los: Callable,
 		taken: PackedVector3Array, within: float = 25.0, clear: float = 9.0, head: float = 0.8) -> Dictionary:
-	var best: Dictionary = {}
+	var best := -1
 	var best_score := -INF
+	var i := -1
 	var away := Vector3(me.x - threat.x, 0.0, me.z - threat.z).normalized()
 	for spot: Dictionary in spots:
+		i += 1
 		var at: Vector3 = spot["at"]
 		var from_me := at.distance_to(me)
 		if from_me > within or from_me < 2.0 or at.distance_to(threat) < clear:
@@ -118,8 +128,8 @@ static func flee_spot(spots: Array, me: Vector3, threat: Vector3, threat_eye: Ve
 		if bool(los.call(threat_eye, at + Vector3(0.0, head, 0.0))):  # perf-lint: allow dynamic_call the caller's line-of-sight or reach callback
 			continue
 		best_score = score
-		best = spot
-	return best
+		best = i
+	return _NO_SPOT if best < 0 else spots[best]
 
 
 ## Whether an eye at [param eye] looking along [param forward] with a cone of [param fov]

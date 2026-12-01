@@ -85,7 +85,15 @@ var _grid_set := false
 var _sensed: Array = []
 ## The contact table a game handed for one [member contacts_version] ([method set_rows]); -2 none.
 var _handed_version: int = -2
-var _handed_rows: Array = []
+# set_rows' columns, kept as typed members so a tick hands them over without building an Array of them.
+var _handed_sensed: Array = []  # perf-lint: allow untyped_array the game's contact list as handed, held by reference
+var _handed_ids := PackedInt64Array()
+var _handed_points := PackedVector3Array()
+var _handed_teams := PackedInt32Array()
+var _handed_alive := PackedByteArray()
+var _handed_eyes := PackedVector3Array()
+var _handed_positions := PackedVector3Array()
+const _NO_SENSED: Array = []  # perf-lint: allow untyped_array read-only empty list, dropped in for a handed one
 
 ## Whether [method senses] takes the table a game handed through [method set_rows] (cvar `bot_native_think`
 ## in a game, 1 by default); off, it packs the contacts itself as before. A suite turns it off to compare.
@@ -124,7 +132,13 @@ func table() -> GSBotContactTable:
 func set_rows(version: int, sensed: Array, ids: PackedInt64Array, points: PackedVector3Array, teams: PackedInt32Array,
 		alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
 	_handed_version = version
-	_handed_rows = [sensed, ids, points, teams, alive, eyes, positions]
+	_handed_sensed = sensed
+	_handed_ids = ids
+	_handed_points = points
+	_handed_teams = teams
+	_handed_alive = alive
+	_handed_eyes = eyes
+	_handed_positions = positions
 
 
 ## The table [method senses] builds of [param all], as [method set_rows] takes it (for a game's or the suite's check).
@@ -178,8 +192,13 @@ func senses(all: Array) -> Object:
 			_load_table(t)
 		else:
 			_sensed_table = null
-			_load_rows(_handed_rows if rows_enabled and _handed_version == contacts_version else rows_of(all))
-		_handed_rows = []
+			if rows_enabled and _handed_version == contacts_version:
+				_load_columns(_handed_sensed, _handed_ids, _handed_points, _handed_teams, _handed_alive, _handed_eyes,
+						_handed_positions)
+			else:
+				_load_rows(rows_of(all))
+		_handed_version = -2
+		_handed_sensed = _NO_SENSED
 	return _senses
 
 
@@ -205,15 +224,21 @@ func _load_table(t: GSBotContactTable) -> void:
 
 
 ## Loads a table in [method set_rows]'s shape into the native scan.
-func _load_rows(rows: Array) -> void:
-	_sensed = rows[0]
-	_senses.call(&"load_contacts", rows[1], rows[2], rows[3], rows[4])
+func _load_rows(rows: Array) -> void:  # perf-lint: allow untyped_array rows_of's mixed-type columns
+	_load_columns(rows[0], rows[1], rows[2], rows[3], rows[4], rows[5], rows[6])
+
+
+## Loads [method set_rows]'s columns into the native scan.
+func _load_columns(sensed: Array, ids: PackedInt64Array, points: PackedVector3Array, teams: PackedInt32Array,  # perf-lint: allow untyped_array the game's contact list as handed
+		alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
+	_sensed = sensed
+	_senses.call(&"load_contacts", ids, points, teams, alive)
 	if _loads_known < 0:
 		_loads_known = (1 if _senses.has_method(&"load_eyes") else 0) | (2 if _senses.has_method(&"load_positions") else 0)
 	if _loads_known & 1:
-		_senses.call(&"load_eyes", rows[5])
+		_senses.call(&"load_eyes", eyes)
 	if _loads_known & 2:
-		_senses.call(&"load_positions", rows[6])
+		_senses.call(&"load_positions", positions)
 
 
 ## Sight LOD: a body farther than this (m) that was not seen keeps that answer for

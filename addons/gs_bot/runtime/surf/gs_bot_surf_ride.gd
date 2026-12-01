@@ -62,6 +62,10 @@ var _anchor: Vector3 = Vector3.INF
 var _anchor_tick: int = 0
 ## Whether the ridden state has [code]is_grounded[/code]: -1 until the first [method steer] of a ride.
 var _grounded_api: int = -1
+# One recorded row, refilled each tick for decode (a held copy keeps its values: packed arrays copy on write).
+var _action_row := PackedFloat32Array()
+## No recording: read-only, so a ride never writes into one it was handed.
+const _NO_RECORDING: Dictionary = {}
 
 
 ## Starts a ride on [param p_course] with a pilot sharing [param cache]'s rides, vetoing on
@@ -111,14 +115,14 @@ func begin_picked(entry: Dictionary, cache: GSBotSurfPilot, p_course: GSBotSurfC
 		own.rolling = cache.rolling
 		begin(own, p_course, sim, now_tick, tick_rate, seconds)
 		pilot.tracking = tracks
-		recorded = {}
+		recorded = _NO_RECORDING
 		return self
 	if entry.get("source", "") == GSBotRideBook.RECORDED and data is Dictionary and p_decode.is_valid():
 		begin(cache, p_course, sim, now_tick, tick_rate, seconds)
 		recorded = data
 		decode = p_decode
 		return self
-	recorded = {}
+	recorded = _NO_RECORDING
 	return begin(data if data is GSBotSurfPilot else cache, p_course, sim, now_tick, tick_rate, seconds)
 
 
@@ -149,7 +153,11 @@ func steer(state: Variant, intent: GSBotIntent, now_tick: int) -> int:
 		var size: int = recorded["action_size"]
 		var actions: PackedFloat32Array = recorded["actions"]
 		var row := mini(ticks / int(recorded["hold"]), actions.size() / size - 1)
-		decode.call(actions.slice(row * size, (row + 1) * size), state, intent)
+		_action_row.resize(size)
+		var base := row * size
+		for k in size:
+			_action_row[k] = actions[base + k]
+		decode.call(_action_row, state, intent)
 		ticks += 1
 		return RIDING
 	var action := pilot.action(state)

@@ -18,6 +18,8 @@ const RETRY := 20.0
 const STALE := 0.5
 ## What [method step] gives with nothing to fetch: one read-only empty plan rather than a new one every think.
 const NONE := {}
+## Read-only "no drops" list, for a think that reads the drop table instead.
+const _NO_DROPS: Array = []
 
 ## Seconds the use key stays down: past the game's hold-to-swap time.
 var hold_time: float = 0.8
@@ -33,6 +35,8 @@ var _look_next: float = -INF
 var clock: GSBotClock = null
 ## 1 when this is GSBotPickup itself (a subclass may override [method gain], which the native choice cannot see); -1 unknown.
 var _plain := -1
+## The plan [method step] hands back, refilled each think (the brain reads it at once and keeps nothing).
+var _plan: Dictionary = {"position": Vector3.ZERO, "use": false}  # perf-lint: allow untyped_array one plan per bot, made once
 
 
 ## The plan this tick: [code]{position, use}[/code], or empty when the bot has nothing to fetch.
@@ -50,7 +54,7 @@ func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quie
 		_plain = 1 if (get_script() as Script).get_base_script() == null else 0
 	var t_drops := Time.get_ticks_usec() if GSBotClock.on else 0
 	var table: GSBotWorld.DropTable = world.drop_table() if mind != null and _plain == 1 else null
-	var drops := world.drops() if table == null else []
+	var drops := world.drops() if table == null else _NO_DROPS
 	if t_drops:
 		GSBotClock.add(clock, GSBotClock.Q_DROPS, t_drops)
 	var at: Variant = null
@@ -90,7 +94,9 @@ func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quie
 	if now - _noticed_at < p.reaction:
 		return NONE
 	var to: Vector3 = at
-	var plan := {"position": to, "use": false}
+	var plan := _plan
+	plan["position"] = to
+	plan["use"] = false
 	if absf(to.y - me.position.y) < 2.0 and Vector2(to.x - me.position.x, to.z - me.position.z).length() < REACH:
 		if _pressed_at < 0.0:
 			_pressed_at = now

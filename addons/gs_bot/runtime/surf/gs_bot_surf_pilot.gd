@@ -79,6 +79,8 @@ var _vt_s: Variant = null
 var _vt_t: int = 0
 var _vt_best: int = -1
 var _vt_best_score: float = -INF
+# What the last _survives scored: its score when it survived, else the ticks it lasted.
+var _future_score := 0.0
 var _vt_longest: int = -1
 var _vt_longest_t: float = -1.0
 
@@ -177,6 +179,12 @@ func ride(start: Variant, ride_sim: Variant, max_ticks: int, keep_every: int = 1
 ## [param first] for [member check_every] ticks when it is not -1. Returns
 ## `[survived: bool, score (survived) or ticks survived (fell)]`.
 func future(state: Variant, first: int, ticks: int) -> Array:
+	var survived := _survives(state, first, ticks)
+	return [survived, _future_score]  # perf-lint: allow alloc public answer; the pilot's own check reads _survives
+
+
+## [method future] without building its answer: whether it survived, the score left in [member _future_score].
+func _survives(state: Variant, first: int, ticks: int) -> bool:
 	var s: Variant = state.duplicate_state()
 	for t in range(ticks):
 		var a := first if first >= 0 and t < check_every else policy(s)
@@ -186,17 +194,19 @@ func future(state: Variant, first: int, ticks: int) -> Array:
 		else:
 			lookahead_ticks += 1
 		if event == GSBotSurfCourse.EVENT_GOAL:
-			return [true, INF]
+			_future_score = INF
+			return true
 		if event != GSBotSurfCourse.EVENT_NONE:
-			return [false, float(t)]
-	return [true, float(score.call(s)) if score.is_valid() else 0.0]
+			_future_score = float(t)
+			return false
+	_future_score = float(score.call(s)) if score.is_valid() else 0.0  # perf-lint: allow dynamic_call the planner's injected score
+	return true
 
 
 ## The veto: when the policy's own future falls, the action whose future survives best.
 func _check(state: Variant) -> void:
 	checks += 1
-	var plain := future(state, -1, horizon)
-	if bool(plain[0]):
+	if _survives(state, -1, horizon):
 		return
 	_veto(state)
 

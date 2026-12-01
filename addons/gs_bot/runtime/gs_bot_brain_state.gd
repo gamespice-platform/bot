@@ -132,6 +132,8 @@ var _ride_reached: int = -1
 # The ladder being climbed, or null.
 var _climb: GSBotClimb = null
 var _unstick: GSBotUnstick = null
+## Whether this stranded episode was logged: the warning goes out once until the bot moves freely again.
+var _stranded_logged := false
 ## How this bot plays the weapon in its hand (neutral when the game names no class).
 var style: GSBotStyle = null
 
@@ -425,10 +427,13 @@ func _free_if_stuck(me: GSBotContact, world: GSBotWorld, now: float, out: GSBotI
 	# A duel strafes on the spot by design; only travelling can be stuck.
 	var pushing := out.move.length() > 0.3 and out.state != &"dead" and out.state != &"fight" and out.state != &"retreat"
 	if _unstick.step(me.position, pushing, now, world, settings.profile.stranded_sec, _unstick_mind()) == 0:
+		_stranded_logged = false
 		return
 	if _unstick.stranded:
 		out.stranded = true
-		GSLog.warn(CHANNEL, "bot stranded: stuck with every unstick step tried, the game should respawn it", {"bot": id, "at": me.position, "after": settings.profile.stranded_sec})
+		if not _stranded_logged:
+			_stranded_logged = true
+			GSLog.warn(CHANNEL, "bot stranded: stuck with every unstick step tried, the game should respawn it", {"bot": id, "at": me.position, "after": settings.profile.stranded_sec})  # perf-lint: allow alloc once per stranded episode
 	if _unstick.replan:
 		_waypoint = Vector3.INF
 		_route_goal = Vector3.INF
