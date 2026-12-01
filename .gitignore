@@ -24,3 +24,8 @@ Thumbs.db
 .vscode/
 # Optional, for the ride harvest suite (gs-bot-record, the recorder and its stores).
 /addons/gs_bot_record
+# Sibling addons linked in for local runs (never committed).
+/addons/gs_combat
+/addons/gs_net
+/addons/gs_profile
+/addons/gs_weapon
