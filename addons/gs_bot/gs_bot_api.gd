@@ -73,5 +73,6 @@ extends RefCounted
 # 56: GSBotArms.DropPacker (GSBotArms.wire's drop_table_fn hands back the same packed columns while the drops' revision(), the catalogue and the definitions read hold) and DropTable.native/packed (drop_table() keeps the last table for the same columns).
 # 57: GSBotScheduleColumns (the bots' think schedules as packed columns, one row per bot: the ticks a think covers, its tick and the coast's views) and its gate (the bots that coast a tick and the view each holds; natively through GSSimBotSchedule.gate when the library has it, GSBotScheduleColumns.native_enabled; the same answer to the bit).
 # 58: GSBotArms.DropPacker refreshes the positions alone (no snapshot, ids and rows kept) when the drops' revision() moved but their contents_revision() held (GameSpice Weapon API 68, positions_of), keeps each weapon's row across packs while its definition and revision stand, and counts full_packs and moves.
-const LEVEL := 58
+# 59: GSBotWorld.prepare_drops (the drop table built on the main thread before threaded thinks; drop_table() then reads it without the lock).
+const LEVEL := 59
 const OLDEST := 1

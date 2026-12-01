@@ -205,7 +205,13 @@ static func _moving(stats: Dictionary) -> String:
 		_drift(drops, dice)
 		var snaps := drops.snapshots
 		kept.contacts_version = t
+		if t % 2 == 1:
+			kept.prepare_drops()  # odd steps: built on this thread first, workers read it unlocked
 		var got: GSBotWorld.DropTable = kept.drop_table()
+		if t % 2 == 1:
+			failed = _read_prepared(kept, got, t)
+			if failed != "":
+				break
 		if not got.native:
 			failed = "moving drops: kept world fell back to script, step %d" % t
 			break
@@ -234,6 +240,17 @@ static func _moving(stats: Dictionary) -> String:
 	if counts["moved"] < MOVING_STEPS / 2 or counts["repacked"] < 50 or (picks and counts["goals"] < 100):
 		return "too little moving to trust: %s over %d steps" % [counts, MOVING_STEPS]
 	stats["moving"] = counts
+	return ""
+
+
+## [method GSBotWorld.prepare_drops]'s table as workers see it: the very same table, from each of four threads.
+static func _read_prepared(kept: GSBotWorld, got: GSBotWorld.DropTable, t: int) -> String:
+	var seen: Array = [null, null, null, null]
+	var group := WorkerThreadPool.add_group_task(func(i: int) -> void: seen[i] = kept.drop_table(), seen.size())
+	WorkerThreadPool.wait_for_group_task_completion(group)
+	for i in seen.size():
+		if not is_same(seen[i], got):
+			return "moving drops: worker %d read another table than the prepared one, step %d" % [i, t]
 	return ""
 
 

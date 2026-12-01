@@ -409,13 +409,31 @@ var drop_table_fn: Callable = Callable()
 ## packs [method drops] in script.
 static var native_drops := true
 var _drop_lock := Mutex.new()
+## The [member contacts_version] whose table [method prepare_drops] built on the main thread, or -2: while it is the
+## current version nothing writes the table, so [method drop_table] hands it out without the lock.
+var _drop_ready := -2
 
 
-## [method drops] packed once per [member contacts_version] (the first brain to ask packs them, on any thread), or null
-## when the game does not bump the version: then each ask could see other drops, and the pickup asks [method drops] itself.
+## Builds this [member contacts_version]'s [method drop_table] on the calling (main) thread before a tick's brains think
+## on workers, so they only read it: no lock, no worker refreshing while the others wait. Call it after the version is
+## bumped and before the threaded thinks; a game that does not call it keeps the locked first-asker build.
+func prepare_drops() -> void:
+	_drop_ready = -2
+	if contacts_version < 0:
+		return
+	var _t := drop_table()
+	_drop_ready = contacts_version
+
+
+## [method drops] packed once per [member contacts_version] (built by [method prepare_drops] on the main thread, or else
+## by the first brain to ask, on any thread), or null when the game does not bump the version: then each ask could see
+## other drops, and the pickup asks [method drops] itself.
 func drop_table() -> DropTable:
 	if contacts_version < 0:
 		return null
+	if _drop_ready == contacts_version:
+		# Built before the threaded thinks and read-only until the version moves on.
+		return _drop_table
 	_drop_lock.lock()
 	var t := _drop_table
 	if t == null or t.version != contacts_version:
