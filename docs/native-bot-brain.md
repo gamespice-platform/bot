@@ -99,6 +99,10 @@ When `think` reaches `perceive_held` with exactly the row it was handed, it take
 
 Routing and roaming (about 4 to 5 ms of `srv_bots` at 32 bots) stay in script on the workers: they need a native nav mirror and the trace mirror.
 
+## The schedule columns (API 57)
+
+`GSBotScheduleColumns` keeps each bot's think schedule as packed columns, one row per bot in the order the game hands its bots in: `every` (the ticks a think covers when the bot may coast through them, 0 when it may not), `last_think` (the tick of that think) and `view` (the coast's from and to views, four floats a row). The game writes a row when a bot thinks (`set_row`) and blanks it when the bot takes any other path (`clear_row`). `gate(tick)` answers which rows coast this tick and the view each holds, as `row, yaw, pitch` triples in `coasting`, in one native call (`GSSimBotSchedule.gate`) when the library has it and `GSBotScheduleColumns.native_enabled` is on, else in script, the same to the bit. It replaces a game's per-bot gate (a call and about ten mind fields per bot per tick) with one call. Fatal Contact keeps its per-bot gate behind the `bot_schedule_columns` cvar and checks both paths give the same commands in `headless_botthreads`.
+
 ## Port order
 
 Cheapest win first. Each step lands alone with its parity gate and a PH bench.
