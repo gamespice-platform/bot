@@ -15,6 +15,12 @@ const NUDGE_LEVEL := 3
 static var native_enabled := true
 static var _native_known := -1
 
+## Whether a bot with this [param move] and [param state] is travelling, so no progress means stuck. A duel strafes on the spot by
+## design, but a retreat runs away and a bot jammed in a wall while retreating is as stuck as one walking to a goal.
+static func travelling(move: Vector2, state: StringName) -> bool:
+	return move.length() > 0.3 and state != &"dead" and state != &"fight"
+
+
 var level: int = 0
 ## What the brain does this tick; read after [method step].
 var jump := false

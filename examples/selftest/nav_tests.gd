@@ -480,6 +480,9 @@ func _test_unstick() -> void:
 	for i in 400:
 		idle.step(Vector3.ZERO, false, float(i) / 64.0, world)
 	_check(idle.level == 0, "standing still on purpose is not stuck")
+	_check(GSBotUnstick.travelling(Vector2(0, -1), &"retreat"), "a bot jammed in a wall while retreating counts as pushing")
+	_check(not GSBotUnstick.travelling(Vector2(0, -1), &"fight") and not GSBotUnstick.travelling(Vector2(0, -1), &"dead"), "a duel's strafe and the dead do not")
+	_check(not GSBotUnstick.travelling(Vector2(0.1, 0), &"roam"), "a bot barely pushing is not travelling")
 	_done()
 
 
