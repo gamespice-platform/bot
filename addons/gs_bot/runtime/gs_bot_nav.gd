@@ -115,6 +115,10 @@ func _prep_step(until_usec: int) -> bool:
 	return _prep.is_done() or _prep.step(self, until_usec)
 
 
+func _preparing() -> bool:
+	return _prep != null and not _prep.is_done() and _prep.is_of(mesh, _generation)
+
+
 ## The polygon sides on polygon [param polygon]'s edge from corner [param k]; 1 is an open border.
 func _edge_uses(polygon: int, k: int) -> int:
 	return _prep.uses[_prep.offsets[polygon] + k]
@@ -245,9 +249,7 @@ func _step_stitches(job: Dictionary, until_usec: int) -> bool:
 		if _past(until_usec):
 			return false
 	# the world's space once per slice, here rather than in the stage's loop
-	var space: PhysicsDirectSpaceState3D = null
-	if _root != null and is_instance_valid(_root) and _root.is_inside_tree():
-		space = _root.get_world_3d().direct_space_state
+	var space := _space()
 	var pairs: Array[Vector2i] = job["pairs"]
 	var reached := _stitch_links(job["best"], pairs, space, job["ray"], int(job["i"]), int(job["added"]),
 			int(job["first_id"]), int(job["limit"]), float(job["cost"]), max_rise, until_usec)
@@ -374,17 +376,18 @@ func _stitch_best(job: Dictionary, until_usec: int, max_gap: float, max_rise: fl
 
 ## Whether a point a little above [param feet] lies inside a solid body: a scrap of mesh a bake leaves inside a wall's footprint, which no body stands on or reaches.
 func _buried(feet: Vector3) -> bool:
-	if _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
+	var space := _space()
+	if space == null:
 		return false
 	var query := PhysicsPointQueryParameters3D.new()
 	query.position = feet + Vector3(0.0, 0.5, 0.0)
-	return not _root.get_world_3d().direct_space_state.intersect_point(query, 1).is_empty()
+	return not space.intersect_point(query, 1).is_empty()
 
 
 func _clear_fall(rim: Vector3, column: Vector3, landing: Vector3) -> bool:
-	if _root == null or not is_instance_valid(_root) or not _root.is_inside_tree():
+	var space := _space()
+	if space == null:
 		return true
-	var space := _root.get_world_3d().direct_space_state
 	var up := Vector3(0.0, 1.0, 0.0)
 	for leg in [[rim + up, column + up], [column + up, landing + up * 0.6], [rim + up * 0.3, column + up * 0.3]]:
 		var query := PhysicsRayQueryParameters3D.create(leg[0], leg[1])
@@ -394,9 +397,7 @@ func _clear_fall(rim: Vector3, column: Vector3, landing: Vector3) -> bool:
 
 
 func _drop_landing(rim: Vector3, out: Vector3, min_drop: float, max_drop: float, reaches: Array, not_island: int = -2) -> Vector3:
-	var space: PhysicsDirectSpaceState3D = null
-	if _root != null and is_instance_valid(_root) and _root.is_inside_tree():
-		space = _root.get_world_3d().direct_space_state
+	var space := _space()
 	# one query object for every ray of this call: from/to are rewritten per ray instead of a new object each
 	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new() if space != null else null
 	var lift := Vector3(0.0, 1.0, 0.0)
@@ -418,7 +419,11 @@ func _drop_landing(rim: Vector3, out: Vector3, min_drop: float, max_drop: float,
 			if hit.is_empty():
 				continue
 			var ground: Vector3 = hit["position"]
-			var spot := NavigationServer3D.map_get_closest_point(_map, ground)
+			# the landing test below wants the mesh within 0.6 m across and 0.8 m up or down, so within a metre: a grid
+			# with nothing that near is an exact miss, without the server's pass over every polygon
+			var spot := snap_within_metre(ground)
+			if spot == Vector3.INF:
+				continue
 			# the nearest mesh can lie behind a wall the column stopped short of
 			ray.from = ground + chest
 			ray.to = spot + chest
@@ -433,7 +438,7 @@ func _drop_landing(rim: Vector3, out: Vector3, min_drop: float, max_drop: float,
 			if depth > max_drop:
 				break
 			var probe := column + Vector3(0.0, -depth, 0.0)
-			var near := NavigationServer3D.map_get_closest_point(_map, probe)
+			var near := snap(probe)
 			if rim.y - near.y >= min_drop and rim.y - near.y <= max_drop \
 					and Vector2(near.x - column.x, near.z - column.z).length() < 0.6 and _clear_fall(rim, column, near):
 				return near

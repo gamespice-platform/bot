@@ -101,6 +101,40 @@ static func height_in(at: Vector3, a: Vector3, b: Vector3, c: Vector3) -> float:
 	return a.y + u * (c.y - a.y) + v * (b.y - a.y)
 
 
+## The point of the triangle (a, b, c) nearest [param p] (Ericson, Real-Time Collision Detection 5.1.5).
+static func closest_on_triangle(p: Vector3, a: Vector3, b: Vector3, c: Vector3) -> Vector3:
+	var ab := b - a
+	var ac := c - a
+	var ap := p - a
+	var d1 := ab.dot(ap)
+	var d2 := ac.dot(ap)
+	if d1 <= 0.0 and d2 <= 0.0:
+		return a
+	var bp := p - b
+	var d3 := ab.dot(bp)
+	var d4 := ac.dot(bp)
+	if d3 >= 0.0 and d4 <= d3:
+		return b
+	var vc := d1 * d4 - d3 * d2
+	if vc <= 0.0 and d1 >= 0.0 and d3 <= 0.0:
+		return a + ab * (d1 / (d1 - d3))
+	var cp := p - c
+	var d5 := ab.dot(cp)
+	var d6 := ac.dot(cp)
+	if d6 >= 0.0 and d5 <= d6:
+		return c
+	var vb := d5 * d2 - d1 * d6
+	if vb <= 0.0 and d2 >= 0.0 and d6 <= 0.0:
+		return a + ac * (d2 / (d2 - d6))
+	var va := d3 * d6 - d5 * d4
+	if va <= 0.0 and (d4 - d3) >= 0.0 and (d5 - d6) >= 0.0:
+		return b + (c - b) * ((d4 - d3) / ((d4 - d3) + (d5 - d6)))
+	var denom := va + vb + vc
+	if absf(denom) < 1e-12:
+		return a
+	return a + ab * (vb / denom) + ac * (vc / denom)
+
+
 static func edge_key(a: Vector3i, b: Vector3i) -> String:
 	var forward := a.x < b.x or (a.x == b.x and (a.y < b.y or (a.y == b.y and a.z < b.z)))
 	return "%s|%s" % [a, b] if forward else "%s|%s" % [b, a]

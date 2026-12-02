@@ -13,6 +13,7 @@ const NATIVE_CLASS := &"GSSimNavJoin"
 ## Work done between two looks at the clock, per stage.
 const POLYGONS_PER_LOOK := 256
 const SLOTS_PER_LOOK := 4096
+const GRID_POLYGONS_PER_LOOK := 16
 
 enum Stage { FETCH, KEYS, EDGES, USES, ROOTS, GROUPS, SUMMARY, ISLANDS, GRID, DONE }
 
@@ -24,6 +25,7 @@ var mesh: NavigationMesh
 var stage: int = Stage.FETCH
 ## Whether the edge passes ran natively.
 var ran_native: bool = false
+var _native_tried: bool = false
 
 ## Every polygon's corners end to end; polygon i is polys[offsets[i]] up to polys[offsets[i + 1]].
 var polys := PackedInt32Array()
@@ -78,7 +80,19 @@ func is_done() -> bool:
 ## Works until done (true, and [param nav]'s islands and polygon grid are this bake's) or
 ## [param until_usec] (false; 0 runs it out).
 func step(nav: Object, until_usec: int) -> bool:
+	var worked := false
 	while stage != Stage.DONE:
+		if stage == Stage.KEYS and native and not _native_tried:
+			# one native call over the whole mesh in place of KEYS to ROOTS: 12 ms in one go on a 50k-polygon map,
+			# twice a join slice, so it starts a slice of its own rather than following FETCH's last polygons
+			if worked and until_usec > 0:
+				return false
+			_native_tried = true
+			if _native_topology():
+				stage = Stage.GROUPS
+			if _past(until_usec):
+				return false
+			continue
 		var finished := false
 		match stage:
 			Stage.FETCH: finished = _fetch(until_usec)
@@ -90,12 +104,11 @@ func step(nav: Object, until_usec: int) -> bool:
 			Stage.SUMMARY: finished = _summary(until_usec)
 			Stage.ISLANDS: finished = _make_islands()
 			Stage.GRID: finished = _grid_pass(until_usec)
+		worked = true
 		if not finished:
 			return false
 		_at = 0
 		stage += 1
-		if stage == Stage.KEYS and native and _native_topology():
-			stage = Stage.GROUPS
 		if stage == Stage.DONE:
 			_install(nav)
 			return true
@@ -293,7 +306,8 @@ func _grid_pass(until_usec: int) -> bool:
 				bucket.append(_at)
 				_grid[key] = bucket
 		_at += 1
-		if _at % POLYGONS_PER_LOOK == 0 and _past(until_usec):
+		# a big polygon, padded, covers many cells: look at the clock more often than the other stages
+		if _at % GRID_POLYGONS_PER_LOOK == 0 and _past(until_usec):
 			return false
 	return true
 

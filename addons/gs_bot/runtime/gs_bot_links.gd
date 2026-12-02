@@ -245,6 +245,9 @@ func join_step(nav: GSBotNav, until_usec: int = 0) -> bool:
 				hopped = added
 			if not _jobs.is_empty() and _past(until_usec):
 				return false
+		# the islands each ride joins, while the nav is still held: else the first route after the release finds them all
+		if not nav.resolve_rides(until_usec):
+			return false
 		_stage = Stage.SETTLE
 		nav.release(until_usec > 0)
 	if not nav.settled():

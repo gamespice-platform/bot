@@ -54,8 +54,13 @@ var _tiler: GSBotNavTiles = GSBotNavTiles.new()
 var parse_slice_usec: int = 4000
 const GSBotNavParse := preload("gs_bot_nav_parse.gd")
 const GSBotNavReach := preload("gs_bot_nav_reach.gd")
-## The root last baked, for [method find_drops]'s clearance rays.
+## The root last baked.
 var _root: Node3D = null
+## Its world, for [method find_drops]'s clearance rays: a game may free the root (a parse-only copy of
+## the map's solid) once the bake is in, and the map's own bodies are still in this world. Without it
+## the edge passes fell back to a whole-mesh nearest-point scan per probe, 23-27 ms a slice.
+var _world: World3D = null
+var _space_state: PhysicsDirectSpaceState3D = null
 var _baking: bool = false
 ## Bumped by [method clear]; a background bake started under another number is dropped.
 var _generation: int = 0
@@ -69,8 +74,13 @@ var _islands: Array[Dictionary] = []
 ## Polygon indices bucketed by [constant GSBotNavGeometry.ISLAND_CELL] cell over their bounds, built the first time [method polygon_at] asks.
 var _poly_grid: Dictionary = {}
 var _poly_grid_for := Vector2i.ZERO
+## [method snap] answers from the polygon grid when it can; false asks the navigation server every time.
+var grid_snap: bool = true
 ## Island -> per island 1 when rides (any number of them) reach it, built with [member _ride_graph]: [method joined] is a lookup.
 var _ride_reach: Dictionary[int, PackedByteArray] = {}
+## The mesh and generation the rides' "islands" ([method resolve_rides]) were found on.
+var _ends_mesh: NavigationMesh = null
+var _ends_generation: int = -1
 
 ## Polygon index -> cumulative area, for [method random_point].
 var _areas: PackedFloat32Array = PackedFloat32Array()
@@ -213,6 +223,8 @@ func _set_up(root: Node3D, agent: Dictionary, mask: int, bodies: Array) -> GSRes
 
 	_started = Time.get_ticks_usec()
 	_root = root
+	_world = root.get_world_3d()
+	_space_state = _world.direct_space_state if _world != null else null
 	last_bake_cached = false
 	_cache_digest = ""
 	_tiler.reset()
@@ -412,7 +424,54 @@ func path_length(from: Vector3, to: Vector3) -> float:
 func closest(at: Vector3) -> Vector3:
 	if not is_ready():
 		return at
+	return snap(at)
+
+
+## The nearest point on the mesh to [param at], from the polygon grid's bucket when the mesh lies within a metre of
+## it (the grid is padded by a metre, so the bucket then holds the nearest polygon and the answer is the server's),
+## else from [method NavigationServer3D.map_get_closest_point], which walks every polygon: 5-6 ms a call on a
+## 50k-polygon converted map. Reads the grid only once [GSBotNavPrep] or [method polygon_at] built it; never builds.
+func snap(at: Vector3) -> Vector3:
+	var near := snap_within_metre(at)
+	if near != Vector3.INF:
+		return near
 	return NavigationServer3D.map_get_closest_point(_map, at)
+
+
+## [method snap] for a caller that only wants the mesh within a metre of [param at]: [constant Vector3.INF] when
+## the polygon grid is built and holds nothing that near (exact: the grid is padded by a metre), and the server's
+## answer only when there is no grid to ask (or [member grid_snap] is off).
+func snap_within_metre(at: Vector3) -> Vector3:
+	if grid_snap and mesh != null and not _poly_grid.is_empty():
+		var vertices := mesh.get_vertices()
+		if _poly_grid_for == Vector2i(vertices.size(), mesh.get_polygon_count()):
+			return _grid_closest(at, vertices)
+	var near := NavigationServer3D.map_get_closest_point(_map, at)
+	return near if near.distance_squared_to(at) < 1.0 else Vector3.INF
+
+
+## The physics space of the world last baked in, or null (never baked, or that world is gone).
+func _space() -> PhysicsDirectSpaceState3D:
+	return _space_state
+
+
+## The nearest point of the polygons in [param at]'s grid bucket when closer than a metre, else [constant Vector3.INF].
+func _grid_closest(at: Vector3, vertices: PackedVector3Array) -> Vector3:
+	var bucket: Variant = _poly_grid.get(Vector2i(floori(at.x / GSBotNavGeometry.ISLAND_CELL), floori(at.z / GSBotNavGeometry.ISLAND_CELL)))
+	if bucket == null:
+		return Vector3.INF
+	var best := Vector3.INF
+	var best_d := 1.0
+	for i: int in bucket:
+		var polygon := mesh.get_polygon(i)
+		var a := vertices[polygon[0]]
+		for k in range(1, polygon.size() - 1):
+			var on := GSBotNavGeometry.closest_on_triangle(at, a, vertices[polygon[k]], vertices[polygon[k + 1]])
+			var d := on.distance_squared_to(at)
+			if d < best_d:
+				best_d = d
+				best = on
+	return best
 
 
 ## A point on the mesh, drawn from [param stream] weighted by area.
@@ -582,6 +641,10 @@ func on_island(index: int, at: Vector3, reach: float = 0.5) -> bool:
 func joined(from: Vector3, to: Vector3) -> bool:
 	if mesh == null:
 		return true
+	# no walk until a join's slices have built the islands and the polygon grid: building them here
+	# took one tick 100 ms on a 50k-polygon map (the nav is held then, so no path answers anyway)
+	if _preparing():
+		return false
 	var a := _island_near(from)
 	var b := _island_near(to)
 	if a < 0 or b < 0:
@@ -602,13 +665,20 @@ func _island_near(at: Vector3) -> int:
 	return island_at(closest(at) if is_ready() else at, 1.0)
 
 
+## Whether this bake's islands and polygon grid are being built a slice at a time ([GSBotNav]'s join).
+func _preparing() -> bool:
+	return false
+
+
 func _rides_between_islands() -> Dictionary:
 	if _ride_graph != null:
 		return _ride_graph
+	resolve_rides(0)
 	var graph: Dictionary = {}
 	for ride in _rides:
-		var a := _island_near(ride["from"])
-		var b := _island_near(ride["to"])
+		var ends: Vector2i = ride["islands"]
+		var a := ends.x
+		var b := ends.y
 		if a >= 0 and b >= 0 and a != b:
 			if not graph.has(a):
 				graph[a] = []
@@ -616,6 +686,30 @@ func _rides_between_islands() -> Dictionary:
 	_ride_graph = graph
 	_ride_reach = GSBotNavReach.reach_of(graph)
 	return graph
+
+
+## Finds the islands at each ride edge's two ends not yet found for this mesh, until [param until_usec]
+## ([method Time.get_ticks_usec]; 0 runs it out), and answers whether all are found. [method joined]'s first ask after
+## a join otherwise snaps every end at once: 100 ms in one tick for the thousands of drops, hops and stitches a
+## 50k-polygon map gets. [GSBotLinks]'s join runs it a slice at a time before it releases the nav.
+func resolve_rides(until_usec: int) -> bool:
+	if mesh == null:
+		return true
+	if _ends_mesh != mesh or _ends_generation != _generation:
+		_ends_mesh = mesh
+		_ends_generation = _generation
+		for ride in _rides:
+			ride.erase("islands")
+	var found := 0
+	for ride in _rides:
+		if ride.has("islands"):
+			continue
+		if found % 16 == 15 and until_usec > 0 and Time.get_ticks_usec() >= until_usec:
+			return false
+		# snapped even while the nav is held: the ends are read once it is released
+		ride["islands"] = Vector2i(island_at(snap(ride["from"]), 1.0), island_at(snap(ride["to"]), 1.0))
+		found += 1
+	return true
 
 
 ## The index of the polygon under [param at] (within [param reach] metres up or down, and inside
