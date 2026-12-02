@@ -397,22 +397,35 @@ func _drop_landing(rim: Vector3, out: Vector3, min_drop: float, max_drop: float,
 	var space: PhysicsDirectSpaceState3D = null
 	if _root != null and is_instance_valid(_root) and _root.is_inside_tree():
 		space = _root.get_world_3d().direct_space_state
+	# one query object for every ray of this call: from/to are rewritten per ray instead of a new object each
+	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new() if space != null else null
+	var lift := Vector3(0.0, 1.0, 0.0)
+	var chest := Vector3(0.0, 0.5, 0.0)
+	var below := Vector3(0.0, -max_drop - 1.0, 0.0)
+	var rim_up := rim + lift
 	for reach: float in reaches:
 		var column: Vector3 = rim + out * reach
 		if space != null:
 			# the ground under the column, however much mesh lies nearer than it
-			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(rim + Vector3(0.0, 1.0, 0.0), column + Vector3(0.0, 1.0, 0.0))).is_empty():
+			var column_up := column + lift
+			ray.from = rim_up
+			ray.to = column_up
+			if not space.intersect_ray(ray).is_empty():
 				continue
-			var hit := space.intersect_ray(PhysicsRayQueryParameters3D.create(column + Vector3(0.0, 1.0, 0.0), column + Vector3(0.0, -max_drop - 1.0, 0.0)))
+			ray.from = column_up
+			ray.to = column_up + below
+			var hit := space.intersect_ray(ray)
 			if hit.is_empty():
 				continue
 			var ground: Vector3 = hit["position"]
 			var spot := NavigationServer3D.map_get_closest_point(_map, ground)
 			# the nearest mesh can lie behind a wall the column stopped short of
-			var chest := Vector3(0.0, 0.5, 0.0)
-			if not space.intersect_ray(PhysicsRayQueryParameters3D.create(ground + chest, spot + chest)).is_empty():
+			ray.from = ground + chest
+			ray.to = spot + chest
+			if not space.intersect_ray(ray).is_empty():
 				continue
-			if rim.y - spot.y >= min_drop and rim.y - spot.y <= max_drop and Vector2(spot.x - ground.x, spot.z - ground.z).length() < 0.6 \
+			var fall := rim.y - spot.y
+			if fall >= min_drop and fall <= max_drop and Vector2(spot.x - ground.x, spot.z - ground.z).length() < 0.6 \
 					and absf(spot.y - ground.y) < 0.8 and (not_island == -2 or island_at(spot) != not_island):
 				return spot
 			continue
