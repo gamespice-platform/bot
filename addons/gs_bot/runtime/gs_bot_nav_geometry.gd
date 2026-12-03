@@ -64,6 +64,20 @@ static func _summarise(mesh: NavigationMesh, vertices: PackedVector3Array, polyg
 	return {"area": area, "polygons": polygons, "bounds": bounds, "centre": weighted / maxf(area, 0.0001)}
 
 
+## Appends each polygon's running area total (square metres, polygon order) to [param out]; returns the total.
+static func add_areas(mesh: NavigationMesh, out: PackedFloat32Array) -> float:
+	var total := 0.0
+	var vertices := mesh.get_vertices()
+	for i in range(mesh.get_polygon_count()):
+		var polygon := mesh.get_polygon(i)
+		var area := 0.0
+		for k in range(1, polygon.size() - 1):
+			area += (vertices[polygon[k]] - vertices[polygon[0]]).cross(vertices[polygon[k + 1]] - vertices[polygon[0]]).length() * 0.5
+		total += area
+		out.append(total)
+	return total
+
+
 ## Files polygon [param i] (bounds [param lo] to [param hi], padded a metre) in each [constant ISLAND_CELL] cell
 ## of [param grid] it touches, one-go and sliced alike. Returns its bounds' pad for the bounds reject: height_in's
 ## weights go down to -0.001 (0.003 of an edge, no longer than the extents' sum, past the triangle); doubled.

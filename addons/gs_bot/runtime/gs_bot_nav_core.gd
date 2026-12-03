@@ -52,6 +52,9 @@ var _tiler: GSBotNavTiles = GSBotNavTiles.new()
 ## How long [method bake_in_background] parses the colliders per frame before it yields (microseconds); 0 parses
 ## them in one call on the spot, which stalls a big map's frame for seconds. Same triangles either way.
 var parse_slice_usec: int = 4000
+## Whether [method bake_in_background]'s mesh is taken in on the navigation server's threads: [method is_ready] then turns true some frames after it lands, not as it lands. A big map's first sync on the main thread stalled that frame for seconds (4.6 s on gm_balkans). Same map and paths either way.
+var take_in_async: bool = false
+var _landing: bool = false # set by a callback taking a background bake in (a subclass's too); _take_in clears it
 const GSBotNavParse := preload("gs_bot_nav_parse.gd")
 const GSBotNavReach := preload("gs_bot_nav_reach.gd")
 ## The root last baked.
@@ -159,6 +162,7 @@ func _bake_parsed(source: NavigationMeshSourceGeometryData3D, done: Callable) ->
 	var cached := _cache_load(source)
 	if cached or not GSPlatform.has_threads():
 		_baking = false
+		_landing = cached
 		var res := _take_in() if cached else _bake_now(source)
 		if done.is_valid():
 			done.call(res)
@@ -188,6 +192,7 @@ func _on_baked(generation: int, baked: NavigationMesh, done: Callable) -> void:
 	if generation != _generation or baked != mesh:
 		return
 	_baking = false
+	_landing = true
 	var res := _take_in()
 	if done.is_valid():
 		done.call(res)
@@ -200,6 +205,7 @@ func _on_tile(generation: int, base: NavigationMesh, parts: Array[NavigationMesh
 	if landed[0] < parts.size():
 		return
 	_baking = false
+	_landing = true
 	var res := _joined(parts)
 	if done.is_valid():
 		done.call(res)
@@ -348,8 +354,10 @@ func _cache_store() -> void:
 	GSWeb.sync_filesystem()
 
 
-## Hands the baked [member mesh] to a navigation map of its own.
+## Hands the baked [member mesh] to a navigation map of its own; while [member _landing], on the server's threads when [member take_in_async].
 func _take_in() -> GSResult:
+	var later := _landing and take_in_async and GSPlatform.has_threads()
+	_landing = false
 	if mesh.get_polygon_count() == 0:
 		bake_ms = (Time.get_ticks_usec() - _started) / 1000.0
 		return GSResult.fail(GSError.CODE_INVALID, "the bake found nowhere to walk")
@@ -362,16 +370,15 @@ func _take_in() -> GSResult:
 	NavigationServer3D.map_set_active(_map, true)
 	_region = NavigationServer3D.region_create()
 	NavigationServer3D.region_set_map(_region, _map)
-	# Not on the navigation server's threads: taken in now, on this tick, so a game that asks
-	# for a path right after baking gets one, and a seeded round plays the same on every run
-	# however its frames fall.
-	NavigationServer3D.map_set_use_async_iterations(_map, false)
-	NavigationServer3D.region_set_use_async_iterations(_region, false)
+	# In on this tick unless landing async, so a path asked right after a bake exists; _live turns threads off once in.
+	NavigationServer3D.map_set_use_async_iterations(_map, later)
+	NavigationServer3D.region_set_use_async_iterations(_region, later)
 	NavigationServer3D.region_set_navigation_mesh(_region, mesh)
 	NavigationServer3D.map_set_link_connection_radius(_map, LINK_RADIUS)
 	for ride in _rides:
 		_link(ride)
-	NavigationServer3D.map_force_update(_map)
+	if not later:
+		NavigationServer3D.map_force_update(_map)
 	_index_areas()
 
 	_cache_store()
@@ -395,6 +402,9 @@ func _live() -> bool:
 	# every query with the origin), so ready is the region answering for its own first vertex.
 	var probe := mesh.get_vertices()[mesh.get_polygon(0)[0]]
 	_synced = NavigationServer3D.map_get_closest_point_owner(_map, probe) == _region
+	if _synced:
+		NavigationServer3D.map_set_use_async_iterations(_map, false)
+		NavigationServer3D.region_set_use_async_iterations(_region, false)
 	return _synced
 
 
@@ -549,15 +559,7 @@ func clear() -> void:
 
 func _index_areas() -> void:
 	_areas = PackedFloat32Array()
-	_total_area = 0.0
-	var vertices := mesh.get_vertices()
-	for i in range(mesh.get_polygon_count()):
-		var polygon := mesh.get_polygon(i)
-		var area := 0.0
-		for k in range(1, polygon.size() - 1):
-			area += (vertices[polygon[k]] - vertices[polygon[0]]).cross(vertices[polygon[k + 1]] - vertices[polygon[0]]).length() * 0.5
-		_total_area += area
-		_areas.append(_total_area)
+	_total_area = GSBotNavGeometry.add_areas(mesh, _areas)
 
 
 ## How far a ride edge's ends may be from the mesh and still join it, metres.

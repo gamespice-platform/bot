@@ -642,6 +642,23 @@ func _test_nav() -> void:
 	_check(nav.mesh.get_polygon_count() == polygons and round_length > 12.0 and round_length < INF,
 		"the same mesh, and the same way round the wall", "%d polygons, %.1f m" % [nav.mesh.get_polygon_count(), round_length])
 
+	# Taken in on the server's threads: ready some frames later, the same way round, its threads off once in.
+	nav.take_in_async = true
+	var later: Array = []
+	var _late := nav.bake_in_background(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [still],
+		func(res: GSResult) -> void: later.append(res.ok))
+	frames = 0
+	while (later.is_empty() or not nav.is_ready()) and frames < 600:
+		await get_tree().process_frame
+		frames += 1
+	var async_length := nav.path_length(Vector3(-5.0, 0.0, -10.0), Vector3(5.0, 0.0, -10.0))
+	_check(later == [true] and nav.is_ready() and is_equal_approx(async_length, round_length),
+		"taken in on the server's threads, it turns ready with the same way round", "%.1f m after %d frames" % [async_length, frames])
+	for i in 3: # the server applies a map's settings on its next sync, in a physics step
+		await get_tree().physics_frame
+	_check(not NavigationServer3D.map_get_use_async_iterations(nav._map), "and the map's threads are off once it is in")
+	nav.take_in_async = false
+
 	# A bake cleared before it lands is dropped, never taken in over what replaced it.
 	var stale: Array = []
 	var _again := nav.bake_in_background(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [still],

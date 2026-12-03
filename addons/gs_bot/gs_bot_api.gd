@@ -75,5 +75,6 @@ extends RefCounted
 # 58: GSBotArms.DropPacker refreshes the positions alone (no snapshot, ids and rows kept) when the drops' revision() moved but their contents_revision() held (GameSpice Weapon API 68, positions_of), keeps each weapon's row across packs while its definition and revision stand, and counts full_packs and moves.
 # 59: GSBotWorld.prepare_drops (the drop table built on the main thread before threaded thinks; drop_table() then reads it without the lock).
 # 60: GSBotScheduleColumns.gate_split (the coasting rows and every other row, as the bots that think this tick, in one pass; rows in skip never coast; natively through GSSimBotSchedule.gate_split when the library has it, split_available) with split and coast_count.
-const LEVEL := 60
+# 61: GSBotNav.take_in_async (bake_in_background's mesh taken in on the navigation server's threads; is_ready turns true some frames after it lands; same map and paths).
+const LEVEL := 61
 const OLDEST := 1
