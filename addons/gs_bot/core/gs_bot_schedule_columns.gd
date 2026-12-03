@@ -17,6 +17,8 @@ const NATIVE_CLASS := &"GSSimBotSchedule"
 static var native_enabled := true
 ## 1 when the library has the gate, 0 not, -1 not asked yet.
 static var _native_known := -1
+## 1 when the library has the split gate ([method gate_split]), 0 not, -1 not asked yet.
+static var _split_known := -1
 
 ## Per row, the ticks the bot's last think covers when it may coast through them (above 1), else 0.
 var every := PackedInt32Array()
@@ -26,6 +28,11 @@ var last_think := PackedInt64Array()
 var view := PackedFloat32Array()
 ## [method gate]'s answer, rewritten each call: row, yaw, pitch per coasting bot, rows in order.
 var coasting := PackedFloat64Array()
+## [method gate_split]'s answer, rewritten each call: the coasting row count, then row, yaw, pitch per coasting bot
+## (rows in order), then every other row in order, as floats.
+var split := PackedFloat64Array()
+## The coasting rows in [member split] (their triples start at index 1; the thinking rows at [code]1 + 3 * coast_count[/code]).
+var coast_count := 0
 
 
 ## Whether [method gate] can run natively in this build.
@@ -33,6 +40,13 @@ static func native_available() -> bool:
 	if _native_known < 0:
 		_native_known = 1 if ClassDB.class_exists(NATIVE_CLASS) and ClassDB.class_has_method(NATIVE_CLASS, &"gate") else 0
 	return _native_known == 1
+
+
+## Whether [method gate_split] can run natively in this build.
+static func split_available() -> bool:
+	if _split_known < 0:
+		_split_known = 1 if ClassDB.class_exists(NATIVE_CLASS) and ClassDB.class_has_method(NATIVE_CLASS, &"gate_split") else 0
+	return _split_known == 1
 
 
 ## [param n] rows, every one blank (no bot may coast until it is written).
@@ -88,6 +102,42 @@ func gate(tick: int, native := true) -> PackedFloat64Array:
 	return coasting
 
 
+## [method gate] plus the thinking rows in one pass into [member split]: coasting triples, then every other row in order.
+## Rows in [param skip] (woken bots) never coast; [param native] false forces script. Empty, with the native error
+## logged, when a skip row is out of range (the script skips it).
+func gate_split(tick: int, skip: PackedInt32Array, native := true) -> PackedFloat64Array:
+	if native and native_enabled and split_available():
+		split = ClassDB.class_call_static(NATIVE_CLASS, &"gate_split", every, last_think, view, tick, skip)
+		coast_count = int(split[0]) if not split.is_empty() else 0
+		return split
+	var n := every.size()
+	split.resize(1 + n * 3)
+	var at := 1
+	for i in n:
+		var ticks := every[i]
+		var last := last_think[i]
+		if ticks <= 1 or last < 0 or tick <= last or tick - last >= ticks or skip.has(i):
+			continue
+		var fraction := float(tick - last + 1) / float(ticks)
+		var fx := float(view[i * 4])
+		var fy := float(view[i * 4 + 1])
+		split[at] = i
+		split[at + 1] = fx + (fposmod(float(view[i * 4 + 2]) - fx + 180.0, 360.0) - 180.0) * fraction
+		split[at + 2] = fy + (float(view[i * 4 + 3]) - fy) * fraction
+		at += 3
+	coast_count = (at - 1) / 3
+	split[0] = coast_count
+	var k := 1
+	for i in n:
+		if k < at and int(split[k]) == i:
+			k += 3
+			continue
+		split[at] = i
+		at += 1
+	split.resize(at)
+	return split
+
+
 ## Hash of every column and the last answer: a native gate digests as the script one.
 func digest() -> int:
-	return hash([every, last_think, view, coasting])
+	return hash([every, last_think, view, coasting, split])

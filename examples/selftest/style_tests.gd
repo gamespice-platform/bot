@@ -181,4 +181,49 @@ func _test_schedule_columns() -> void:
 	var s := c.gate(12, false).duplicate()
 	var n := c.gate(12)
 	_check(n == s, "the native gate (%s) answers as the script one" % ("on" if GSBotScheduleColumns.native_available() else "absent, script both ways"), "%s %s" % [n, s])
+	var sp := c.gate_split(12, PackedInt32Array([2]), false)
+	_check(sp == PackedFloat64Array([1, 0, 365.0, -2.5, 1, 2, 3]), "the split gate: a skipped row thinks, the rest follow the coasting triples in order", str(sp))
+	_check(_split_parity(), "the native split gate (%s) answers as the script one over seeded bot counts and ticks" % ("on" if GSBotScheduleColumns.split_available() else "absent, script both ways"))
 	_done()
+
+
+## Seeded random columns over several bot counts and 60 ticks each: the split gate, native and script, digests the
+## same, its coasting triples are what [method GSBotScheduleColumns.gate] answers less the skipped rows, and every row
+## lands on exactly one side.
+func _split_parity() -> bool:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 0x5eed
+	var ok := true
+	for bots: int in [0, 1, 7, 31, 64]:
+		var c := GSBotScheduleColumns.new()
+		c.reset(bots)
+		for tick in range(100, 160):
+			var skip := PackedInt32Array()
+			for i in bots:
+				if rng.randi_range(0, 3) > 0:
+					c.set_row(i, rng.randi_range(0, 6), tick - rng.randi_range(0, 6), Vector2(rng.randf_range(-360.0, 360.0), rng.randf_range(-89.0, 89.0)), Vector2(rng.randf_range(-360.0, 360.0), rng.randf_range(-89.0, 89.0)))
+				elif rng.randi_range(0, 1) == 0:
+					c.clear_row(i)
+				if rng.randi_range(0, 4) == 0:
+					skip.append(i)
+			var slow := c.gate_split(tick, skip, false).duplicate()
+			var slow_count := c.coast_count
+			var fast := c.gate_split(tick, skip)
+			if fast != slow or c.coast_count != slow_count:
+				_check(false, "native and script split gates agree", "bots %d tick %d: %s %s" % [bots, tick, fast, slow])
+				ok = false
+			var whole := c.gate(tick, false)
+			var kept := PackedFloat64Array()
+			for k in range(0, whole.size(), 3):
+				if not skip.has(int(whole[k])):
+					kept.append_array(whole.slice(k, k + 3))
+			var seen := PackedInt32Array()
+			seen.resize(bots)
+			for k in slow_count:
+				seen[int(slow[1 + k * 3])] += 1
+			for k in range(1 + slow_count * 3, slow.size()):
+				seen[int(slow[k])] += 1
+			if slow.slice(1, 1 + slow_count * 3) != kept or seen.count(1) != bots:
+				_check(false, "the split coasts what gate does less the skipped rows and covers every row once", "bots %d tick %d: %s" % [bots, tick, slow])
+				ok = false
+	return ok
