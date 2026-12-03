@@ -74,6 +74,8 @@ var _islands: Array[Dictionary] = []
 ## Polygon indices bucketed by [constant GSBotNavGeometry.ISLAND_CELL] cell over their bounds, built the first time [method polygon_at] asks.
 var _poly_grid: Dictionary = {}
 var _poly_grid_for := Vector2i.ZERO
+## Per polygon i: its padded bounds' low (2i) and high (2i + 1) corners, built with [member _poly_grid] (empty: no bounds reject).
+var _poly_box := PackedVector3Array()
 ## [method snap] answers from the polygon grid when it can; false asks the navigation server every time.
 var grid_snap: bool = true
 ## Island -> per island 1 when rides (any number of them) reach it, built with [member _ride_graph]: [method joined] is a lookup.
@@ -232,6 +234,7 @@ func _set_up(root: Node3D, agent: Dictionary, mask: int, bodies: Array) -> GSRes
 	tile_used = 0.0
 	mesh = NavigationMesh.new()
 	_poly_grid.clear()
+	_poly_box = PackedVector3Array()
 	var merge_scale := float(agent.get("merge_scale", 0.0))
 	if merge_scale != 0.0 and (merge_scale < MERGE_SCALE_MIN or merge_scale > MERGE_SCALE_MAX):
 		return GSResult.fail(GSError.CODE_INVALID, "the bake's merge_scale %s is outside the engine's %s to %s (0 for its default)" % [
@@ -462,7 +465,11 @@ func _grid_closest(at: Vector3, vertices: PackedVector3Array) -> Vector3:
 		return Vector3.INF
 	var best := Vector3.INF
 	var best_d := 1.0
+	var bounded := _poly_box.size() == 2 * mesh.get_polygon_count()
 	for i: int in bucket:
+		# the bounds are no further than any point of the polygon: bounds no nearer than the best can't win
+		if bounded and (_poly_box[2 * i] - at).max(at - _poly_box[2 * i + 1]).max(Vector3.ZERO).length_squared() >= best_d:
+			continue
 		var polygon := mesh.get_polygon(i)
 		var a := vertices[polygon[0]]
 		for k in range(1, polygon.size() - 1):
@@ -520,6 +527,7 @@ func clear() -> void:
 	_island_of = PackedInt32Array()
 	_islands.clear()
 	_poly_grid.clear()
+	_poly_box = PackedVector3Array()
 	_ride_graph = null
 	if _region.is_valid():
 		NavigationServer3D.free_rid(_region)
@@ -725,7 +733,14 @@ func polygon_at(at: Vector3, reach: float = 1.0) -> int:
 	var bucket: Variant = _poly_grid.get(Vector2i(floori(at.x / GSBotNavGeometry.ISLAND_CELL), floori(at.z / GSBotNavGeometry.ISLAND_CELL)))
 	if bucket == null:
 		return -1
+	var bounded := _poly_box.size() == 2 * mesh.get_polygon_count()
 	for i: int in bucket:
+		if bounded:
+			# height_in's answers lie within the padded bounds: a point outside them, or past reach up or down, misses
+			var lo := _poly_box[2 * i]
+			var hi := _poly_box[2 * i + 1]
+			if at.x < lo.x or at.x > hi.x or at.z < lo.z or at.z > hi.z or at.y < lo.y - reach or at.y > hi.y + reach:
+				continue
 		var polygon := mesh.get_polygon(i)
 		for k in range(1, polygon.size() - 1):
 			var a := vertices[polygon[0]]
@@ -749,21 +764,17 @@ func _poly_grid_ready(vertices: PackedVector3Array) -> void:
 func _build_poly_grid(vertices: PackedVector3Array) -> void:
 	_poly_grid.clear()
 	_poly_grid_for = Vector2i(vertices.size(), mesh.get_polygon_count())
-	var cell := GSBotNavGeometry.ISLAND_CELL
+	_poly_box = PackedVector3Array()
+	var _sized := _poly_box.resize(2 * mesh.get_polygon_count())
 	for i in range(mesh.get_polygon_count()):
-		var lo := Vector2(INF, INF)
-		var hi := Vector2(-INF, -INF)
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
 		for index in mesh.get_polygon(i):
-			var v := vertices[index]
-			lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.z))
-			hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.z))
-		# Padded, because height_in accepts a point a little outside the triangle.
-		for cx in range(floori((lo.x - 1.0) / cell), floori((hi.x + 1.0) / cell) + 1):
-			for cz in range(floori((lo.y - 1.0) / cell), floori((hi.y + 1.0) / cell) + 1):
-				var key := Vector2i(cx, cz)
-				var bucket: PackedInt32Array = _poly_grid.get(key, PackedInt32Array())
-				bucket.append(i)
-				_poly_grid[key] = bucket
+			lo = lo.min(vertices[index])
+			hi = hi.max(vertices[index])
+		var pad := GSBotNavGeometry.grid_polygon(_poly_grid, i, lo, hi)
+		_poly_box[2 * i] = lo - pad
+		_poly_box[2 * i + 1] = hi + pad
 
 
 func describe() -> Dictionary:

@@ -57,6 +57,8 @@ var _seen := PackedByteArray()
 var _islands: Array[Dictionary] = []
 var _island_of := PackedInt32Array()
 var _grid: Dictionary = {}
+## Per polygon: its padded bounds ([member GSBotNav._poly_box]).
+var _box := PackedVector3Array()
 
 
 func _init(of_mesh: NavigationMesh, of_generation: int, use_native: bool) -> void:
@@ -290,21 +292,17 @@ func _make_islands() -> bool:
 
 ## [method GSBotNav._build_poly_grid], a slice at a time.
 func _grid_pass(until_usec: int) -> bool:
-	var cell := GSBotNavGeometry.ISLAND_CELL
+	if _box.size() != 2 * _count:
+		var _sized := _box.resize(2 * _count)
 	while _at < _count:
-		var lo := Vector2(INF, INF)
-		var hi := Vector2(-INF, -INF)
+		var lo := Vector3.INF
+		var hi := -Vector3.INF
 		for s in range(offsets[_at], offsets[_at + 1]):
-			var v := _vertices[polys[s]]
-			lo = Vector2(minf(lo.x, v.x), minf(lo.y, v.z))
-			hi = Vector2(maxf(hi.x, v.x), maxf(hi.y, v.z))
-		# Padded, because height_in accepts a point a little outside the triangle.
-		for cx in range(floori((lo.x - 1.0) / cell), floori((hi.x + 1.0) / cell) + 1):
-			for cz in range(floori((lo.y - 1.0) / cell), floori((hi.y + 1.0) / cell) + 1):
-				var key := Vector2i(cx, cz)
-				var bucket: PackedInt32Array = _grid.get(key, PackedInt32Array())
-				bucket.append(_at)
-				_grid[key] = bucket
+			lo = lo.min(_vertices[polys[s]])
+			hi = hi.max(_vertices[polys[s]])
+		var pad := GSBotNavGeometry.grid_polygon(_grid, _at, lo, hi)
+		_box[2 * _at] = lo - pad
+		_box[2 * _at + 1] = hi + pad
 		_at += 1
 		# a big polygon, padded, covers many cells: look at the clock more often than the other stages
 		if _at % GRID_POLYGONS_PER_LOOK == 0 and _past(until_usec):
@@ -317,6 +315,7 @@ func _install(nav: Object) -> void:
 	nav.set(&"_island_of", _island_of)
 	nav.set(&"_poly_grid", _grid)
 	nav.set(&"_poly_grid_for", Vector2i(_vertices.size(), _count))
+	nav.set(&"_poly_box", _box)
 	_vid = PackedInt32Array()
 	_slot_edge = PackedInt32Array()
 	_edge_owner = PackedInt32Array()
@@ -326,3 +325,4 @@ func _install(nav: Object) -> void:
 	_cursor = PackedInt32Array()
 	_islands = []
 	_grid = {}
+	_box = PackedVector3Array()

@@ -33,6 +33,41 @@ static func _uses_by_strings(mesh: NavigationMesh) -> PackedInt32Array:
 	return uses
 
 
+## polygon_at and snap_within_metre answer the same with the grid's bounds reject as testing every polygon of the
+## bucket: over a lattice of points on, beside, above and below the floors, and points on their very edges.
+func _check_bounds_reject(nav: GSBotNav) -> void:
+	var points: Array[Vector3] = []
+	for x in range(-8, 50):
+		for z in range(-20, 18):
+			for y: float in [-4.0, -3.02, -2.5, -0.9, -0.3, 0.0, 0.31, 0.95, 1.4]:
+				points.append(Vector3(x * 0.97 + 0.013, y, z * 0.93 - 0.021))
+	var vertices := nav.mesh.get_vertices()
+	for i in nav.mesh.get_polygon_count():
+		for index in nav.mesh.get_polygon(i):
+			points.append(vertices[index])
+			points.append(vertices[index] + Vector3(0.002, 0.5, -0.002))
+	var box := nav._poly_box
+	var bounded: Array = []
+	for at in points:
+		bounded.append([nav.polygon_at(at, 1.0), nav.polygon_at(at, 0.25), nav.snap_within_metre(at)])
+	nav._poly_box = PackedVector3Array()
+	var differ := 0
+	var hits := 0
+	var first := ""
+	for k in points.size():
+		var at := points[k]
+		var plain := [nav.polygon_at(at, 1.0), nav.polygon_at(at, 0.25), nav.snap_within_metre(at)]
+		if plain[0] >= 0:
+			hits += 1
+		if plain != bounded[k]:
+			differ += 1
+			if first.is_empty():
+				first = "%s: %s vs %s" % [at, bounded[k], plain]
+	nav._poly_box = box
+	_check(differ == 0 and hits > 100, "bounds reject: polygon_at and snap_within_metre answer as without it",
+		"%d of %d points differ (%d on the mesh) %s" % [differ, points.size(), hits, first])
+
+
 func _test_join_prep() -> void:
 	_section("links: the join's islands, grid and edge sides, sliced and native, are the one-go builders' to the bit")
 	var made := await _floors([Vector3.ZERO, Vector3(11.0, 0.0, 0.0), Vector3(0.0, -3.0, 10.0), Vector3(0.0, 0.0, -13.0),
@@ -45,6 +80,7 @@ func _test_join_prep() -> void:
 	var sliced_islands: Array[Dictionary] = nav._islands.duplicate(true)
 	var sliced_of: PackedInt32Array = nav._island_of
 	var sliced_grid: Dictionary = nav._poly_grid.duplicate(true)
+	var sliced_box: PackedVector3Array = nav._poly_box
 	var whole_islands := GSBotNavGeometry.islands(nav.mesh)
 	_check(baked and whole_islands.size() >= 3 and int(ran[1]) > 3 and not prep.get("ran_native"),
 		"the floors are several islands, the script prep took many calls", "%d islands, %d calls" % [whole_islands.size(), ran[1]])
@@ -55,6 +91,9 @@ func _test_join_prep() -> void:
 	_check(sliced_of == nav._island_of, "sliced island_of: every polygon's island as islands() gives it", "%s vs %s" % [sliced_of, nav._island_of])
 	nav._build_poly_grid(nav.mesh.get_vertices())
 	_check(sliced_grid == nav._poly_grid, "sliced grid: the one-go polygon grid", "%d vs %d cells" % [sliced_grid.size(), nav._poly_grid.size()])
+	_check(sliced_box == nav._poly_box and sliced_box.size() == 2 * nav.mesh.get_polygon_count(),
+		"sliced bounds: the one-go polygon bounds", "%d vs %d" % [sliced_box.size(), nav._poly_box.size()])
+	_check_bounds_reject(nav)
 	_check(prep.get("uses") == _uses_by_strings(nav.mesh), "script edge sides: the string-keyed count per corner", str(prep.get("uses")))
 	if ClassDB.class_exists(NavPrep.NATIVE_CLASS):
 		var native_ran: Array = _prep_sliced(nav, true)

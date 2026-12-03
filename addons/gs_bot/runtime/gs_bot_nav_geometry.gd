@@ -5,6 +5,8 @@ extends RefCounted
 
 ## Grid cell for [method grid], metres.
 const ISLAND_CELL := 2.0
+## The share of a polygon's size its bounds are padded by ([method grid_polygon]).
+const BOUNDS_PAD := 0.006
 
 
 ## The mesh's islands (polygons joined by shared edges), biggest first, each with its "index".
@@ -60,6 +62,21 @@ static func _summarise(mesh: NavigationMesh, vertices: PackedVector3Array, polyg
 				bounds = bounds.expand(vertices[v])
 		weighted += centre / float(polygon.size()) * a
 	return {"area": area, "polygons": polygons, "bounds": bounds, "centre": weighted / maxf(area, 0.0001)}
+
+
+## Files polygon [param i] (bounds [param lo] to [param hi], padded a metre) in each [constant ISLAND_CELL] cell
+## of [param grid] it touches, one-go and sliced alike. Returns its bounds' pad for the bounds reject: height_in's
+## weights go down to -0.001 (0.003 of an edge, no longer than the extents' sum, past the triangle); doubled.
+static func grid_polygon(grid: Dictionary, i: int, lo: Vector3, hi: Vector3) -> Vector3:
+	for cx in range(floori((lo.x - 1.0) / ISLAND_CELL), floori((hi.x + 1.0) / ISLAND_CELL) + 1):
+		for cz in range(floori((lo.z - 1.0) / ISLAND_CELL), floori((hi.z + 1.0) / ISLAND_CELL) + 1):
+			var key := Vector2i(cx, cz)
+			var bucket: PackedInt32Array = grid.get(key, PackedInt32Array())
+			bucket.append(i)
+			grid[key] = bucket
+	var extent := hi - lo
+	var pad := BOUNDS_PAD * (extent.x + extent.y + extent.z) + 0.001
+	return Vector3(pad, pad, pad)
 
 
 ## The island's triangles bucketed by [constant ISLAND_CELL] cell, for [method GSBotNav.on_island].
