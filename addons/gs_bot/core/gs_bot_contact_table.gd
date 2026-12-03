@@ -36,6 +36,9 @@ var views: Array = []
 
 var _index: Dictionary = {}
 var _synced := PackedByteArray()
+## Every row's view written ([method contacts] returns at once): each brain asks for the whole list on every tick it
+## thinks (par_ready), and the row walk was 32 reads per bot per tick after the first one wrote them.
+var _all_synced := true
 ## Two brains on worker threads may ask for the same row's view.
 var _lock := Mutex.new()
 
@@ -66,6 +69,7 @@ func take(p_version: int, p_views: Array, p_ids: PackedInt64Array, p_positions: 
 	alive = p_alive
 	_synced.resize(ids.size())
 	_synced.fill(0)
+	_all_synced = ids.is_empty()
 
 
 ## Starts an empty table for [param p_version], to [method add] to (a game's script contact loop).
@@ -82,6 +86,7 @@ func begin(p_version: int) -> void:
 	eyes.clear()
 	alive.clear()
 	_synced.clear()
+	_all_synced = true
 	views.clear()
 	_index.clear()
 
@@ -142,9 +147,13 @@ func contact_by_id(id: int) -> GSBotContact:
 
 ## Every row's [GSBotContact], all written: the compatibility list ([method GSBotWorld.contacts]).
 func contacts() -> Array:
+	if _all_synced:
+		return views
 	for i in ids.size():
 		if _synced[i] == 0:
 			_write_view(i)
+	# Set after every row is written; a brain on another thread that still reads false only walks the rows again.
+	_all_synced = true
 	return views
 
 
