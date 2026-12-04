@@ -63,6 +63,8 @@ static var phase_us := _zeros()
 static var phase_calls := _zeros()
 
 static var _held_known := -1
+## [method par_ready]'s list for [method GSBotWorld.senses] when a contact table answers it (the list is not read).
+const _NO_CONTACTS: Array = []
 ## Whether brains hear natively (GSSimBotMind.hear over [method GSBotWorld.sound_rows]) when they
 ## can; off, they hear in script. The two hear the same sounds and draw the same numbers, to the bit.
 static var native_hear := true
@@ -123,7 +125,9 @@ func par_ready(world: GSBotWorld) -> void:
 		return
 	if _mind == null or world == null:
 		return
-	var senses := world.senses(world.contacts())
+	# With a contact table the senses load from its rows and never read the list: asking contacts() here wrote every
+	# row's view object each tick (the table's lazy sync) for nobody. A reader that wants a view still syncs its own.
+	var senses := world.senses(world.contacts() if world.table() == null else _NO_CONTACTS)
 	if senses == null:
 		return
 	_mind.hold_senses(senses)
