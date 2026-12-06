@@ -76,5 +76,6 @@ extends RefCounted
 # 59: GSBotWorld.prepare_drops (the drop table built on the main thread before threaded thinks; drop_table() then reads it without the lock).
 # 60: GSBotScheduleColumns.gate_split (the coasting rows and every other row, as the bots that think this tick, in one pass; rows in skip never coast; natively through GSSimBotSchedule.gate_split when the library has it, split_available) with split and coast_count.
 # 61: GSBotNav.take_in_async (bake_in_background's mesh taken in on the navigation server's threads; is_ready turns true some frames after it lands; same map and paths).
-const LEVEL := 61
+# 62: GSBotNavTiles.SPAN_SAFE_CELLS (an auto bake tiles past 4 M columns, Recast's 24-bit span numbering, whatever the crash checks say) and GSBotNavTiles.ONE_GRID (agent key `tile` that keeps one grid); GSBotNav's ladder settle no longer waits forever on an iteration that never comes.
+const LEVEL := 62
 const OLDEST := 1

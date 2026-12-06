@@ -18,7 +18,15 @@ var _batch_dirty := false
 # A map update running on the navigation server's threads ([method release]), and the iteration it started from.
 var _settling := false
 var _settle_from: int = 0
+var _settle_until_msec: int = 0
 var _release_background := false
+# The map's own iterations were left threaded: the update landed on the server's frame, where this end cannot tell
+# whether another build is running, and turning threads off under a running build strands it for good.
+var _threads_on := false
+
+## Seconds [method settled] waits for a background update before answering true anyway, with a warning (bots then
+## start on the map as the server has it). 0 waits forever.
+var settle_give_up_sec: float = 60.0
 
 ## Set while a game steps a [method begin_edges] job over frames: [method is_ready] answers false, so no
 ## route is laid over a half-joined mesh, and bots start once it is cleared. [method clear] clears it.
@@ -81,13 +89,27 @@ func settled() -> bool:
 	if not _map.is_valid():
 		_settling = false
 		return true
-	if NavigationServer3D.map_get_iteration_id(_map) == _settle_from:
-		# picks up the threaded build if it has finished (or starts it, if the server's slot was busy)
-		NavigationServer3D.map_force_update(_map)
-		if NavigationServer3D.map_get_iteration_id(_map) == _settle_from:
+	var before := NavigationServer3D.map_get_iteration_id(_map)
+	# Threads on before the sync: a threaded build is collected only while they are, so one stranded by turning them
+	# off mid-build (here or by the core's _live) is picked up instead of blocking every later build. The sync picks up
+	# a finished build, or starts it if the server's slot was busy.
+	NavigationServer3D.map_set_use_async_iterations(_map, true)
+	NavigationServer3D.map_force_update(_map)
+	var now := NavigationServer3D.map_get_iteration_id(_map)
+	if now == before:
+		if now == _settle_from and (settle_give_up_sec <= 0.0 or Time.get_ticks_msec() < _settle_until_msec):
 			return false
+		if now == _settle_from:
+			GSLog.warn("gs.bot.nav", "map update never landed; going on without waiting", {"iteration": now})
+		_settling = false
+		_threads_on = true
+		return true
+	# The id moved in this sync, which collects a build only after the step that starts one: nothing is building now,
+	# so threads go off safely, and whatever was dirtied while the update ran is built here.
 	_settling = false
+	_threads_on = false
 	NavigationServer3D.map_set_use_async_iterations(_map, false)
+	NavigationServer3D.map_force_update(_map)
 	return true
 
 
@@ -98,14 +120,20 @@ func _sync_map(background: bool) -> void:
 		return
 	while not settled():
 		OS.delay_usec(200)
-	if not background:
+	if not background and not _threads_on:
 		NavigationServer3D.map_force_update(_map)
 		return
 	_settle_from = NavigationServer3D.map_get_iteration_id(_map)
+	_settle_until_msec = Time.get_ticks_msec() + int(settle_give_up_sec * 1000.0)
 	NavigationServer3D.map_set_use_async_iterations(_map, true)
 	NavigationServer3D.map_force_update(_map)
 	_settling = true
-	var _landed := settled()
+	if background:
+		var _landed := settled()
+		return
+	# threads were left on: block until the update lands in a sync of ours, which turns them off
+	while not settled():
+		OS.delay_usec(200)
 
 
 ## The ride edges added, as `{"id", "from", "to", "cost"}`.

@@ -26,6 +26,35 @@ func _check_merge_scale(small: Node3D, agent: Dictionary) -> void:
 			str(wrong_merge_res.error) if not wrong_merge_res.ok else "baked")
 
 
+## The span budget (API level 62): a map past [constant GSBotNavTiles.SPAN_SAFE_CELLS] columns but under the engine's
+## limit tiles by itself at auto, and stays one grid when the game asks for [constant GSBotNavTiles.ONE_GRID].
+func _check_span_budget(agent: Dictionary) -> void:
+	var wide := Node3D.new()
+	add_child(wide)
+	var body := StaticBody3D.new()
+	wide.add_child(body)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(400.0, 0.2, 400.0)
+	shape.shape = box
+	shape.position = Vector3(0.0, -0.1, 0.0)
+	body.add_child(shape)
+	await get_tree().physics_frame
+	var cells := GSBotNavTiles.grid_cells(box.size, GSBotNav.CELL)
+	var auto := GSBotNav.new()
+	var auto_res := auto.bake(wide, agent)
+	var across := auto.path_length(Vector3(-190.0, 0.0, -5.0), Vector3(190.0, 0.0, 5.0))
+	_check(cells > GSBotNavTiles.SPAN_SAFE_CELLS and cells < GSBotNavTiles.ENGINE_MAX_CELLS and auto_res.ok and auto.tiles_used > 1
+		and absf(auto.tile_used - GSBotNavTiles.AUTO_TILE) < 0.175 and across > 380.0 and across < 385.0,
+		"a map past the span budget but under the engine's limit tiles at auto, and a path crosses it", "%d cells, %d tiles of %s, path %s" % [cells, auto.tiles_used, auto.tile_used, across])
+	var whole := GSBotNav.new()
+	var whole_agent := agent.duplicate()
+	whole_agent["tile"] = GSBotNavTiles.ONE_GRID
+	var whole_res := whole.bake(wide, whole_agent)
+	_check(whole_res.ok and whole.tiles_used == 0 and whole.is_ready(), "and one grid when the game asks for it", str(whole_res.error) if not whole_res.ok else str(whole.tiles_used))
+	wide.queue_free()
+
+
 ## Tiled bakes: a map that fits bakes as before, an over-limit one bakes in tiles joined at the seams.
 func _test_nav_tiles() -> void:
 	_section("nav tiles: a map that fits bakes as before, an over-limit map bakes tiled and a path crosses a seam, a bad tile fails loudly")
@@ -69,6 +98,7 @@ func _test_nav_tiles() -> void:
 	_check(forced.path_length(Vector3(-9.0, 0.0, -9.0), Vector3(9.0, 0.0, 9.0)) < 27.0, "a path crosses the seams of an asked tile", str(forced.path_length(Vector3(-9.0, 0.0, -9.0), Vector3(9.0, 0.0, 9.0))))
 
 	_check_merge_scale(small, agent)
+	await _check_span_budget(agent)
 
 	var big := Node3D.new()
 	add_child(big)
@@ -89,7 +119,13 @@ func _test_nav_tiles() -> void:
 	var diagonal := huge.path_length(Vector3(-700.0, 0.0, -700.0), Vector3(700.0, 0.0, 700.0))
 	_check(diagonal < INF, "and one through the corners where four tiles meet", str(diagonal))
 
-	for bad in [-1.0, 0.5, 5000.0]:
+	var one := GSBotNav.new()
+	var one_agent := agent.duplicate()
+	one_agent["tile"] = GSBotNavTiles.ONE_GRID
+	var one_res := one.bake(big, one_agent)
+	_check(not one_res.ok and not one.is_ready() and one.tiles_used == 0, "one grid asked over the engine's cell limit fails loudly", str(one_res.error) if not one_res.ok else "baked")
+
+	for bad in [-2.0, 0.5, 5000.0]:
 		var wrong := GSBotNav.new()
 		var wrong_agent := agent.duplicate()
 		wrong_agent["tile"] = bad

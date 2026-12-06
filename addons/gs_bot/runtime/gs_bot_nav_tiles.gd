@@ -2,7 +2,7 @@ class_name GSBotNavTiles
 extends RefCounted
 
 ## A navigation bake cut into square tiles and joined into one mesh, for a map [GSBotNav] could not bake in one grid.
-## Godot's baker refuses a grid over 30 million cells and one Recast poly mesh holds under 65535 vertices, so such a map is baked at the same cell in bordered tiles whose shared seam vertices are welded and whose edges are split at the other side's vertices; a path then crosses every seam.
+## Godot's baker refuses a grid over 30 million cells, Recast numbers a grid's spans in 24 bits and one Recast poly mesh holds under 65535 vertices, so such a map is baked at the same cell in bordered tiles whose shared seam vertices are welded and whose edges are split at the other side's vertices; a path then crosses every seam.
 ## Nothing is clamped: a size the engine would refuse, or a negative one, is a failed [GSResult] with the reason. [GSBotNav] owns one of these; a game sets the bake's agent key `tile`.
 
 const CHANNEL := "gs.bot.nav"
@@ -10,8 +10,18 @@ const CHANNEL := "gs.bot.nav"
 ## The engine's refusal line (nav_mesh_generator_3d.cpp, `use_crash_prevention_checks`): a fact of the engine, not a limit of ours.
 const ENGINE_MAX_CELLS := 30000000
 
+## Columns past which an auto bake goes in tiles. Recast's compact heightfield numbers its spans in 24 bits (16.7 M):
+## a wide map with stacked floors overflows that in one grid well under [constant ENGINE_MAX_CELLS], and the bake comes
+## back with 0 polygons or dies in rcErodeWalkableArea on a worker (hill-classic, 624 m square: 12.7 M columns). Four
+## million columns leaves four spans a column; also a fact of the engine, so it holds whatever the crash checks say.
+const SPAN_SAFE_CELLS := 4000000
+
 ## The tile side, metres, when the map is over the budget and the asked size is 0 (auto).
 const AUTO_TILE := 128.0
+
+## The asked size that keeps the bake one grid past [constant SPAN_SAFE_CELLS] (a game whose data was planned on a
+## one-grid bake's polygons, and knows its geometry is sparse); the engine's own limit still fails it loudly.
+const ONE_GRID := -1.0
 
 ## Metres within which a seam vertex counts as an edge's own end, not a point inside it to split at.
 const SPLIT_EPSILON := 0.0001
@@ -52,8 +62,9 @@ func border() -> float:
 
 
 ## Plans the tiles for [param source] baked with [param target]'s settings. [param asked] is the tile side in metres:
-## 0 = auto (one grid while the map is within the engine's limit, else [constant AUTO_TILE] tiles), above 0 always tiles.
-## Success holds the tile count (0 for one grid); a size the engine would refuse, a negative one or one under four borders fails.
+## 0 = auto (one grid up to [constant SPAN_SAFE_CELLS] columns, else [constant AUTO_TILE] tiles), above 0 always tiles,
+## [constant ONE_GRID] never does. Success holds the tile count (0 for one grid); a size the engine would refuse, another
+## negative one or one under four borders fails.
 func plan(source: NavigationMeshSourceGeometryData3D, target: NavigationMesh, asked: float) -> GSResult:
 	reset()
 	mesh = target
@@ -61,13 +72,20 @@ func plan(source: NavigationMeshSourceGeometryData3D, target: NavigationMesh, as
 	var bounds := source.get_bounds()
 	var cell := mesh.cell_size
 
+	var cells := grid_cells(bounds.size, cell)
+
+	if asked == ONE_GRID:
+		if engine_checks and cells > ENGINE_MAX_CELLS:
+			return GSResult.fail(GSError.CODE_INVALID, "the bake was asked for one grid, but the map is %d cells, over the engine's %d while navigation/baking/use_crash_prevention_checks is on; use 0 for auto" % [cells, ENGINE_MAX_CELLS])
+		return GSResult.success(0)
+
 	if is_nan(asked) or asked < 0.0:
-		return GSResult.fail(GSError.CODE_INVALID, "the bake's tile is %s; it is metres, 0 for auto" % str(asked))
+		return GSResult.fail(GSError.CODE_INVALID, "the bake's tile is %s; it is metres, 0 for auto, %s for one grid" % [str(asked), str(ONE_GRID)])
 
 	var side := asked
 
 	if side == 0.0:
-		if not engine_checks or grid_cells(bounds.size, cell) <= ENGINE_MAX_CELLS:
+		if cells <= SPAN_SAFE_CELLS:
 			return GSResult.success(0)
 		side = AUTO_TILE
 
@@ -96,7 +114,7 @@ func plan(source: NavigationMeshSourceGeometryData3D, target: NavigationMesh, as
 
 	side_m = side
 	GSLog.info(CHANNEL, "navigation bake: the map is baked in tiles", {
-		"extent": "%.0fx%.0f m" % [bounds.size.x, bounds.size.z], "cells": grid_cells(bounds.size, cell),
+		"extent": "%.0fx%.0f m" % [bounds.size.x, bounds.size.z], "cells": cells,
 		"tile": snappedf(side, 0.001), "tiles": "%dx%d" % [_counts.x, _counts.y], "border": snappedf(pad, 0.001)})
 	return GSResult.success(boxes.size())
 

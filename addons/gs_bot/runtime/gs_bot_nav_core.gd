@@ -92,7 +92,7 @@ var _areas: PackedFloat32Array = PackedFloat32Array()
 var _total_area: float = 0.0
 
 
-## Bakes the static colliders under [param root]. [param agent] keys: `radius`, `height` (lowest a body can go, crouched), `climb`, `slope` (degrees), `cell`, `cell_height`, `merge_scale` ([constant MERGE_SCALE_MIN] to [constant MERGE_SCALE_MAX]; 0 leaves the engine's 0.1; out of range fails) and `tile` (metres; 0 = auto, tiled only when the grid would pass 30 million cells, see [GSBotNavTiles]; negative or refused sizes fail, never clamped).
+## Bakes the static colliders under [param root]. [param agent] keys: `radius`, `height` (lowest a body can go, crouched), `climb`, `slope` (degrees), `cell`, `cell_height`, `merge_scale` ([constant MERGE_SCALE_MIN] to [constant MERGE_SCALE_MAX]; 0 leaves the engine's 0.1; out of range fails) and `tile` (metres; 0 = auto, tiled past [constant GSBotNavTiles.SPAN_SAFE_CELLS] columns; [constant GSBotNavTiles.ONE_GRID] keeps one grid; other negative or refused sizes fail, never clamped).
 ## Defaults for `cell` and `cell_height` are [constant CELL] and [constant CELL_HEIGHT].
 ## [param mask] is the collision layers that count as ground and walls (0 for all). With [param bodies] (nodes under [param root]), only those and their children are parsed.
 func bake(root: Node3D, agent: Dictionary = {}, mask: int = 0, bodies: Array = []) -> GSResult:

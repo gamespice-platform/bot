@@ -47,7 +47,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | (GameSpice Bot Record) | the demonstration recorder, schema and stores were here until API level 6 and are now their own addon, `GSBotDemo*` names unchanged. GameSpice Bot reaches a store, schema or episode untyped (`Variant`), never by class name, so it compiles without it; the suite links `addons/gs_bot_record` |
 | `addons/gs_bot/soak/` | `GSBotSoak` (headless soak runner, JSON report, pass/fail reasons) and `GSBotSoakConfig` (thresholds); [docs/soak.md](docs/soak.md); suite `examples/soak_selftest.tscn` |
 | `addons/gs_bot/runtime/gs_bot_nav_core.gd`, `gs_bot_nav_rides.gd` | `GSBotNav`'s bases, split for size: bake, cache, routes and islands; ride edges (`add_ride`, `begin_batch`, `held`, `release(background)`, `settled()`), a background release syncing the map on the server's threads with `is_ready` false until it lands |
-| `addons/gs_bot/runtime/gs_bot_nav_tiles.gd` | `GSBotNavTiles`: a bake over the engine's 30M-cell limit cut into tiles and joined into one mesh (agent key `tile`, 0 auto); `GSBotNav` owns one |
+| `addons/gs_bot/runtime/gs_bot_nav_tiles.gd` | `GSBotNavTiles`: a bake past Recast's span budget (`SPAN_SAFE_CELLS`, 4M columns) or the engine's 30M-cell limit cut into tiles and joined into one mesh (agent key `tile`, 0 auto, `ONE_GRID` never tiles); `GSBotNav` owns one |
 | `examples/bot_selftest.tscn` | the suite: presets, cvars, names, roster, senses, turn rate, reaction and aim measured, duels, hiding, searching, a baked path, a surf ride on a toy simulator, a ride edge, the demonstration recorder |
 
 ## Running and testing
