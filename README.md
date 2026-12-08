@@ -13,8 +13,13 @@ How well it does all that is a profile of about forty numbers. Four presets (`ea
 
 It also has a pool of bot names, so a scoreboard never shows "Bot 2", and a roster that adds or removes bots to reach a count (GameSpice Server's `GSBotQuota` says what the count is).
 
-## Install
+## Install / Getting started
 You need [Godot 4.7](https://godotengine.org/download). The easiest way to get this addon and the ones it needs is [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap), which clones every project and links the addons into each one.
+
+```bash
+git clone https://github.com/gamespice-platform/bot
+cp -r bot/addons/gs_bot your-project/addons/   # then enable the plugin (copy gs_core too)
+```
 
 To add it to your own project by hand, copy `addons/gs_bot/` and [GameSpice Core](https://github.com/gamespice-platform/core)'s `addons/gs_core/` into it and enable gs-bot in **Project → Project Settings → Plugins**. gs-core is the only dependency.
 
@@ -202,6 +207,15 @@ Every game in the collection vendors it:
 - [Look At Me](https://zeesgames.com/look-at-me)
 
 The whole collection is at [zeesgames.com](https://zeesgames.com).
+
+## Documentation
+
+- [`docs/README.md`](docs/README.md): index of the docs.
+- [`docs/design.md`](docs/design.md): design.
+- [`docs/presets.md`](docs/presets.md): the four difficulty presets.
+- [`docs/demonstration-recorder.md`](docs/demonstration-recorder.md): the demonstration recorder.
+- [`docs/soak.md`](docs/soak.md): the bot soak harness.
+- [`docs/native-bot-brain.md`](docs/native-bot-brain.md): the plan for a native brain.
 
 ## Status
 
