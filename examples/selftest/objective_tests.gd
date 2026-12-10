@@ -115,6 +115,10 @@ func _test_objective_hill(p: GSBotProfile, even: GSBotProfile, focused: GSBotPro
 	hill.clear_flags()
 	_check(not hill.active and not hill.has_point(), "clear_flags forgets the hill too")
 
+	var under := GSBotGoal.new(1)
+	under.dest = Vector3(10.0, 13.0, 10.0)
+	_check(under.arrived(Vector3(10.5, 13.2, 10.0)) and not under.arrived(Vector3(10.0, 0.0, 10.0)), "a bot on the floor under its spot has not arrived, one on it has")
+
 	var spells := {}
 	var focuses: Array[float] = [0.0, 1.0]
 	for focus in focuses:

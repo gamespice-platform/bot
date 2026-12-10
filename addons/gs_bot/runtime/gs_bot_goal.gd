@@ -12,6 +12,8 @@ const REPLAN := 0.75
 const KEEP := 3.0
 ## Within this of a destination the bot has arrived.
 const ARRIVED := 2.0
+## ...and within this of it in height: a bot on the floor under a platform is not at a spot on the platform.
+const ARRIVED_HEIGHT := 1.5
 ## Anybody this close to their own loose flag goes for it, whatever their role.
 const NEAR_FLAG := 22.0
 
@@ -62,9 +64,10 @@ func strays(at: Vector3) -> bool:
 	return anchor != Vector3.INF and at.distance_to(anchor) > leash
 
 
-## Whether the bot is at [member dest] and should hold there.
+## Whether the bot is at [member dest] and should hold there: close on the ground plane and on the same level
+## (a bot under the platform its goal is on has the right x and z and has not arrived).
 func arrived(at: Vector3) -> bool:
-	return dest != Vector3.INF and Vector2(at.x - dest.x, at.z - dest.z).length() < ARRIVED
+	return dest != Vector3.INF and absf(at.y - dest.y) < ARRIVED_HEIGHT and Vector2(at.x - dest.x, at.z - dest.z).length() < ARRIVED
 
 
 func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSBotProfile, rng: GSRandomStream, now: float) -> void:

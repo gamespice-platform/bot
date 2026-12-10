@@ -392,6 +392,10 @@ func _toward(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:
 
 
 func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:
+	# A route walked to its end while the bot is on another level than the goal (it stands under or over
+	# it): corners pop by flat distance, so plan again from here instead of standing still.
+	if goal == _route_goal and _route.is_empty() and goal != Vector3.INF and absf(me.position.y - goal.y) >= GSBotGoal.ARRIVED_HEIGHT:
+		_route_goal = Vector3.INF
 	if goal != _route_goal:
 		_route_goal = goal
 		var t_route := Time.get_ticks_usec() if GSBotClock.on else 0
