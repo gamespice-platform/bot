@@ -1,14 +1,8 @@
 extends RefCounted
 
-## GSBotWorld.drop_table's native pack (GSSimBotDrops.pack through GSBotArms.pack_drops) against the script's
-## (GSBotArms.drops_of, then the loop), to the bit: drop sets that come and go over a catalogue with unknown weapons,
-## infinite ones, odd caps, rounds as int, float or missing, entries the pack refuses (it then falls back), with and
-## without a game rater, every third pack on a worker thread; ids, positions and rows must agree byte for byte.
-## A world wired once and kept across the steps must hand back its last table, the same object, while the drops'
-## revision, the catalogue and the definitions read stand still, and a fresh pack's bytes after any of them changes.
-## Drops that move every step (contents_revision holding, GameSpice Weapon API 68) must refresh the positions alone,
-## without a snapshot, to a fresh pack's bytes, and a native pickup over that kept world must choose as one over a
-## world packed afresh every step.
+## GSBotWorld.drop_table's native pack (GSSimBotDrops.pack through GSBotArms.pack_drops) against the script's (GSBotArms.drops_of), to the bit: drop sets that come and go over a catalogue with unknown, infinite and odd-cap weapons, with and without a game rater, every third pack on a worker thread; ids, positions and rows must agree byte for byte.
+## A world kept across steps must hand back its last table (the same object) while the drops' revision, the catalogue and definitions stand still, and a fresh pack's bytes after any changes.
+## Drops that move every step (contents_revision holding, Weapon API 68) must refresh positions alone, and a native pickup over that kept world must choose as one over a freshly packed one.
 
 const STEPS := 3000
 const MOVING_STEPS := 1500

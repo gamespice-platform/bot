@@ -1,13 +1,7 @@
 extends RefCounted
 
-## What [GSBotNav]'s edge searches (drops, hops, stitches) read of one bake, worked out a slice at a time:
-## the polygons per edge (an open border is used once), the islands ([method GSBotNav.islands], the same
-## dictionaries [method GSBotNavGeometry.islands] builds) and the polygon grid of [method GSBotNav.polygon_at].
-## Before this, the islands and the grid were built in one go on the first slice, 25 ms on a converted map.
-## [member native] hands the edge passes to GameSpice Sim's [code]GSSimNavJoin[/code] when the library is loaded;
-## its answers are the script's (GameSpice Bot's selftest compares them).
-##
-## Preloaded by [GSBotNav], no class name.
+## What [GSBotNav]'s edge searches (drops, hops, stitches) read of one bake, worked out a slice at a time: polygons per edge, the islands ([method GSBotNav.islands]) and the polygon grid of [method GSBotNav.polygon_at], rather than in one go (25 ms on a converted map).
+## [member native] hands the edge passes to GameSpice Sim's [code]GSSimNavJoin[/code] when loaded; its answers are the script's. Preloaded by [GSBotNav], no class name.
 
 const NATIVE_CLASS := &"GSSimNavJoin"
 ## Work done between two looks at the clock, per stage.

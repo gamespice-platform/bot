@@ -1,9 +1,6 @@
 extends RefCounted
 
-## GSBotTricks native (GSSimBotMind.tricks_step, its state kept in the mind) against script, to the
-## bit: two tricks with the same stream fed the same bodies, intents, scenarios and walls for many
-## ticks, every phase reached; the sides take turns going first, and now and then the native side
-## thinks a tick in script, so the state moves out of the mind and back.
+## GSBotTricks native (GSSimBotMind.tricks_step, its state kept in the mind) against script, to the bit: two tricks with the same stream fed the same bodies, intents, scenarios and walls for many ticks, every phase reached; the sides take turns going first, and now and then the native side thinks a tick in script.
 ## The brain parity's bodies never run fast enough to slide, so this drives the tricks alone.
 
 const TICKS := 6000

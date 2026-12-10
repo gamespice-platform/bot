@@ -1,10 +1,9 @@
 class_name GSBotContactTable
 extends RefCounted
 
-## Every body of one tick as packed columns, one row per body: what the brain's sight scan and the per-tick readers walk instead of one [GSBotContact] per body.
-## A game fills it in one call (GameSpice Sim's [code]GSSimBotContacts.fill_table[/code] writes the columns with no object touched) and hands it to [method GSBotWorld.set_table].
-## [b]The objects stay, as a view:[/b] [method contact] writes a row's fields onto its [GSBotContact] the first time this tick anybody asks for it, so the bot's own body and its target read as before, and a body nobody looks at this tick costs no object write.
-## The fields a game writes on the objects itself ([member GSBotContact.loadout], [member GSBotContact.weapon_class], [member GSBotContact.magazine], [member GSBotContact.id]) are not columns: the view keeps them.
+## Every body of one tick as packed columns, one row per body: what the sight scan and per-tick readers walk instead of one [GSBotContact] per body. A game fills it in one call (GameSpice Sim's [code]GSSimBotContacts.fill_table[/code]) and hands it to [method GSBotWorld.set_table].
+## [b]The objects stay, as a view:[/b] [method contact] writes a row onto its [GSBotContact] the first time anybody asks this tick, so a body nobody looks at costs no object write.
+## Fields a game writes on the objects itself ([member GSBotContact.loadout], [member GSBotContact.weapon_class], [member GSBotContact.magazine], [member GSBotContact.id]) are not columns: the view keeps them.
 
 # No log channel: a record.
 

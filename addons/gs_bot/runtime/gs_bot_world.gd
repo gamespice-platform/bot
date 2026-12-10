@@ -131,12 +131,8 @@ func table() -> GSBotContactTable:
 	return null
 
 
-## The contact table of [param version] (the [member contacts_version] it is for), filled by the game in the loop
-## that builds its contacts, so [method senses] loads the native scan from it without walking the bodies again.
-## Columns, one row per body in [param sensed]'s order: [param ids], [param points] (each body's
-## [method GSBotContact.aim_point]), [param teams], [param alive] (1 or 0), [param eyes] ([method GSBotContact.eye])
-## and [param positions]. They must be what [method rows_of] makes of the same bodies, to the bit (the suite's
-## rows check). [param sensed] must hold the contacts [method contacts] returns, in that order.
+## The contact table of [param version] (the [member contacts_version] it is for), filled by the game in the loop that builds its contacts, so [method senses] loads the native scan from it without walking the bodies again.
+## Columns, one row per body in [param sensed]'s order: [param ids], [param points] ([method GSBotContact.aim_point]), [param teams], [param alive] (1 or 0), [param eyes] ([method GSBotContact.eye]), [param positions]. They must be what [method rows_of] makes of the same bodies, to the bit; [param sensed] must hold what [method contacts] returns.
 func set_rows(version: int, sensed: Array, ids: PackedInt64Array, points: PackedVector3Array, teams: PackedInt32Array,
 		alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
 	_handed_version = version
@@ -264,18 +260,12 @@ func _load_columns(sensed: Array, ids: PackedInt64Array, points: PackedVector3Ar
 var sight_far: float = 0.0
 var sight_far_reuse: float = 0.15
 
-## Perception stride: a brain with no visible target scans for one only on every this-many-th
-## think (its own count, offset by its id, so the scans spread evenly over the brains); a brain
-## that sees its target checks it every think. 1 (the default) scans every think. A game raises
-## it with the player count so the sight rays per tick stay flat instead of growing as n squared.
+## Perception stride: a brain with no visible target scans only on every this-many-th think (offset by its id, so scans spread evenly); one that sees its target checks every think. 1 (default) scans every think.
+## A game raises it with the player count so sight rays per tick stay flat instead of growing as n squared.
 var scan_every: int = 1
 
-## Pair sight: whether a bot sees a body is one ray between their eyes, cast from the lower id's
-## eye to the higher id's, so A seeing B and B seeing A is one question, answered once per tick
-## and shared (natively in the tick's pair cache, in script here on the main thread). Off, a bot
-## asks its own rays, chest then head. A game turns it on to keep sight rays per tick near n²/2
-## instead of 2n². Takes effect only where the loaded GameSpice Sim (if any) knows it too
-## ([method pair_sight_on]), so native and script answer alike.
+## Pair sight: whether a bot sees a body is one ray between their eyes, from the lower id's eye to the higher's, so A seeing B and B seeing A is one question answered once per tick (natively in the pair cache, in script here). Off, a bot asks its own rays, chest then head.
+## A game turns it on to keep rays near n²/2 instead of 2n². Takes effect only where the loaded GameSpice Sim knows it too ([method pair_sight_on]), so native and script answer alike.
 var pair_sight: bool = false
 ## The native scan's grid cell (m): bodies bucketed per tick so a bot's scan visits only the cells
 ## within its sight. 0 (the default) scans the whole table; the answer is the same either way.
@@ -400,10 +390,8 @@ class DropTable:
 var _drop_table: DropTable = null
 ## The table before [member _drop_table], refilled for the next pack (a reader of the last one keeps it whole).
 var _drop_spare: DropTable = null
-## [method drops] already packed as [code][ids, at, rows][/code], or null (then [method drop_table] packs [method drops]
-## in script); [method GSBotArms.wire] sets it to a [GSBotArms.DropPacker], which hands back the same [Array] while
-## nothing it packs changed, and [method drop_table] then keeps the last table. A game that sets [member drops_fn]
-## itself leaves this empty.
+## [method drops] already packed as [code][ids, at, rows][/code], or null (then [method drop_table] packs [method drops] in script); [method GSBotArms.wire] sets it to a [GSBotArms.DropPacker], which hands back the same [Array] while nothing changed.
+## A game that sets [member drops_fn] itself leaves this empty.
 var drop_table_fn: Callable = Callable()
 ## Whether [method drop_table] may take [member drop_table_fn]'s native pack (the same columns to the bit); off, it
 ## packs [method drops] in script.

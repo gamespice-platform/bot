@@ -1,10 +1,7 @@
 extends RefCounted
 
-## GSBotBrain's roaming steer native (GSSimBotMind.steer) against script, to the bit: two brains of one id walk
-## (along routes with no world: straight at the place), hold a post (facing a point, or none and drifting) and
-## drift with nowhere to go, over many thinks of mixed lengths (thinned thinks, a zero dt), some glancing, some
-## not, some native steps on a worker thread, and spans with GSBotBrain.native_act off (the glance the mind keeps
-## comes back to the script and goes in again); the view, the legs, the glance and the stream's counter must agree.
+## GSBotBrain's roaming steer native (GSSimBotMind.steer) against script, to the bit: two brains of one id walk, hold a post (facing a point, or none and drifting) and drift, over many thinks of mixed lengths (thinned, a zero dt), some glancing, some on a worker thread, and spans with GSBotBrain.native_act off;
+## the view, the legs, the glance and the stream's counter must agree.
 
 const THINKS := 4000
 const TICK := 1.0 / 30.0

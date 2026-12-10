@@ -10,10 +10,8 @@ const CHANNEL := "gs.bot.nav"
 ## The engine's refusal line (nav_mesh_generator_3d.cpp, `use_crash_prevention_checks`): a fact of the engine, not a limit of ours.
 const ENGINE_MAX_CELLS := 30000000
 
-## Columns past which an auto bake goes in tiles. Recast's compact heightfield numbers its spans in 24 bits (16.7 M):
-## a wide map with stacked floors overflows that in one grid well under [constant ENGINE_MAX_CELLS], and the bake comes
-## back with 0 polygons or dies in rcErodeWalkableArea on a worker (hill-classic, 624 m square: 12.7 M columns). Four
-## million columns leaves four spans a column; also a fact of the engine, so it holds whatever the crash checks say.
+## Columns past which an auto bake goes in tiles. Recast numbers its spans in 24 bits (16.7 M): a wide map with stacked floors overflows that in one grid well under [constant ENGINE_MAX_CELLS], and the bake returns 0 polygons or dies in rcErodeWalkableArea (hill-classic, 12.7 M columns).
+## Four million columns leaves four spans a column; an engine fact, so it holds whatever the crash checks say.
 const SPAN_SAFE_CELLS := 4000000
 
 ## The tile side, metres, when the map is over the budget and the asked size is 0 (auto).
@@ -61,10 +59,8 @@ func border() -> float:
 	return (ceilf(mesh.agent_radius / mesh.cell_size - 0.001) + BORDER_PAD) * mesh.cell_size
 
 
-## Plans the tiles for [param source] baked with [param target]'s settings. [param asked] is the tile side in metres:
-## 0 = auto (one grid up to [constant SPAN_SAFE_CELLS] columns, else [constant AUTO_TILE] tiles), above 0 always tiles,
-## [constant ONE_GRID] never does. Success holds the tile count (0 for one grid); a size the engine would refuse, another
-## negative one or one under four borders fails.
+## Plans the tiles for [param source] baked with [param target]'s settings. [param asked] is the tile side in metres: 0 = auto (one grid up to [constant SPAN_SAFE_CELLS] columns, else [constant AUTO_TILE]), above 0 always tiles, [constant ONE_GRID] never does.
+## Success holds the tile count (0 for one grid); a size the engine would refuse, another negative one or one under four borders fails.
 func plan(source: NavigationMeshSourceGeometryData3D, target: NavigationMesh, asked: float) -> GSResult:
 	reset()
 	mesh = target

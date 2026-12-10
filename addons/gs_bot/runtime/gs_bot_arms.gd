@@ -90,15 +90,9 @@ static func wire(world: GSBotWorld, drops_source: Callable, arsenal_source: Call
 	world.drop_table_fn = func() -> Variant: return packer.table()
 
 
-## [member GSBotWorld.drop_table_fn] as [method wire] sets it: [method pack_drops] of the sources, handing back the
-## very same columns (the same [Array]) while nothing the last pack read changed: the drops object and its
-## [code]revision()[/code], the catalogue object, and each definition it read (another object under the id, or its
-## [code]revision[/code] after [code]touch()[/code]). Drops with no [code]revision()[/code] pack every time.
-## When only the drops' positions moved (their [code]contents_revision()[/code] holds, GameSpice Weapon API 68), the
-## ids and rows are kept and only the positions are read again through [code]positions_of(ids)[/code]: one packed
-## array, no snapshot and no dictionary per drop; the same columns to the bit as a fresh pack.
-## A rater's value is taken to depend on the definition alone, as [method rate]'s does, so a full pack also keeps
-## each weapon's row while its definition and revision stand.
+## [member GSBotWorld.drop_table_fn] as [method wire] sets it: [method pack_drops] of the sources, handing back the very same columns (the same [Array]) while nothing the last pack read changed: the drops' [code]revision()[/code], the catalogue object, and each definition read. Drops with no [code]revision()[/code] pack every time.
+## When only positions moved ([code]contents_revision()[/code] holds, GameSpice Weapon API 68), ids and rows are kept and positions are re-read through [code]positions_of(ids)[/code]; the same columns to the bit as a fresh pack.
+## A rater's value is taken to depend on the definition alone, so a full pack also keeps each weapon's row while its definition and revision stand.
 class DropPacker:
 	var drops_source: Callable
 	var arsenal_source: Callable

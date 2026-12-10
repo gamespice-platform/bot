@@ -39,10 +39,8 @@ var _plain := -1
 var _plan: Dictionary = {"position": Vector3.ZERO, "use": false}  # perf-lint: allow untyped_array one plan per bot, made once
 
 
-## The plan this tick: [code]{position, use}[/code], or empty when the bot has nothing to fetch.
-## [param quiet] false (a fight, a sound, a hit) cancels it.
-## [param mind] a GSSimBotMind with [code]pickup_choose[/code]: the choice is made natively over [method GSBotWorld.drop_table]
-## (the same drop to the bit, sight asked for the same drops); null, or no table this tick, in script.
+## The plan this tick: [code]{position, use}[/code], or empty when the bot has nothing to fetch. [param quiet] false (a fight, a sound, a hit) cancels it.
+## [param mind] a GSSimBotMind with [code]pickup_choose[/code]: the choice is made natively over [method GSBotWorld.drop_table] (same drop to the bit); null, or no table this tick, in script.
 func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quiet: bool, mind: Object = null) -> Dictionary:
 	if now - _last > STALE:
 		cancel()

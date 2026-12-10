@@ -1,16 +1,8 @@
 extends RefCounted
 
-## [GSBotNav]'s collider parse a slice per frame, for [method GSBotNav.bake_in_background]: the engine's
-## [method NavigationServer3D.parse_source_geometry_data] reads the whole scene tree on the main thread in one call
-## (seconds on a big map), and refuses a worker thread. This walks the same nodes in the engine's order and hands it
-## the shapes a chunk at a time, moved onto one disabled body of its own under the tree's root (so its transform is
-## the identity) with each shape owner's transform taken relative to the bake root. The engine then writes the very
-## triangles it would have written in one call; the selftest checks they are the same to the bit.
-## A node the engine parses some other way (CSG, a GridMap, an obstacle that carves) falls back to the one call.
-## A group bake (the caller handed its bodies over) takes every shape and its place on the calling tick, and only the
-## engine's parse is sliced: a caller may pose doors open or add copies for the bake and undo it as soon as the call
-## returns, so a body read on a later frame would be baked where it stands then, or be gone.
-## Nothing outside the nav names this script.
+## [GSBotNav]'s collider parse a slice per frame, for [method GSBotNav.bake_in_background]: the engine's [method NavigationServer3D.parse_source_geometry_data] reads the whole scene tree on the main thread in one call (seconds on a big map) and refuses a worker thread.
+## This walks the same nodes in the engine's order and hands it the shapes a chunk at a time, moved onto one disabled body under the tree's root; the engine writes the very triangles it would have in one call (the selftest checks the bit).
+## A node the engine parses some other way (CSG, a GridMap, a carving obstacle) falls back to the one call. A group bake takes every shape on the calling tick and only the engine's parse is sliced, as a caller may undo its posing as soon as the call returns. Nothing outside the nav names this script.
 
 ## Shape owners handed to the engine per parse call: fewer costs more calls, more overshoots the slice.
 const CHUNK := 64

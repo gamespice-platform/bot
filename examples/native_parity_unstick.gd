@@ -1,10 +1,7 @@
 extends RefCounted
 
-## GSBotUnstick native (GSSimBotMind.unstick_step, its state kept in the mind) against script, to
-## the bit: two unsticks with the same stream fed the same positions, pushes, clocks and worlds for
-## many ticks, every level reached and cleared, the stranded report and both nudges (toward a
-## standable point and the random one); now and then the native side steps in script, so the
-## state moves out of the mind and back, and now and then both reset.
+## GSBotUnstick native (GSSimBotMind.unstick_step, its state kept in the mind) against script, to the bit: two unsticks with the same stream fed the same positions, pushes, clocks and worlds for many ticks, every level reached and cleared, the stranded report and both nudges;
+## now and then the native side steps in script (the state moves out and back) and now and then both reset.
 
 const TICKS := 20000
 const TICK := 1.0 / 30.0

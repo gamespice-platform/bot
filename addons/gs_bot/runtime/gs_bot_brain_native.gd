@@ -42,10 +42,8 @@ func _lod_sync(world: GSBotWorld) -> void:
 		_mind.set_sight_lod(_lod_far, _lod_reuse)
 
 
-## The 13 numbers (GSSimBotThinkMt.ROW) [method think] will hand GSSimBotMind.perceive_held this tick, for the
-## threaded perceive pass; call on the main thread after [method par_ready], before [method think]. Empty when
-## this tick's perceive is not a held one (dead, just respawned, blind, script). Does what think does first, all
-## of it repeatable: the view, the LOD and the expired sight blockers.
+## The 13 numbers (GSSimBotThinkMt.ROW) [method think] will hand GSSimBotMind.perceive_held this tick, for the threaded perceive pass; call on the main thread after [method par_ready], before [method think].
+## Empty when this tick's perceive is not a held one (dead, just respawned, blind, script). Repeats what think does first: the view, the LOD and the expired sight blockers.
 func think_mt_row(me: GSBotContact, world: GSBotWorld, now: float) -> PackedFloat64Array:
 	_mt_key = PackedFloat64Array()
 	if me == null or not me.alive or not _was_alive or now < _blind_until or _mind == null or world == null:
@@ -163,10 +161,8 @@ func _fight_native(me: GSBotContact, c: GSBotContact, eye: Vector3, speed: float
 var _glance_held: Object = null
 
 
-## One roaming steer on the aim's native mind (GSSimBotMind.steer_step, or steer_drift): [param mode] STEER_WALK
-## along the flat direction in [param aim_at] (x, y), STEER_HOLD facing the point [param aim_at] (INF: none), or
-## STEER_DRIFT at [param rate] deg/s (no legs, [param out] unused). The glance stays in the mind between steers.
-## False, nothing changed, when it cannot; the script then steers.
+## One roaming steer on the aim's native mind (GSSimBotMind.steer_step, or steer_drift): [param mode] STEER_WALK along the flat direction in [param aim_at] (x, y), STEER_HOLD facing it (INF: none), or STEER_DRIFT at [param rate] deg/s (no legs, [param out] unused).
+## The glance stays in the mind between steers. False, nothing changed, when it cannot; the script then steers.
 func _steer_native(mode: int, me: GSBotContact, p: GSBotProfile, aim_at: Vector3, rate: float, now: float, dt: float, out: GSBotIntent) -> bool:
 	var n: Object = aim._n
 	if n == null or not _act_on():

@@ -1,14 +1,9 @@
 class_name GSBotClock
 extends RefCounted
 
-## One brain's profile clock: the microseconds of its think phases and of the world queries it asked
-## ([constant GSBotBrain.PHASES]), while [member on] ([member GSBotBrain.phase_timers]) is set.
-## Each brain owns one and only its own think writes it, so brains on worker threads time with no lock and no
-## shared write; the main thread folds every clock into [member GSBotBrain.phase_us] once per tick
-## ([method GSBotBrain.merge_phases]), or at once after a think it ran itself.
-##
-## A query site costs one static read while off: [code]var t := Time.get_ticks_usec() if GSBotClock.on else 0[/code],
-## then [code]if t: GSBotClock.add(clock, GSBotClock.Q_SIGHT, t)[/code].
+## One brain's profile clock: the microseconds of its think phases and world queries ([constant GSBotBrain.PHASES]), while [member on] ([member GSBotBrain.phase_timers]) is set.
+## Only its own think writes it, so worker-thread brains time with no lock; the main thread folds every clock into [member GSBotBrain.phase_us] once per tick ([method GSBotBrain.merge_phases]).
+## A query site costs one static read while off: [code]var t := Time.get_ticks_usec() if GSBotClock.on else 0[/code], then [code]if t: GSBotClock.add(clock, GSBotClock.Q_SIGHT, t)[/code].
 
 ## Whether brains time. Set through [member GSBotBrain.phase_timers].
 static var on := false

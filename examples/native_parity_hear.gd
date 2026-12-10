@@ -1,9 +1,7 @@
 extends RefCounted
 
-## GSBotBrain._hear native (GSSimBotMind.hear) against script, to the bit: two brains of one id hear the
-## same world's sounds (shots and steps from enemies, friends, free-for-all bodies, unknown sources and
-## their own, near and far, some expired) for many thinks, once over the main thread's packed bodies and
-## once over held ones as on a worker; every field _hear writes and the stream's counter must agree.
+## GSBotBrain._hear native (GSSimBotMind.hear) against script, to the bit: two brains of one id hear the same world's sounds (shots and steps from enemies, friends, unknown sources and their own, near and far, some expired) for many thinks,
+## over the main thread's packed bodies and over held ones as on a worker; every field _hear writes and the stream's counter must agree.
 
 const THINKS := 4000
 const TICK := 1.0 / 30.0

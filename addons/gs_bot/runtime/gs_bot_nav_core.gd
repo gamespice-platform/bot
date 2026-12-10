@@ -440,10 +440,8 @@ func closest(at: Vector3) -> Vector3:
 	return snap(at)
 
 
-## The nearest point on the mesh to [param at], from the polygon grid's bucket when the mesh lies within a metre of
-## it (the grid is padded by a metre, so the bucket then holds the nearest polygon and the answer is the server's),
-## else from [method NavigationServer3D.map_get_closest_point], which walks every polygon: 5-6 ms a call on a
-## 50k-polygon converted map. Reads the grid only once [GSBotNavPrep] or [method polygon_at] built it; never builds.
+## The nearest point on the mesh to [param at]: from the polygon grid's bucket when the mesh lies within a metre of it (the answer is the server's), else from [method NavigationServer3D.map_get_closest_point], which walks every polygon (5-6 ms on a 50k-polygon map).
+## Reads the grid only once [GSBotNavPrep] or [method polygon_at] built it; never builds.
 func snap(at: Vector3) -> Vector3:
 	var near := snap_within_metre(at)
 	if near != Vector3.INF:
@@ -698,10 +696,8 @@ func _rides_between_islands() -> Dictionary:
 	return graph
 
 
-## Finds the islands at each ride edge's two ends not yet found for this mesh, until [param until_usec]
-## ([method Time.get_ticks_usec]; 0 runs it out), and answers whether all are found. [method joined]'s first ask after
-## a join otherwise snaps every end at once: 100 ms in one tick for the thousands of drops, hops and stitches a
-## 50k-polygon map gets. [GSBotLinks]'s join runs it a slice at a time before it releases the nav.
+## Finds the islands at each ride edge's two ends not yet found for this mesh, until [param until_usec] (0 runs it out), and answers whether all are found. Otherwise [method joined]'s first ask snaps every end at once (100 ms on a 50k-polygon map).
+## [GSBotLinks]'s join runs it a slice at a time before it releases the nav.
 func resolve_rides(until_usec: int) -> bool:
 	if mesh == null:
 		return true

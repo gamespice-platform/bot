@@ -182,12 +182,8 @@ func join(nav: GSBotNav) -> Dictionary:
 	return joined
 
 
-## [method join] a slice at a time, for a map whose join outlasts a frame: true when done, [member joined]
-## then set. Each call works until [param until_usec] ([method Time.get_ticks_usec]; 0 for [member slice_usec]
-## from now, or to the end): the teleports, ladders and platforms an item at a time, then the drop, hop and
-## stitch searches with [member GSBotNav.held] set, then the one map update that takes every new edge in,
-## which runs on the navigation server's threads when there is a deadline ([method GSBotNav.release]).
-## [member GSBotNav.native_join] picks the native edge passes.
+## [method join] a slice at a time, for a map whose join outlasts a frame: true when done, [member joined] then set. Each call works until [param until_usec] (0 for [member slice_usec] from now, or to the end): teleports, ladders and platforms an item at a time, then the drop, hop and stitch searches with [member GSBotNav.held] set,
+## then the one map update that takes every new edge in (on the navigation server's threads when there is a deadline, [method GSBotNav.release]). [member GSBotNav.native_join] picks the native edge passes.
 func join_step(nav: GSBotNav, until_usec: int = 0) -> bool:
 	if until_usec == 0 and slice_usec > 0:
 		until_usec = Time.get_ticks_usec() + slice_usec

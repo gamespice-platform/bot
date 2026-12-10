@@ -1,9 +1,7 @@
 extends RefCounted
 
-## GSBotPickup's native choice (GSSimBotMind.pickup_choose over GSBotWorld.drop_table) against script, to the bit:
-## two pickups walk one bot through a world of weapons that come and go (some missing slot, value or ammo, loadouts
-## with empty, odd and dry slots, skips, sight that hides some, ranges, replans and stale gaps) for many steps, every
-## other one on a worker thread; every plan, every field the pickup keeps and every sight asked must agree.
+## GSBotPickup's native choice (GSSimBotMind.pickup_choose over GSBotWorld.drop_table) against script, to the bit: two pickups walk one bot through a world of weapons that come and go (missing slots, odd and dry loadouts, skips, hidden sight, replans, stale gaps) for many steps, every other one on a worker thread;
+## every plan, every field the pickup keeps and every sight asked must agree.
 
 const STEPS := 6000
 const TICK := 1.0 / 30.0

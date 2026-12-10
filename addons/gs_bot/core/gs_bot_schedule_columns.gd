@@ -1,13 +1,9 @@
 class_name GSBotScheduleColumns
 extends RefCounted
 
-## The bots' think schedules as packed columns, one row per bot in the order a game hands its bots in each tick
-## (docs/native-bot-brain.md, step 4): how many ticks a bot that just thought may sit out ([member every], 0 when it
-## may not), the tick it last thought ([member last_think]) and the view its coast turns from and to ([member view]).
-## A game writes a row when a bot thinks ([method set_row]) and blanks it when the bot takes any other path
-## ([method clear_row]); [method gate] then finds every bot that coasts this tick and the view it holds, in one native
-## call (GameSpice Sim's [code]GSSimBotSchedule.gate[/code]) when the library has it and [member native_enabled] is on,
-## else in script, to the bit the same. The rows are a game's record; this addon reads no bot of its own.
+## The bots' think schedules as packed columns, one row per bot in the order a game hands its bots in each tick (docs/native-bot-brain.md, step 4): [member every] (ticks a bot that just thought may sit out), [member last_think] and the coast [member view].
+## A game writes a row when a bot thinks ([method set_row]) and blanks it otherwise ([method clear_row]); [method gate] finds every bot that coasts this tick and its view, natively ([code]GSSimBotSchedule.gate[/code], when [member native_enabled]) or in script, to the bit the same.
+## The rows are a game's record; this addon reads no bot of its own.
 
 # No log channel: a record.
 

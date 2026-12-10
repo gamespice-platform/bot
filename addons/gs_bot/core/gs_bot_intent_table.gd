@@ -2,9 +2,7 @@ class_name GSBotIntentTable
 extends RefCounted
 
 ## The brains' answers of one tick as packed columns, one row per bot in the order handed in (docs/native-bot-brain.md, step 3).
-## [method pack] copies [GSBotIntent]s in; [method finish] then makes the command columns a game copies into its own commands
-## ([member cmd_move], [member move_buttons], [member fire_buttons]), in one native call (GameSpice Sim's
-## [code]GSSimBotFinish.write[/code]) when the library has it and [member native_enabled] is on, else in script, to the bit the same.
+## [method pack] copies [GSBotIntent]s in; [method finish] makes the command columns a game copies into its commands ([member cmd_move], [member move_buttons], [member fire_buttons]), natively ([code]GSSimBotFinish.write[/code], when [member native_enabled]) or in script, to the bit the same.
 ## The button maps are the game's: per intent bit, the command bit it sets, so this addon names no command class.
 
 # No log channel: a record.

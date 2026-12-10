@@ -47,11 +47,9 @@ static var target_first: bool = true
 static var native_perceive := true
 static var _perceive_known := -1
 
-## Per-phase microseconds of [method think] while [member phase_timers] is on: [constant PHASES], the think's phases (bb_*)
-## then the world queries it asked (bq_*, inside the phase that asked). [member phase_calls]: laps and queries counted.
-## Each brain times into its own [GSBotClock], so brains on worker threads time too: a think on the main thread adds its
-## clock here at once, and the caller of threaded thinks calls [method merge_phases] on the main thread after the join.
-## Off by default: each lap and query is two clock reads. A profile tool turns it on and reads, then clears, [member phase_us].
+## Per-phase microseconds of [method think] while [member phase_timers] is on: [constant PHASES] (bb_*), then the world queries asked (bq_*); [member phase_calls] counts laps and queries.
+## Each brain times into its own [GSBotClock], so worker-thread brains time too; the caller of threaded thinks calls [method merge_phases] on the main thread after the join.
+## Off by default (each lap is two clock reads). A profile tool turns it on, reads, then clears [member phase_us].
 static var phase_timers := false:
 	set(v):
 		phase_timers = v
