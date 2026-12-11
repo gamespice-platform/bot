@@ -290,3 +290,54 @@ func _test_nav_parse_slices() -> void:
 		"a source freed halfway through its parse ends the bake: done hears it failed and it is no longer baking", str(lost))
 	root.queue_free()
 	_done()
+
+
+## A second background release while the first is still landing (FC's tropic-wars, 2026-12-11: bots sat in the spawn
+## bubble for the whole 60 s give-up, "map update never landed"): waiting out the first lands the second's links too,
+## and the second must not then wait for a build nothing is left to start.
+func _test_nav_settle() -> void:
+	_section("walking: a release made while another is landing settles at once")
+	var root := Node3D.new()
+	add_child(root)
+	var still := StaticBody3D.new()
+	root.add_child(still)
+	for i in 24: # pillars, so the mesh has polygons enough that a threaded build is still running on the next call
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1.0, 3.0, 1.0) if i > 0 else Vector3(60.0, 0.2, 60.0)
+		shape.shape = box
+		shape.position = Vector3(float(i % 5) * 9.0 - 18.0, 1.5, floorf(i / 5.0) * 9.0 - 18.0) if i > 0 else Vector3(0.0, -0.1, 0.0)
+		still.add_child(shape)
+	await get_tree().physics_frame
+	var nav := GSBotNav.new()
+	nav.settle_give_up_sec = 4.0
+	var baked := nav.bake(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [still])
+	var rides := func(from: int, count: int) -> void:
+		nav.held = true
+		for k in count:
+			var x := float((from + k) % 40) - 20.0
+			nav.add_ride(Vector3(x, 0.0, -25.0), Vector3(x, 0.0, 25.0), from + k)
+	rides.call(0, 300)
+	nav.release(true)
+	var landing := nav._settling
+	rides.call(300, 1)
+	var started := Time.get_ticks_msec()
+	nav.release(true)
+	var frames := 0
+	while not nav.settled() and frames < 600:
+		await get_tree().process_frame
+		frames += 1
+	var waited := Time.get_ticks_msec() - started
+	_check(baked.ok and (landing or not GSPlatform.has_threads()), "precondition: the first release is still landing when the second comes",
+		"settling %s" % landing)
+	_check(nav.is_ready() and waited < 2000, "the second release settles without the give-up's wait", "%d ms, %d frames" % [waited, frames])
+	_check(nav.rides().size() == 301 and nav._rides.all(func(r: Dictionary) -> bool: return (r["rid"] as RID).is_valid()),
+		"and both releases' rides are linked", "%d rides" % nav.rides().size())
+	started = Time.get_ticks_msec()
+	nav.clear_rides()
+	nav.clear_rides()
+	_check(Time.get_ticks_msec() - started < 2000, "clearing rides twice (nothing left to unlink) never waits",
+		"%d ms" % (Time.get_ticks_msec() - started))
+	nav.clear()
+	root.queue_free()
+	_done()

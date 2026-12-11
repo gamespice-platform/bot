@@ -15,3 +15,7 @@
 ## Platforms (2026-12-10)
 
 - **Bots stood still under a control point on a platform.** `GSBotGoal.arrived` looked at x and z only, so a bot on the floor 13 m below the spot (Fatal Contact's cp-orange-x3 point 3) counted as there, held, and never took the stairs; the point was taken late or not at all, which showed as headless_control_point failing on some commits and passing on others. Arrival now needs the spot's height within `ARRIVED_HEIGHT` as well. The route walk had the same blind spot: `_toward_route` popped corners by flat distance, so a bot under the spot ended with an empty cached route and a zero move for the rest of the round; it now plans again when the route is empty and the bot is a level away.
+
+## Settling (2026-12-11)
+
+- **Bots sat in their spawn bubbles for a minute after tropic-wars loaded ("map update never landed").** A second background `release` while the first was still landing waited the first out, and that wait's last sync built the map synchronously, the second's links with it; only then did `_sync_map` take the iteration id to wait past, so it waited for a build nothing was left to start, until `settle_give_up_sec`. The id is now taken before the wait, and `clear_rides` with nothing linked no longer asks for an update of a clean map. `_test_nav_settle` waited the whole 4 s give-up on the old code.

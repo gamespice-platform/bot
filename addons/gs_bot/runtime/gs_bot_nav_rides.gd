@@ -118,12 +118,15 @@ func settled() -> bool:
 func _sync_map(background: bool) -> void:
 	if not _map.is_valid():
 		return
+	# Taken before a running update is waited out: that wait's last sync builds whatever is dirty, these links too,
+	# and an id taken after it waits for a build nothing is left to start (60 s of bots in the spawn bubble).
+	var from := NavigationServer3D.map_get_iteration_id(_map)
 	while not settled():
 		OS.delay_usec(200)
 	if not background and not _threads_on:
 		NavigationServer3D.map_force_update(_map)
 		return
-	_settle_from = NavigationServer3D.map_get_iteration_id(_map)
+	_settle_from = from
 	_settle_until_msec = Time.get_ticks_msec() + int(settle_give_up_sec * 1000.0)
 	NavigationServer3D.map_set_use_async_iterations(_map, true)
 	NavigationServer3D.map_force_update(_map)
@@ -146,9 +149,11 @@ func rides() -> Array[Dictionary]:
 
 func clear_rides() -> void:
 	_ride_graph = null
+	var linked := _rides.any(func(ride: Dictionary) -> bool: return (ride["rid"] as RID).is_valid())
 	_unlink_all()
 	_rides.clear()
-	_sync_map(false)
+	if linked: # nothing unlinked leaves the map clean, and an update of a clean map never lands
+		_sync_map(false)
 
 
 ## Sends the server the rides added while [member held] or batched, in one map update.
