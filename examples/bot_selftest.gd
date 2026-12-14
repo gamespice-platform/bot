@@ -3,7 +3,7 @@ extends "res://examples/selftest/style_tests.gd"
 ## gs-bot's suite (`godot --headless --path . res://examples/bot_selftest.tscn`): presets, cvars, names, roster, and a bot's senses, aim and fights measured rather than read.
 ## The numbers a player feels are measured per preset (time to first shot, aim error, turn speed, K/D against one fixed opponent); the bands are what the presets promise.
 
-const CHECKS := 760
+const CHECKS := 762
 
 ## Of CHECKS, the ones that need GameSpice SQL and the SQLite extension linked into this project.
 const SQL_CHECKS := 0
@@ -61,6 +61,7 @@ func _run() -> void:
 	await _test_nav_tiles()
 	await _test_nav_parse_slices()
 	await _test_nav_cell()
+	await _test_nav_freed_body()
 	_test_surf()
 	await _test_ride_edges()
 	await _test_drop_behind_wall()

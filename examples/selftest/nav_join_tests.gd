@@ -120,3 +120,34 @@ func _test_join_prep() -> void:
 	budgeted.clear()
 	made[0].queue_free()
 	_done()
+
+
+func _test_nav_freed_body() -> void:
+	_section("walking: a body freed before the bake is skipped, never a null result")
+	var root := Node3D.new()
+	add_child(root)
+	var still := StaticBody3D.new()
+	root.add_child(still)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(30.0, 0.2, 30.0)
+	shape.shape = box
+	shape.position = Vector3(0.0, -0.1, 0.0)
+	still.add_child(shape)
+	var gone := StaticBody3D.new()
+	root.add_child(gone)
+	gone.free()
+	await get_tree().physics_frame
+	var nav := GSBotNav.new()
+	var landed: Array = []
+	var started := nav.bake_in_background(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [gone, still],
+		func(res: GSResult) -> void: landed.append(res.ok))
+	_check(started != null and started.ok, "a freed body among the bake's bodies is skipped, the bake starts")
+	var frames := 0
+	while landed.is_empty() and frames < 600:
+		await get_tree().process_frame
+		frames += 1
+	_check(landed == [true], "and the bake over the remaining bodies lands", str(landed))
+	nav.clear()
+	root.queue_free()
+	_done()

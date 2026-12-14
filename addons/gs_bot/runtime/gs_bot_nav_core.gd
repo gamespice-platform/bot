@@ -259,11 +259,15 @@ func _set_up(root: Node3D, agent: Dictionary, mask: int, bodies: Array) -> GSRes
 	mesh.region_min_size = 2.0
 	mesh.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_STATIC_COLLIDERS
 	mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_ROOT_NODE_CHILDREN
-	if not bodies.is_empty():
+	# A body freed since the caller read it (a map torn down) is skipped, not a script error that returns null.
+	var grouped := 0
+	for body: Variant in bodies:
+		if is_instance_valid(body) and (body as Node).is_inside_tree():
+			(body as Node).add_to_group(_group())
+			grouped += 1
+	if grouped > 0:
 		mesh.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
 		mesh.geometry_source_group_name = _group()
-		for body: Node in bodies:
-			body.add_to_group(_group())
 	if mask != 0:
 		mesh.geometry_collision_mask = mask
 	return GSResult.success(0)
