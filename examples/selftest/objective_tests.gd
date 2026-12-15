@@ -87,6 +87,16 @@ func _test_objective() -> void:
 	var back := _planned(dropped, _red(2, Vector3(5.0, 0.0, 0.0)), focused)
 	_check(back.kind == &"return" and back.dest == Vector3(20.0, 0.0, 0.0), "a defender returns its dropped flag", "%s %s" % [back.kind, back.dest])
 
+	# A carrier whose own flag lies loose nearby fetches it first: with the flag away from home nothing scores, and 64 bots at once left both flags loose and no capture in 240 s.
+	var both := _flags(GSBotObjective.CARRIED, Vector3(30.0, 0.0, 0.0), 1, GSBotObjective.DROPPED, Vector3(20.0, 0.0, 0.0))
+	var _a4 := both.assign(1, 1, even, Vector3(0.0, 1.0, 0.0))
+	var fetch := _planned(both, _red(1, Vector3(30.0, 0.0, 0.0)), focused)
+	_check(fetch.kind == &"return" and fetch.dest == Vector3(20.0, 0.0, 0.0), "a carrier near its dropped own flag returns it before running home", "%s %s" % [fetch.kind, fetch.dest])
+	var far := _flags(GSBotObjective.CARRIED, Vector3(55.0, 0.0, 0.0), 1, GSBotObjective.DROPPED, Vector3(0.0, 0.0, 0.0))
+	var _a5 := far.assign(1, 1, even, Vector3(0.0, 1.0, 0.0))
+	var runs := _planned(far, _red(1, Vector3(55.0, 0.0, 0.0)), focused)
+	_check(runs.kind == &"capture", "a carrier far from its dropped flag keeps running home", "%s" % runs.kind)
+
 	_test_objective_hill(p, even, focused, flags)
 
 	_test_objective_brain(carried)

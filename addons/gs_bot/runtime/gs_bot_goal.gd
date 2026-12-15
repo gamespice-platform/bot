@@ -2,7 +2,7 @@ class_name GSBotGoal
 extends RefCounted
 
 ## One bot's current job in a flag or hill mode: where to go and how much else may distract it, re-planned every [constant REPLAN] seconds from the [GSBotObjective] the world holds.
-## Carrying a flag: capture (run home, no pickups, fights on the move; urgent). Own flag dropped: return (defenders and supporters, and anybody close). Own flag carried: intercept (chase the carrier; defenders, supporters, anybody close). Attack: grab the enemy flag, or escort a teammate who has it. Support: escort a carrier, else hold the ground between the bases. Defend: patrol within bot_defend_radius of home, hold and watch the way in; does not chase a sound or a lost target beyond twice that. A hill instead: defend holds on it, attack takes it when another team has it (else hunts), support holds a ring around it facing in.
+## Carrying a flag: capture (run home, no pickups, fights on the move; urgent), but first return its own flag when that lies loose within NEAR_FLAG (nothing scores while it is away). Own flag dropped: return (defenders and supporters, and anybody close). Own flag carried: intercept (chase the carrier; defenders, supporters, anybody close). Attack: grab the enemy flag, or escort a teammate who has it. Support: escort a carrier, else hold the ground between the bases. Defend: patrol within bot_defend_radius of home, hold and watch the way in; does not chase a sound or a lost target beyond twice that. A hill instead: defend holds on it, attack takes it when another team has it (else hunts), support holds a ring around it facing in.
 ## bot_objective_focus is how often a defender or supporter keeps to its job; the rest of the time it roams a few seconds as in a free-for-all.
 ## An attacker never strays (a fresh one roamed back from its spawn), and anybody within [constant TAKE_RANGE] of the enemy flag lying loose takes it.
 
@@ -95,7 +95,12 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 		return
 	var enemy := objective.enemy_of(team, me.position)
 	if objective.carrying(me.id) >= 0:
-		_aim_at(&"capture", objective.capture_for(team), true)
+		# With the own flag lying loose close by, touching it sends it home, and only then does the capture count (fc_ctf_require_home).
+		var loose := objective.flag_at(team) if objective.has_flag(team) and objective.state_of(team) == GSBotObjective.DROPPED else Vector3.INF
+		if loose != Vector3.INF and me.position.distance_to(loose) < NEAR_FLAG:
+			_aim_at(&"return", loose, true)
+		else:
+			_aim_at(&"capture", objective.capture_for(team), true)
 		return
 	if _takes_flag(me, objective, enemy):
 		_aim_at(&"grab", objective.flag_at(enemy), true)
