@@ -71,6 +71,12 @@ func strays(at: Vector3) -> bool:
 	return anchor != Vector3.INF and at.distance_to(anchor) > leash
 
 
+## An attacker for the flag fights on the way at any range, shooting on the move: one that stopped to trade (at range,
+## then up close, then from a style's cover) died at the enemy's spawns and a 25v25 on cp-orange-x3 stayed 0-0.
+func presses_on() -> bool:
+	return kind == &"grab" and dest != Vector3.INF
+
+
 ## Whether the bot is at [member dest] and should hold there: close on the ground plane and on the same level
 ## (a bot under the platform its goal is on has the right x and z and has not arrived).
 func arrived(at: Vector3) -> bool:
