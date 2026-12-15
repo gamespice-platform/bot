@@ -3,7 +3,7 @@ extends "res://examples/selftest/style_tests.gd"
 ## gs-bot's suite (`godot --headless --path . res://examples/bot_selftest.tscn`): presets, cvars, names, roster, and a bot's senses, aim and fights measured rather than read.
 ## The numbers a player feels are measured per preset (time to first shot, aim error, turn speed, K/D against one fixed opponent); the bands are what the presets promise.
 
-const CHECKS := 780
+const CHECKS := 792
 
 ## Of CHECKS, the ones that need GameSpice SQL and the SQLite extension linked into this project.
 const SQL_CHECKS := 0
@@ -15,7 +15,7 @@ var _native_ran := false
 
 ## Sections entered against sections that ran to their last line. A runtime error inside a
 ## section aborts that function and nothing says so.
-const SECTIONS := 75
+const SECTIONS := 76
 
 
 ## Sight rays the crowd's world answered in the last [method _crowd_intents].
@@ -177,6 +177,7 @@ func _test_aim() -> void:
 	aim.hurt()
 	_check(aim.error_deg(24.0) > settled + s.profile.flinch * 0.9, "a hit adds bot_flinch to the aim error")
 	_done()
+	_test_aim_level()
 
 
 ## A bot at the origin facing -Z, and one enemy.

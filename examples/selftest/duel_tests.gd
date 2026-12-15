@@ -729,3 +729,26 @@ func _test_arms() -> void:
 	GSBotArms.wire(world, func() -> Object: return drops, func() -> Object: return arsenal)
 	_check(world.drops().size() == 1, "wire sets the world's drops_fn")
 	_done()
+
+
+## A target level with the bot, near or far, is shot at level: the fired pitch stays within a few degrees of the
+## geometric answer (the chest is a little below the eye, so a hair downward), never upward. (FC 2026-12-14: bots fired at the sky.)
+func _test_aim_level() -> void:
+	_section("aim pitch at a level target")
+
+	for preset in GSBotProfile.PRESETS:
+		var s := GSBotSettings.new()
+		s.set_difficulty(preset)
+		for dist in [3.0, 8.0, 20.0]:
+			var sc := _scene(Vector3(0, 0, -dist))
+			var brain := GSBotBrain.new(1, s)
+			var intents := _run_bot(brain, sc[0], sc[2], 3.0)
+			var worst := -90.0
+			var fired := 0
+			for i: GSBotIntent in intents:
+				if i.fire:
+					fired += 1
+					worst = maxf(worst, i.pitch)
+			_check(fired > 0 and worst < 4.0, "%s at %.0f m: shots never aim upward" % [preset, dist], "fired %d, highest pitch %.2f" % [fired, worst])
+
+	_done()
