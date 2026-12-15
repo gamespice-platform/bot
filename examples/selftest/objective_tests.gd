@@ -87,6 +87,21 @@ func _test_objective() -> void:
 	var back := _planned(dropped, _red(2, Vector3(5.0, 0.0, 0.0)), focused)
 	_check(back.kind == &"return" and back.dest == Vector3(20.0, 0.0, 0.0), "a defender returns its dropped flag", "%s %s" % [back.kind, back.dest])
 
+	_test_objective_fetch(even, focused)
+
+	_test_objective_recover(dropped, focused, attackers)
+
+	_test_objective_hill(p, even, focused, flags)
+
+	_test_objective_brain(carried)
+	_test_objective_press()
+	_test_objective_take(flags, focused)
+	_test_objective_support_hold(focused)
+	_done()
+
+
+## Part of [method _test_objective]: a carrier fetches its own loose flag first.
+func _test_objective_fetch(even: GSBotProfile, focused: GSBotProfile) -> void:
 	# A carrier whose own flag lies loose nearby fetches it first: with the flag away from home nothing scores, and 64 bots at once left both flags loose and no capture in 240 s.
 	var both := _flags(GSBotObjective.CARRIED, Vector3(30.0, 0.0, 0.0), 1, GSBotObjective.DROPPED, Vector3(20.0, 0.0, 0.0))
 	var _a4 := both.assign(1, 1, even, Vector3(0.0, 1.0, 0.0))
@@ -97,6 +112,9 @@ func _test_objective() -> void:
 	var runs := _planned(far, _red(1, Vector3(55.0, 0.0, 0.0)), focused)
 	_check(runs.kind == &"capture", "a carrier far from its dropped flag keeps running home", "%s" % runs.kind)
 
+
+## Part of [method _test_objective]: an attacker whose own flag is away recovers it instead of grabbing again.
+func _test_objective_recover(dropped: GSBotObjective, focused: GSBotProfile, attackers: GSBotProfile) -> void:
 	# An attacker whose flag is away, with no teammate carrying, recovers it rather than grabbing again; with a carrier up front it still escorts.
 	var _a6 := dropped.assign(3, 1, attackers)
 	var recover := _planned(dropped, _red(3, Vector3(-5.0, 0.0, 0.0)), focused)
@@ -108,14 +126,6 @@ func _test_objective() -> void:
 
 	var mid := _planned(dropped, _red(3, Vector3(40.0, 0.0, 0.0)), focused)
 	_check(mid.kind != &"grab", "an attacker 15 m from the enemy flag with its own away does not grab it", "%s" % mid.kind)
-
-	_test_objective_hill(p, even, focused, flags)
-
-	_test_objective_brain(carried)
-	_test_objective_press()
-	_test_objective_take(flags, focused)
-	_test_objective_support_hold(focused)
-	_done()
 
 
 ## Part of [method _test_objective]: a hill instead of flags, and how often objective_focus lets a bot off the job.
