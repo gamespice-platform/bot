@@ -154,6 +154,7 @@ game-hide-n-seek's `game/hs_bots.gd` is the worked example.
 | `bot_role_defend` | 0.3 | 0.3 | 0.3 | 0.3 | 0 to 1 | Share of a team's bots that guard their flag in a flag mode. |
 | `bot_role_attack` | 0.4 | 0.4 | 0.4 | 0.4 | 0 to 1 | Share that go for the enemy flag. |
 | `bot_role_support` | 0.3 | 0.3 | 0.3 | 0.3 | 0 to 1 | Share that escort a carrier or hold the middle. All three 0: every bot roams. |
+| `bot_attack_cap` | 4 | 4 | 4 | 4 | 0 to 1000 | Most bots of one team that go for the enemy flag; the rest defend or support and recover their own flag. 0 is unlimited. |
 | `bot_objective_focus` | 0.6 | 0.8 | 0.9 | 0.95 | 0 to 1 | How steadily a bot keeps to its team job; the rest of the time it roams a few seconds. |
 | `bot_defend_radius` | 14 | 14 | 14 | 14 | 3 to 80 | Metres around its flag a defender patrols; it chases no further than twice this. |
 | `bot_policy` | 0 | 0 | 0 | 0 | 0 to 1 | Share of bots driven by the cloned policy (`GSBotPolicy`); needs a net and a passing gate report for the map. |
