@@ -20,6 +20,8 @@ const NEAR_FLAG := 22.0
 ## Anybody with a job this close to the enemy flag at home or dropped goes for it urgently: no fetch, no search, fights on the move.
 ## Without it an attacker 10 m from an undefended flag on cp-orange-x3 dropped its goal for a sound and walked away.
 const TAKE_RANGE := 20.0
+## The range of [constant TAKE_RANGE] while the bot's own flag is away: only one right at the enemy flag takes it.
+const TAKE_CLOSE := 6.0
 ## Where a supporter with no carrier to escort holds, as a share of the way from its own base to the enemy's.
 ## Was 0.6: both teams' supporters then met in the middle and ground the attackers walking through them.
 const SUPPORT_AT := 0.35
@@ -109,7 +111,9 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 	var own_state := objective.state_of(team) if objective.has_flag(team) else GSBotObjective.HOME
 	var own_at := objective.flag_at(team)
 	var near_own := own_at != Vector3.INF and me.position.distance_to(own_at) < NEAR_FLAG
-	if own_state != GSBotObjective.HOME and (role != GSBotObjective.ATTACK or near_own) and role != GSBotObjective.ROAM:
+	# An attacker with nobody to escort joins the recovery: with its own flag away no capture counts (fc_ctf_require_home), and 32 attackers a side kept both flags loose for good.
+	var recovers := role != GSBotObjective.ATTACK or near_own or _teammate_carrier(objective, team, enemy, me.id) == Vector3.INF
+	if own_state != GSBotObjective.HOME and recovers and role != GSBotObjective.ROAM:
 		_aim_at(&"return" if own_state == GSBotObjective.DROPPED else &"intercept", own_at, false)
 		return
 	if now < _free_until or role == GSBotObjective.ROAM:
@@ -215,7 +219,11 @@ func _takes_flag(me: GSBotContact, objective: GSBotObjective, enemy: int) -> boo
 	if enemy < 0 or role == GSBotObjective.ROAM or objective.state_of(enemy) == GSBotObjective.CARRIED:
 		return false
 	var at := objective.flag_at(enemy)
-	return at != Vector3.INF and me.position.distance_to(at) < TAKE_RANGE
+	if at == Vector3.INF:
+		return false
+	# With its own flag away a capture cannot count (fc_ctf_require_home): only one at the enemy flag takes it, the rest recover their own.
+	var own_away := objective.has_flag(me.team) and objective.state_of(me.team) != GSBotObjective.HOME
+	return me.position.distance_to(at) < (TAKE_CLOSE if own_away else TAKE_RANGE)
 
 
 ## Where a teammate carrying [param enemy]'s flag is, or INF.

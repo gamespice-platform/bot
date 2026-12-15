@@ -97,6 +97,18 @@ func _test_objective() -> void:
 	var runs := _planned(far, _red(1, Vector3(55.0, 0.0, 0.0)), focused)
 	_check(runs.kind == &"capture", "a carrier far from its dropped flag keeps running home", "%s" % runs.kind)
 
+	# An attacker whose flag is away, with no teammate carrying, recovers it rather than grabbing again; with a carrier up front it still escorts.
+	var _a6 := dropped.assign(3, 1, attackers)
+	var recover := _planned(dropped, _red(3, Vector3(-5.0, 0.0, 0.0)), focused)
+	_check(recover.kind == &"return" and recover.dest == Vector3(20.0, 0.0, 0.0), "an attacker with its flag loose and no carrier to escort returns it", "%s %s" % [recover.kind, recover.dest])
+	var held := _flags(GSBotObjective.CARRIED, Vector3(50.0, 0.0, 0.0), 1, GSBotObjective.DROPPED, Vector3(20.0, 0.0, 0.0))
+	var _a7 := held.assign(3, 1, attackers)
+	var stays := _planned(held, _red(3, Vector3(-5.0, 0.0, 0.0)), focused)
+	_check(stays.kind == &"escort", "an attacker with a teammate carrying still escorts", "%s" % stays.kind)
+
+	var mid := _planned(dropped, _red(3, Vector3(40.0, 0.0, 0.0)), focused)
+	_check(mid.kind != &"grab", "an attacker 15 m from the enemy flag with its own away does not grab it", "%s" % mid.kind)
+
 	_test_objective_hill(p, even, focused, flags)
 
 	_test_objective_brain(carried)
