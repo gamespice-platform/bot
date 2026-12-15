@@ -90,6 +90,7 @@ func _test_objective() -> void:
 	_test_objective_hill(p, even, focused, flags)
 
 	_test_objective_brain(carried)
+	_test_objective_press()
 	_done()
 
 
@@ -161,3 +162,37 @@ func _test_objective_brain(carried: GSBotObjective) -> void:
 	_check(me.position.distance_to(RED_HOME) < 12.0, "a carrier brain walks the flag home", str(me.position))
 	_check(states.has(&"capture"), "its state names the job")
 	_check(brain.describe()["role"] == GSBotObjective.ATTACK, "describe reports the role")
+
+
+## An attacker that sees an enemy beside its way keeps going for the flag and fights on the move.
+## Standing to hold range instead, a whole 25v25 attack died 45 to 70 m short of the flag and never took it (cp-orange-x3).
+func _test_objective_press() -> void:
+	var me := _red(1, Vector3(5.0, 0.0, 0.0))
+	me.view_yaw = 180.0
+	var foe := GSBotContact.make(9, Vector3(8.0, 0.0, 12.0), 2)
+	var world := GSBotWorld.new()
+	world.contacts_fn = func() -> Array: return [me, foe]
+	world.objective = _flags()
+	var attack := GSBotProfile.new()
+	attack.role_attack = 1.0
+	attack.role_defend = 0.0
+	attack.role_support = 0.0
+	var _role := world.objective.assign(1, 1, attack)
+	var settings := GSBotSettings.new()
+	var _f := settings.set_value("objective_focus", "1")
+	var _s := settings.set_value("styles", "0")
+	var brain := GSBotBrain.new(1, settings)
+	var t := 0.0
+	var states := {}
+	while t < 10.0:
+		var intent := brain.think(me, world, t)
+		states[intent.state] = true
+		me.view_yaw = intent.yaw
+		me.view_pitch = intent.pitch
+		var y := deg_to_rad(intent.yaw)
+		var dir := Vector2(cos(y), -sin(y)) * intent.move.x + Vector2(-sin(y), -cos(y)) * intent.move.y
+		me.position += Vector3(dir.x, 0.0, dir.y) * 6.0 * TICK
+		t += TICK
+	print("       attacker under fire ended at %s, states %s" % [me.position, states.keys()])
+	_check(brain.goal.kind == &"grab" and states.has(&"fight"), "an attacker fights an enemy beside its way", "%s %s" % [brain.goal.kind, states.keys()])
+	_check(me.position.distance_to(BLUE_HOME) < 25.0, "and keeps going for the flag while it fights, not holding range", str(me.position))

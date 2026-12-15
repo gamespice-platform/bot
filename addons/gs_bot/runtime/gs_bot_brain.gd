@@ -731,8 +731,12 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	# A standoff nobody wins, one target or several: the bot walks in instead of trading misses from one spot.
 	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
 	var carrying := goal.urgent and goal.dest != Vector3.INF
-	# The native mind has no flag-carrier run home; the carrier stays on the script.
-	if aim._n != null and not carrying and not aim.aim_solver.is_valid() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
+	# An attacker going for the flag fights on the way unless the enemy is in its face: standing to trade
+	# at range across a wide middle, a whole attack died short of the flag and never took it (cp-orange-x3 25v25).
+	var pressing := not carrying and not retreat and goal.kind == &"grab" and goal.dest != Vector3.INF \
+			and dist > p.range * style.range_k * 0.7
+	# The native mind has no goal; the carrier and a pressing attacker stay on the script.
+	if aim._n != null and not carrying and not pressing and not aim.aim_solver.is_valid() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
 		return
 	var _view := aim.track(eye, c.aim_point(), c.velocity, now, dt, speed)
 
@@ -787,8 +791,8 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	if not out.crouch and dist < p.burst_range and dt > 0.0 and _rng.next_unit() < p.jump * dt:
 		out.jump = true
 
-	if carrying:
-		# A flag carrier shoots on the move and keeps running home.
+	if carrying or pressing:
+		# A flag carrier shoots on the move and keeps running home; an attacker keeps going for the flag.
 		out.crouch = false
 		_set_move(out, _toward(me, world, goal.dest) + Vector2(-dir.y, dir.x) * side * 0.35)
 		return
