@@ -91,6 +91,7 @@ func _test_objective() -> void:
 
 	_test_objective_brain(carried)
 	_test_objective_press()
+	_test_objective_take(flags, focused)
 	_done()
 
 
@@ -120,22 +121,30 @@ func _test_objective_hill(p: GSBotProfile, even: GSBotProfile, focused: GSBotPro
 	under.dest = Vector3(10.0, 13.0, 10.0)
 	_check(under.arrived(Vector3(10.5, 13.2, 10.0)) and not under.arrived(Vector3(10.0, 0.0, 10.0)), "a bot on the floor under its spot has not arrived, one on it has")
 
+	# Bot 2 defends, bot 1 attacks.
 	var spells := {}
 	var focuses: Array[float] = [0.0, 1.0]
 	for focus in focuses:
-		var loose := p.copy()
-		loose.objective_focus = focus
-		var g := GSBotGoal.new(1)
-		var rng := GSRandomStream.new(5).stream(&"gs_bot")
-		var free := 0
-		var t := 0.0
-		while t < 120.0:
-			g.plan(_red(1, Vector3(10.0, 0.0, 0.0)), flags, null, loose, rng, t)
-			if g.kind == &"":
-				free += 1
-			t += GSBotGoal.REPLAN
-		spells[focus] = free
-	_check(int(spells[1.0]) == 0 and int(spells[0.0]) > 20, "bot_objective_focus 1 never strays off the job; 0 often does", str(spells))
+		for id in [1, 2]:
+			spells["%d@%d" % [id, int(focus)]] = _spells(flags, id, p, focus)
+	_check(int(spells["2@1"]) == 0 and int(spells["2@0"]) > 20, "bot_objective_focus 1 never strays off the job; 0 often does", str(spells))
+	_check(int(spells["1@0"]) == 0, "an attacker never strays off for a spell, whatever its focus (a fresh one roamed back from its spawn)", str(spells))
+
+
+## How many of 160 plans over 120 s leave bot [param id] off its job at [param focus].
+func _spells(flags: GSBotObjective, id: int, p: GSBotProfile, focus: float) -> int:
+	var loose := p.copy()
+	loose.objective_focus = focus
+	var g := GSBotGoal.new(id)
+	var rng := GSRandomStream.new(5).stream(&"gs_bot")
+	var free := 0
+	var t := 0.0
+	while t < 120.0:
+		g.plan(_red(id, Vector3(10.0, 0.0, 0.0)), flags, null, loose, rng, t)
+		if g.kind == &"":
+			free += 1
+		t += GSBotGoal.REPLAN
+	return free
 
 
 ## The end of [method _test_objective]: a brain walking its job.
@@ -196,3 +205,34 @@ func _test_objective_press() -> void:
 	print("       attacker under fire ended at %s, states %s" % [me.position, states.keys()])
 	_check(brain.goal.kind == &"grab" and states.has(&"fight"), "an attacker fights an enemy beside its way", "%s %s" % [brain.goal.kind, states.keys()])
 	_check(me.position.distance_to(BLUE_HOME) < 25.0, "and keeps going for the flag while it fights, not holding range", str(me.position))
+
+
+## An attacker close to the enemy flag lying loose takes it, urgent: a hit from behind does not turn it round.
+## Not urgent, an attacker 10 m from an undefended flag went after a sound and walked away (cp-orange-x3).
+func _test_objective_take(flags: GSBotObjective, focused: GSBotProfile) -> void:
+	var near := _planned(flags, _red(1, BLUE_HOME - Vector3(10.0, 0.0, 0.0)), focused)
+	_check(near.kind == &"grab" and near.urgent and near.dest == BLUE_HOME, "an attacker 10 m from the enemy flag takes it, urgent", "%s %s" % [near.kind, near.urgent])
+	var me := _red(1, BLUE_HOME - Vector3(10.0, 0.0, 0.0))
+	me.view_yaw = -90.0
+	var world := GSBotWorld.new()
+	world.contacts_fn = func() -> Array: return [me]
+	world.objective = flags
+	var settings := GSBotSettings.new()
+	var _f := settings.set_value("objective_focus", "0")
+	var _s := settings.set_value("styles", "0")
+	var brain := GSBotBrain.new(1, settings)
+	var t := 0.0
+	var closest := INF
+	while t < 6.0:
+		if is_equal_approx(t, 0.5):
+			brain.hurt(Vector3(20.0, 0.0, 30.0), t)
+		var intent := brain.think(me, world, t)
+		me.view_yaw = intent.yaw
+		me.view_pitch = intent.pitch
+		var y := deg_to_rad(intent.yaw)
+		var dir := Vector2(cos(y), -sin(y)) * intent.move.x + Vector2(-sin(y), -cos(y)) * intent.move.y
+		me.position += Vector3(dir.x, 0.0, dir.y) * 6.0 * TICK
+		closest = minf(closest, me.position.distance_to(BLUE_HOME))
+		t += TICK
+	print("       attacker hit from behind came within %.1f m of the flag, goal %s" % [closest, brain.goal.kind])
+	_check(closest < 1.5, "and walks onto it though hit from behind at focus 0, not turning after the shot", "%.1f m" % closest)

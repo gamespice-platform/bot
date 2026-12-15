@@ -3,7 +3,8 @@ extends RefCounted
 
 ## One bot's current job in a flag or hill mode: where to go and how much else may distract it, re-planned every [constant REPLAN] seconds from the [GSBotObjective] the world holds.
 ## Carrying a flag: capture (run home, no pickups, fights on the move; urgent). Own flag dropped: return (defenders and supporters, and anybody close). Own flag carried: intercept (chase the carrier; defenders, supporters, anybody close). Attack: grab the enemy flag, or escort a teammate who has it. Support: escort a carrier, else hold the ground between the bases. Defend: patrol within bot_defend_radius of home, hold and watch the way in; does not chase a sound or a lost target beyond twice that. A hill instead: defend holds on it, attack takes it when another team has it (else hunts), support holds a ring around it facing in.
-## bot_objective_focus is how often the bot keeps to its job; the rest of the time it roams a few seconds as in a free-for-all.
+## bot_objective_focus is how often a defender or supporter keeps to its job; the rest of the time it roams a few seconds as in a free-for-all.
+## An attacker never strays (a fresh one roamed back from its spawn), and anybody within [constant TAKE_RANGE] of the enemy flag lying loose takes it.
 
 # No log channel: plans; the brain logs.
 
@@ -16,6 +17,9 @@ const ARRIVED := 2.0
 const ARRIVED_HEIGHT := 1.5
 ## Anybody this close to their own loose flag goes for it, whatever their role.
 const NEAR_FLAG := 22.0
+## Anybody with a job this close to the enemy flag at home or dropped goes for it urgently: no fetch, no search, fights on the move.
+## Without it an attacker 10 m from an undefended flag on cp-orange-x3 dropped its goal for a sound and walked away.
+const TAKE_RANGE := 20.0
 
 var role: StringName = GSBotObjective.ROAM
 ## &"" when the bot has no job this moment (free roam or no objective).
@@ -84,6 +88,9 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 	if objective.carrying(me.id) >= 0:
 		_aim_at(&"capture", objective.capture_for(team), true)
 		return
+	if _takes_flag(me, objective, enemy):
+		_aim_at(&"grab", objective.flag_at(enemy), true)
+		return
 	urgent = false
 	var own_state := objective.state_of(team) if objective.has_flag(team) else GSBotObjective.HOME
 	var own_at := objective.flag_at(team)
@@ -94,8 +101,8 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 	if now < _free_until or role == GSBotObjective.ROAM:
 		_clear()
 		return
-	if rng.next_unit() < (1.0 - p.objective_focus) * 0.15:
-		# A spell off the job: a person on defence wanders, an attacker detours for a fight.
+	if role != GSBotObjective.ATTACK and rng.next_unit() < (1.0 - p.objective_focus) * 0.15:
+		# A spell off the job: a person on defence wanders. An attacker keeps going: one that roamed back from its spawn never reached the flag.
 		_free_until = now + 4.0 + 4.0 * rng.next_unit()
 		_clear()
 		return
@@ -139,7 +146,7 @@ func _plan_point(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld,
 	if now < _free_until or role == GSBotObjective.ROAM:
 		_clear()
 		return
-	if rng.next_unit() < (1.0 - p.objective_focus) * 0.15:
+	if role != GSBotObjective.ATTACK and rng.next_unit() < (1.0 - p.objective_focus) * 0.15:
 		_free_until = now + 4.0 + 4.0 * rng.next_unit()
 		_clear()
 		return
@@ -187,6 +194,14 @@ func _clear() -> void:
 	anchor = Vector3.INF
 	leash = INF
 	face = Vector3.INF
+
+
+## Whether [param me] is within [constant TAKE_RANGE] of [param enemy]'s flag, at home or dropped, and has a job to take it for.
+func _takes_flag(me: GSBotContact, objective: GSBotObjective, enemy: int) -> bool:
+	if enemy < 0 or role == GSBotObjective.ROAM or objective.state_of(enemy) == GSBotObjective.CARRIED:
+		return false
+	var at := objective.flag_at(enemy)
+	return at != Vector3.INF and me.position.distance_to(at) < TAKE_RANGE
 
 
 ## Where a teammate carrying [param enemy]'s flag is, or INF.
