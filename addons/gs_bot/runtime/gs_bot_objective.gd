@@ -134,7 +134,7 @@ func enemy_of(team: int, from: Vector3 = Vector3.ZERO) -> int:
 
 ## Picks [param id]'s job in [param team]: the role furthest under its share in [param profile]
 ## (role_defend, role_attack, role_support), leaning toward [param bias] (defend, attack,
-## support preference, each 0 to 1). The same id keeps its role until released or moved team.
+## support preference, each 0 to 1); no more than attack_cap of a team attack (0 for no limit). The same id keeps its role until released or moved team.
 func assign(id: int, team: int, profile: GSBotProfile, bias: Vector3 = Vector3.ZERO) -> StringName:
 	if _roles.has(id) and int(_teams.get(id, -1)) == team:
 		return _roles[id]
@@ -158,6 +158,9 @@ func assign(id: int, team: int, profile: GSBotProfile, bias: Vector3 = Vector3.Z
 		for axis in 3:
 			if shares[axis] <= 0.0:
 				need[axis] = -INF
+		# A team-wide cap on the bots that pursue the enemy flag: 32 attackers a side kept grabbing in a small arena, their own flag was away for good and no capture counted (fc_ctf_require_home). The rest defend or support and recover it.
+		if profile.attack_cap > 0.0 and count.y >= profile.attack_cap:
+			need.y = -INF
 		role = DEFEND
 		if need.y > need.x and need.y >= need.z:
 			role = ATTACK

@@ -281,3 +281,27 @@ func _test_objective_support_hold(focused: GSBotProfile) -> void:
 	var _s := flags.assign(200, 1, supporters)
 	var hold := _planned(flags, _red(200, Vector3(2.0, 0.0, 0.0)), supporters)
 	_check(hold.kind == &"hold" and hold.dest.distance_to(RED_HOME.lerp(BLUE_HOME, GSBotGoal.SUPPORT_AT)) <= supporters.defend_radius + 0.01 and GSBotGoal.SUPPORT_AT < 0.5, "a supporter holds on its own side of the middle", "%s %s" % [hold.kind, hold.dest])
+
+
+## A team-wide cap on the bots that pursue the enemy flag: 32 attackers a side never let a capture count (the own flag was always away), 0 lifts it.
+func _test_objective_cap() -> void:
+	_section("objective: attack_cap keeps the pursuit of the enemy flag to a few bots")
+	var p := GSBotProfile.new()
+	var capped := GSBotObjective.new()
+	for id in 32:
+		var _r := capped.assign(300 + id, 1, p)
+	var split := capped.roles_in(1)
+	_check(split[GSBotObjective.ATTACK] == int(p.attack_cap) and p.attack_cap > 0.0, "32 bots field no more attackers than attack_cap", str(split))
+	_check(split[GSBotObjective.DEFEND] + split[GSBotObjective.SUPPORT] == 32 - int(p.attack_cap), "the rest defend or support", str(split))
+	var open := p.copy()
+	open.attack_cap = 0.0
+	var free := GSBotObjective.new()
+	for id in 32:
+		var _r := free.assign(400 + id, 1, open)
+	_check(free.roles_in(1)[GSBotObjective.ATTACK] >= 12, "attack_cap 0 is unlimited: the share decides", str(free.roles_in(1)))
+	var other := GSBotObjective.new()
+	for id in 32:
+		var _r := other.assign(500 + id, 1, p)
+		var _s := other.assign(600 + id, 2, p)
+	_check(other.roles_in(2)[GSBotObjective.ATTACK] == int(p.attack_cap), "the cap is per team", str(other.roles_in(2)))
+	_done()

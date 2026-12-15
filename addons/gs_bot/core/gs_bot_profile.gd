@@ -82,6 +82,7 @@ const SPEC := [
 	["role_defend", 0.0, 1.0, 0.3, 0.3, 0.3, 0.3, "Share of a team's bots that guard their own flag."],
 	["role_attack", 0.0, 1.0, 0.4, 0.4, 0.4, 0.4, "Share of a team's bots that go for the enemy flag and bring it home."],
 	["role_support", 0.0, 1.0, 0.3, 0.3, 0.3, 0.3, "Share of a team's bots that escort their carrier or push the middle."],
+	["attack_cap", 0.0, 1000.0, 4.0, 4.0, 4.0, 4.0, "Most bots of one team that go for the enemy flag (the role_attack share is capped at this; the rest defend or support and recover their own flag); 0 is unlimited."],
 	["objective_focus", 0.0, 1.0, 0.6, 0.8, 0.9, 0.95, "Chance a bot keeps to its role each time it plans, rather than wandering for a while (a carrier always heads home)."],
 	["defend_radius", 3.0, 80.0, 14.0, 14.0, 14.0, 14.0, "Metres around its flag a defender patrols; it chases no further than twice this."],
 	["policy", 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, "Share of bots driven by the cloned policy (0 none, 1 all). Off in every preset; it also needs a net and a passing evaluation gate for the map."],
@@ -160,6 +161,7 @@ const COL_HELP := 7
 @export var role_defend: float = 0.3
 @export var role_attack: float = 0.4
 @export var role_support: float = 0.3
+@export var attack_cap: float = 4.0
 @export var objective_focus: float = 0.8
 @export var defend_radius: float = 14.0
 
