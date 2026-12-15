@@ -715,6 +715,11 @@ func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now
 
 # --- Doing ----------------------------------------------------------------------
 
+## An attacker for the flag fights on the way unless the enemy is close: trading at range, a whole attack died short (cp-orange-x3).
+func _presses_on(dist: float, p: GSBotProfile) -> bool:
+	return goal.kind == &"grab" and goal.dest != Vector3.INF and dist > p.range * style.range_k * 0.7
+
+
 func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
 	var eye := me.eye()
 	var t_proj := Time.get_ticks_usec() if GSBotClock.on else 0
@@ -731,11 +736,7 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	# A standoff nobody wins, one target or several: the bot walks in instead of trading misses from one spot.
 	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
 	var carrying := goal.urgent and goal.dest != Vector3.INF
-	# An attacker going for the flag fights on the way unless the enemy is in its face: standing to trade
-	# at range across a wide middle, a whole attack died short of the flag and never took it (cp-orange-x3 25v25).
-	var pressing := not carrying and not retreat and goal.kind == &"grab" and goal.dest != Vector3.INF \
-			and dist > p.range * style.range_k * 0.7
-	# The native mind has no goal; the carrier and a pressing attacker stay on the script.
+	var pressing := not carrying and not retreat and _presses_on(dist, p)  # the native mind has no goal: these stay on the script
 	if aim._n != null and not carrying and not pressing and not aim.aim_solver.is_valid() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
 		return
 	var _view := aim.track(eye, c.aim_point(), c.velocity, now, dt, speed)
