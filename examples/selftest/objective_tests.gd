@@ -305,3 +305,30 @@ func _test_objective_cap() -> void:
 		var _s := other.assign(600 + id, 2, p)
 	_check(other.roles_in(2)[GSBotObjective.ATTACK] == int(p.attack_cap), "the cap is per team", str(other.roles_in(2)))
 	_done()
+	_test_objective_cap_distance()
+
+
+## The cap follows the trip: bots from far-apart flags die one by one on the way (cp-orange-x3, 110 m, 25 a side: the capped 4 never reached the flag), so the cap grows with the flag distance.
+func _test_objective_cap_distance() -> void:
+	_section("objective: attack_cap grows with the distance between the flags")
+	var p := GSBotProfile.new()
+	var near := GSBotObjective.new()
+	near.set_flag(1, Vector3.ZERO, Vector3.ZERO, -1, 0, Vector3.INF)
+	near.set_flag(2, Vector3(30.0, 0.0, 0.0), Vector3(30.0, 0.0, 0.0), -1, 0, Vector3.INF)
+	var far := GSBotObjective.new()
+	far.set_flag(1, Vector3.ZERO, Vector3.ZERO, -1, 0, Vector3.INF)
+	far.set_flag(2, Vector3(0.0, 0.0, 110.0), Vector3(0.0, 0.0, 110.0), -1, 0, Vector3.INF)
+	for id in 25:
+		var _a := near.assign(700 + id, 1, p)
+		var _b := far.assign(800 + id, 1, p)
+	_check(near.roles_in(1)[GSBotObjective.ATTACK] == int(p.attack_cap), "flags 30 m apart keep attack_cap", str(near.roles_in(1)))
+	_check(far.roles_in(1)[GSBotObjective.ATTACK] >= 2 * int(p.attack_cap), "flags 110 m apart field at least twice as many attackers", str(far.roles_in(1)))
+	var open := p.copy()
+	open.attack_cap = 0.0
+	var free := GSBotObjective.new()
+	free.set_flag(1, Vector3.ZERO, Vector3.ZERO, -1, 0, Vector3.INF)
+	free.set_flag(2, Vector3(0.0, 0.0, 110.0), Vector3(0.0, 0.0, 110.0), -1, 0, Vector3.INF)
+	for id in 25:
+		var _c := free.assign(900 + id, 1, open)
+	_check(free.roles_in(1)[GSBotObjective.ATTACK] >= 9, "attack_cap 0 stays unlimited at any distance", str(free.roles_in(1)))
+	_done()

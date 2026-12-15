@@ -20,6 +20,11 @@ const DROPPED := 2
 ## Weight of a persona's preference against the team's share when [method assign] picks a role.
 const BIAS_WEIGHT := 0.75
 
+## The flag distance (m) up to which attack_cap holds as set; beyond it the cap gains its own size again for every CAP_STEP m, to CAP_SCALE_MAX times.
+const CAP_RANGE := 60.0
+const CAP_STEP := 25.0
+const CAP_SCALE_MAX := 3.0
+
 ## False until the game reports a flag; a brain with an inactive objective plays as before.
 var active: bool = false
 
@@ -159,7 +164,7 @@ func assign(id: int, team: int, profile: GSBotProfile, bias: Vector3 = Vector3.Z
 			if shares[axis] <= 0.0:
 				need[axis] = -INF
 		# A team-wide cap on the bots that pursue the enemy flag: 32 attackers a side kept grabbing in a small arena, their own flag was away for good and no capture counted (fc_ctf_require_home). The rest defend or support and recover it.
-		if profile.attack_cap > 0.0 and count.y >= profile.attack_cap:
+		if profile.attack_cap > 0.0 and count.y >= profile.attack_cap * _cap_scale():
 			need.y = -INF
 		role = DEFEND
 		if need.y > need.x and need.y >= need.z:
@@ -169,6 +174,13 @@ func assign(id: int, team: int, profile: GSBotProfile, bias: Vector3 = Vector3.Z
 	_roles[id] = role
 	_teams[id] = team
 	return role
+
+
+## How far attack_cap stretches: 1 for flags within CAP_RANGE m of each other (the 42 m of a small arena) (or not both known), up to CAP_SCALE_MAX. Bots sent across a long route die one by one on the way (cp-orange-x3, 110 m: a cap of 4 never got one to the flag), so a long trip needs a bigger wave.
+func _cap_scale() -> float:
+	if not (has_flag(1) and has_flag(2)):
+		return 1.0
+	return clampf(1.0 + (_home[1].distance_to(_home[2]) - CAP_RANGE) / CAP_STEP, 1.0, CAP_SCALE_MAX)
 
 
 func role_of(id: int) -> StringName:
