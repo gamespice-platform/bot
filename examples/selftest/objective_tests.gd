@@ -92,6 +92,7 @@ func _test_objective() -> void:
 	_test_objective_brain(carried)
 	_test_objective_press()
 	_test_objective_take(flags, focused)
+	_test_objective_support_hold(focused)
 	_done()
 
 
@@ -236,3 +237,15 @@ func _test_objective_take(flags: GSBotObjective, focused: GSBotProfile) -> void:
 		t += TICK
 	print("       attacker hit from behind came within %.1f m of the flag, goal %s" % [closest, brain.goal.kind])
 	_check(closest < 1.5, "and walks onto it though hit from behind at focus 0, not turning after the shot", "%.1f m" % closest)
+
+
+## A supporter with no carrier to escort holds on its own side of the middle, not in the attackers' way.
+## At 0.6 both teams' supporters met in midfield on cp-orange-x3 and the 25v25 attack never got through (0-0).
+func _test_objective_support_hold(focused: GSBotProfile) -> void:
+	var flags := _flags()
+	var supporters := focused.copy()
+	supporters.role_defend = 0.0
+	supporters.role_attack = 0.0
+	var _s := flags.assign(200, 1, supporters)
+	var hold := _planned(flags, _red(200, Vector3(2.0, 0.0, 0.0)), supporters)
+	_check(hold.kind == &"hold" and hold.dest.distance_to(RED_HOME.lerp(BLUE_HOME, GSBotGoal.SUPPORT_AT)) <= supporters.defend_radius + 0.01 and GSBotGoal.SUPPORT_AT < 0.5, "a supporter holds on its own side of the middle", "%s %s" % [hold.kind, hold.dest])

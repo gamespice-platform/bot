@@ -209,8 +209,9 @@ func _notice_hurt(now: float) -> void:
 
 
 func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	# A carrier runs home and a defender keeps to its post rather than chase what it lost.
-	var tethered := goal.urgent or goal.strays(me.position)
+	# A carrier runs home, an attacker keeps going for the flag and a defender keeps to its post rather than chase
+	# what it lost or heard: an attacker that went after every shot it heard never got past midfield (cp-orange-x3).
+	var tethered := goal.urgent or goal.strays(me.position) or (goal.kind == &"grab" and goal.dest != Vector3.INF)
 
 	_scene = &"roam"
 	_scene_up = 0.0
@@ -221,7 +222,7 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 		_fight(me, seen, world, p, now, dt, out)
 		if t:
 			GSBotClock.add(_clock, GSBotClock.A_FIGHT, t)
-		if style.active:
+		if style.active and not (goal.urgent or _presses_on()):
 			var t_style := Time.get_ticks_usec() if t else 0
 			style.after_fight(self, me, seen, world, now, dt, out)
 			if t_style:
@@ -715,9 +716,10 @@ func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now
 
 # --- Doing ----------------------------------------------------------------------
 
-## An attacker for the flag fights on the way unless the enemy is close: trading at range, a whole attack died short (cp-orange-x3).
-func _presses_on(dist: float, p: GSBotProfile) -> bool:
-	return goal.kind == &"grab" and goal.dest != Vector3.INF and dist > p.range * style.range_k * 0.7
+## An attacker for the flag fights on the way at any range, shooting on the move: one that stopped to trade (at range,
+## then up close, then from a style's cover) died at the enemy's spawns and a 25v25 on cp-orange-x3 stayed 0-0.
+func _presses_on() -> bool:
+	return goal.kind == &"grab" and goal.dest != Vector3.INF
 
 
 func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
@@ -736,7 +738,7 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	# A standoff nobody wins, one target or several: the bot walks in instead of trading misses from one spot.
 	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
 	var carrying := goal.urgent and goal.dest != Vector3.INF
-	var pressing := not carrying and not retreat and _presses_on(dist, p)  # the native mind has no goal: these stay on the script
+	var pressing := not carrying and not retreat and _presses_on()  # the native mind has no goal: these stay on the script
 	if aim._n != null and not carrying and not pressing and not aim.aim_solver.is_valid() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
 		return
 	var _view := aim.track(eye, c.aim_point(), c.velocity, now, dt, speed)

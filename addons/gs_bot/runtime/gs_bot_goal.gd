@@ -20,6 +20,9 @@ const NEAR_FLAG := 22.0
 ## Anybody with a job this close to the enemy flag at home or dropped goes for it urgently: no fetch, no search, fights on the move.
 ## Without it an attacker 10 m from an undefended flag on cp-orange-x3 dropped its goal for a sound and walked away.
 const TAKE_RANGE := 20.0
+## Where a supporter with no carrier to escort holds, as a share of the way from its own base to the enemy's.
+## Was 0.6: both teams' supporters then met in the middle and ground the attackers walking through them.
+const SUPPORT_AT := 0.35
 
 var role: StringName = GSBotObjective.ROAM
 ## &"" when the bot has no job this moment (free roam or no objective).
@@ -120,7 +123,7 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 				_aim_at(&"escort", escort, false)
 			elif enemy >= 0 and objective.has_flag(team):
 				if kind != &"hold" or (arrived(me.position) and now >= _hold_until):
-					var mid := objective.home_of(team).lerp(objective.home_of(enemy), 0.6)
+					var mid := objective.home_of(team).lerp(objective.home_of(enemy), SUPPORT_AT)
 					var spot := _spot_near(world, mid, p.defend_radius, rng)
 					_aim_at(&"hold", spot, false)
 					_hold_until = now + 3.0 + 4.0 * rng.next_unit()
