@@ -224,6 +224,11 @@ func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt:
 	_walk(me, world, p, _waypoint, now, dt, out)
 
 
+## Where a free-roaming bot is walking to now, [constant Vector3.INF] when it has none picked.
+func roam_target() -> Vector3:
+	return _waypoint
+
+
 ## A roaming steer in Rust; GSBotBrain overrides this ([member GSBotBrain.native_act]). False: steer in script.
 func _steer_native(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _rate: float, _now: float, _dt: float, _out: GSBotIntent) -> bool:
 	return false
