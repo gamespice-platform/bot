@@ -77,5 +77,6 @@ extends RefCounted
 # 60: GSBotScheduleColumns.gate_split (the coasting rows and every other row, as the bots that think this tick, in one pass; rows in skip never coast; natively through GSSimBotSchedule.gate_split when the library has it, split_available) with split and coast_count.
 # 61: GSBotNav.take_in_async (bake_in_background's mesh taken in on the navigation server's threads; is_ready turns true some frames after it lands; same map and paths).
 # 62: GSBotNavTiles.SPAN_SAFE_CELLS (an auto bake tiles past 4 M columns, Recast's 24-bit span numbering, whatever the crash checks say) and GSBotNavTiles.ONE_GRID (agent key `tile` that keeps one grid); GSBotNav's ladder settle no longer waits forever on an iteration that never comes.
-const LEVEL := 62
+# 63: GSBotMuster and GSBotObjective.muster (feed it with muster.update(objective, contacts, now) once a tick; attackers of a long route wait at a staging point and go together), GSBotObjective.cap_scale and flag_teams. A game that does not feed it plays as before.
+const LEVEL := 63
 const OLDEST := 1
