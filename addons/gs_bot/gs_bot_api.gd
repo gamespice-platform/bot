@@ -79,5 +79,5 @@ extends RefCounted
 # 62: GSBotNavTiles.SPAN_SAFE_CELLS (an auto bake tiles past 4 M columns, Recast's 24-bit span numbering, whatever the crash checks say) and GSBotNavTiles.ONE_GRID (agent key `tile` that keeps one grid); GSBotNav's ladder settle no longer waits forever on an iteration that never comes.
 # 63: GSBotMuster and GSBotObjective.muster (feed it with muster.update(objective, contacts, now) once a tick; attackers of a long route wait at a staging point and go together), GSBotObjective.cap_scale and flag_teams. A game that does not feed it plays as before.
 # 64: GSBotBrainState.roam_target() (where a free-roaming bot is walking to now, Vector3.INF when none).
-const LEVEL := 63
+const LEVEL := 64
 const OLDEST := 1
