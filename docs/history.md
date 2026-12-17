@@ -19,3 +19,7 @@
 ## Settling (2026-12-11)
 
 - **Bots sat in their spawn bubbles for a minute after tropic-wars loaded ("map update never landed").** A second background `release` while the first was still landing waited the first out, and that wait's last sync built the map synchronously, the second's links with it; only then did `_sync_map` take the iteration id to wait past, so it waited for a build nothing was left to start, until `settle_give_up_sec`. The id is now taken before the wait, and `clear_rides` with nothing linked no longer asks for an update of a clean map. `_test_nav_settle` waited the whole 4 s give-up on the old code.
+
+## Long routes (2026-12-17)
+
+- **25 bots a side on a map with flags 113 m apart never captured (cp-orange-x3, 0-0 in a real match).** The waves of both teams met mid-map and wiped each other out, and the few defenders left killed every survivor that reached the flag. The 4v4 and 32v32 checks stayed green because their flags are close. On a long route (`GSBotObjective.cap_scale() > 1`) support now goes to attack and half of defend with it, the attack cap grows every 15 m up to six times, and `GSBotMuster` holds attackers at a staging point until enough of the team is there to go together. A bot from the second wave then ran the whole route and captured at t=55 s.

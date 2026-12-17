@@ -129,6 +129,8 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 		GSBotObjective.ATTACK:
 			if escort != Vector3.INF:
 				_aim_at(&"escort", escort, false)
+			elif enemy >= 0 and _musters(me, objective, world, p, rng, now, enemy):
+				return
 			elif enemy >= 0:
 				_aim_at(&"grab", objective.flag_at(enemy), false)
 			else:
@@ -227,6 +229,17 @@ func _takes_flag(me: GSBotContact, objective: GSBotObjective, enemy: int) -> boo
 
 
 ## Where a teammate carrying [param enemy]'s flag is, or INF.
+## An attacker of a long route waits at the staging point until its team's wave goes ([GSBotMuster]); true while it does.
+func _musters(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSBotProfile, rng: GSRandomStream, now: float, enemy: int) -> bool:
+	var muster := objective.muster
+	if muster.ready(me.team) or not muster.before_stage(objective, me.team, me.position):
+		return false
+	if kind != &"hold" or dest == Vector3.INF:
+		_aim_at(&"hold", _spot_near(world, muster.stage_of(objective, me.team), p.defend_radius, rng), false)
+	face = objective.home_of(enemy)
+	return true
+
+
 func _teammate_carrier(objective: GSBotObjective, team: int, enemy: int, me_id: int) -> Vector3:
 	if enemy < 0 or objective.state_of(enemy) != GSBotObjective.CARRIED or objective.carrier_of(enemy) == me_id:
 		return Vector3.INF
