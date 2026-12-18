@@ -25,6 +25,16 @@ const TAKE_CLOSE := 6.0
 ## Where a supporter with no carrier to escort holds, as a share of the way from its own base to the enemy's.
 ## Was 0.6: both teams' supporters then met in the middle and ground the attackers walking through them.
 const SUPPORT_AT := 0.35
+## How close an attacker with nobody to escort must be to its own flag, carried by an enemy, to turn back and intercept it.
+## Every attacker on the map turned back for any carrier: on cp-orange-x3 (flags 113 m apart) the whole team crossed the map
+## after one bot, the push on the enemy flag stopped, and the carrier met them all. Farther out an attacker keeps attacking.
+const INTERCEPT_RANGE := 40.0
+## An attacker at the enemy flag on its stand lifts it only once it has seen no enemy and taken no hit for this long: it fights
+## the stand clear first, from [constant STANDOFF] m out. Lifted under fire, the carrier (a sidearm, slowed) died within 0.1 to 4 s
+## of the stand, ten times out of ten after the opening rush, and a 25v25 on cp-orange-x3 scored once in 600 s or not at all.
+const CLEAR_SEC := 1.5
+## How far from the flag on its stand an attacker fights while the stand is contested: off the touch radius, inside the take range.
+const STANDOFF := 7.0
 
 var role: StringName = GSBotObjective.ROAM
 ## &"" when the bot has no job this moment (free roam or no objective).
@@ -44,6 +54,8 @@ var _hold_until: float = -INF
 var _offset: float = 0.0
 ## The owning brain's profile clock ([GSBotClock]); null in one made without a brain.
 var clock: GSBotClock = null
+## When the bot last had an enemy in sight or was hit (the brain writes it before [method plan]); -INF for never.
+var threat_at: float = -INF
 
 
 func _init(p_id: int = 0) -> void:
@@ -105,14 +117,19 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 			_aim_at(&"capture", objective.capture_for(team), true)
 		return
 	if _takes_flag(me, objective, enemy):
-		_aim_at(&"grab", objective.flag_at(enemy), true)
+		_aim_at(&"grab", _take_spot(me, objective, world, enemy, now), true)
 		return
 	urgent = false
 	var own_state := objective.state_of(team) if objective.has_flag(team) else GSBotObjective.HOME
 	var own_at := objective.flag_at(team)
 	var near_own := own_at != Vector3.INF and me.position.distance_to(own_at) < NEAR_FLAG
-	# An attacker with nobody to escort joins the recovery: with its own flag away no capture counts (fc_ctf_require_home), and 32 attackers a side kept both flags loose for good.
-	var recovers := role != GSBotObjective.ATTACK or near_own or _teammate_carrier(objective, team, enemy, me.id) == Vector3.INF
+	# An attacker joins the recovery when its own flag is loose, or carried within INTERCEPT_RANGE, and nobody is to be escorted
+	# (with its own flag away no capture counts, fc_ctf_require_home; 32 attackers a side kept both flags loose for good),
+	# and when its team's carrier already waits at the capture point (escorting it there wins nothing).
+	var carrier := _teammate_carrier(objective, team, enemy, me.id)
+	var waiting := carrier != Vector3.INF and carrier.distance_to(objective.capture_for(team)) < NEAR_FLAG
+	var reach := own_state == GSBotObjective.DROPPED or (own_at != Vector3.INF and me.position.distance_to(own_at) < INTERCEPT_RANGE)
+	var recovers := role != GSBotObjective.ATTACK or near_own or waiting or (carrier == Vector3.INF and reach)
 	if own_state != GSBotObjective.HOME and recovers and role != GSBotObjective.ROAM:
 		_aim_at(&"return" if own_state == GSBotObjective.DROPPED else &"intercept", own_at, false)
 		return
@@ -226,6 +243,23 @@ func _takes_flag(me: GSBotContact, objective: GSBotObjective, enemy: int) -> boo
 	# With its own flag away a capture cannot count (fc_ctf_require_home): only one at the enemy flag takes it, the rest recover their own.
 	var own_away := objective.has_flag(me.team) and objective.state_of(me.team) != GSBotObjective.HOME
 	return me.position.distance_to(at) < (TAKE_CLOSE if own_away else TAKE_RANGE)
+
+
+## Where a bot taking [param enemy]'s flag goes: onto the flag, or while the flag is on its stand and the bot is under
+## threat ([constant CLEAR_SEC]), a point [constant STANDOFF] m out on its own side, to fight the stand clear first.
+## A loose flag is taken at once: its own team returns it with a touch.
+func _take_spot(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, enemy: int, now: float) -> Vector3:
+	var at := objective.flag_at(enemy)
+	if objective.state_of(enemy) != GSBotObjective.HOME or now - threat_at >= CLEAR_SEC:
+		return at
+	var away := Vector3(me.position.x - at.x, 0.0, me.position.z - at.z)
+	if away.length() < 0.5:
+		away = Vector3(objective.home_of(me.team).x - at.x, 0.0, objective.home_of(me.team).z - at.z)
+	if away.length() < 0.5:
+		return at
+	var spot := at + away.normalized() * STANDOFF
+	var walk := world.walkable_near(spot) if world != null else Vector3.INF
+	return walk if walk != Vector3.INF and walk.distance_to(spot) < 3.0 else spot
 
 
 ## Where a teammate carrying [param enemy]'s flag is, or INF.

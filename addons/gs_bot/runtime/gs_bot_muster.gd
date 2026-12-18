@@ -15,6 +15,11 @@ const WAIT := 20.0
 ## Seconds after a launch in which every attacker at the staging point goes, so one that replans late is not left behind.
 const WINDOW := 6.0
 
+## Off by default (gs-bot 65): a team's wave, gathered 0.3 of the way out, met the other team's gathering at 0.7 of the way and the
+## two wiped each other out mid-map; on cp-orange-x3 25v25 that scored only in the opening rush (2 captures in 4 x 600 s), against
+## 11 with attackers going one by one (with the gs-bot 65 intercept and stand changes). A game may still turn it on; off, [method ready] is always true.
+var enabled := false
+
 var _ready := {}
 var _since := {}
 var _launched := {}
@@ -22,7 +27,7 @@ var _launched := {}
 
 ## Whether [param team]'s attackers may leave for the enemy flag: true until the game calls [method update], and on a short route.
 func ready(team: int) -> bool:
-	return _ready.get(team, true)
+	return not enabled or _ready.get(team, true)
 
 
 ## Where the attackers of [param team] gather, or Vector3.INF with no long route.

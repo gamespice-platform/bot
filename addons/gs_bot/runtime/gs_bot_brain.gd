@@ -167,6 +167,7 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 		if phase_timers:
 			_clock.lap(2)
 		if world.objective != null and goal.due(now):
+			goal.threat_at = now if _visible else maxf(_hurt_at, _last_seen_at)
 			goal.plan(me, world.objective, world, p, _rng, now)
 	if phase_timers:
 		_clock.lap(3)
