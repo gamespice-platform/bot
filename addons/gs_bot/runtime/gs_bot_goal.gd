@@ -120,23 +120,7 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 		_aim_at(&"grab", _take_spot(me, objective, world, enemy, now), true)
 		return
 	urgent = false
-	var own_state := objective.state_of(team) if objective.has_flag(team) else GSBotObjective.HOME
-	var own_at := objective.flag_at(team)
-	var near_own := own_at != Vector3.INF and me.position.distance_to(own_at) < NEAR_FLAG
-	# An attacker joins the recovery when its own flag is loose, or carried within INTERCEPT_RANGE, and nobody is to be escorted
-	# (with its own flag away no capture counts, fc_ctf_require_home; 32 attackers a side kept both flags loose for good),
-	# and when its team's carrier already waits at the capture point (escorting it there wins nothing).
-	var carrier := _teammate_carrier(objective, team, enemy, me.id)
-	var waiting := carrier != Vector3.INF and carrier.distance_to(objective.capture_for(team)) < NEAR_FLAG
-	var reach := own_state == GSBotObjective.DROPPED or (own_at != Vector3.INF and me.position.distance_to(own_at) < INTERCEPT_RANGE)
-	var recovers := role != GSBotObjective.ATTACK or near_own or waiting or (carrier == Vector3.INF and reach)
-	# A standoff: both flags carried and the team's carrier waiting at home. Defenders stay home and guard it unless the own flag
-	# is loose or close; attackers go for the enemy carrier urgently, through the fight between the bases rather than into it.
-	var standoff := waiting and own_state == GSBotObjective.CARRIED
-	if standoff and role == GSBotObjective.DEFEND and not near_own and not reach:
-		recovers = false
-	if own_state != GSBotObjective.HOME and recovers and role != GSBotObjective.ROAM:
-		_aim_at(&"return" if own_state == GSBotObjective.DROPPED else &"intercept", own_at, standoff and role == GSBotObjective.ATTACK)
+	if _recover(me, objective, enemy):
 		return
 	if now < _free_until or role == GSBotObjective.ROAM:
 		_clear()
@@ -248,6 +232,30 @@ func _takes_flag(me: GSBotContact, objective: GSBotObjective, enemy: int) -> boo
 	# With its own flag away a capture cannot count (fc_ctf_require_home): only one at the enemy flag takes it, the rest recover their own.
 	var own_away := objective.has_flag(me.team) and objective.state_of(me.team) != GSBotObjective.HOME
 	return me.position.distance_to(at) < (TAKE_CLOSE if own_away else TAKE_RANGE)
+
+
+## Joins the recovery of the own flag (return it, or intercept its carrier) when this bot's role and the flags call for it; true when it did.
+func _recover(me: GSBotContact, objective: GSBotObjective, enemy: int) -> bool:
+	var team := me.team
+	var own_state := objective.state_of(team) if objective.has_flag(team) else GSBotObjective.HOME
+	var own_at := objective.flag_at(team)
+	var near_own := own_at != Vector3.INF and me.position.distance_to(own_at) < NEAR_FLAG
+	# An attacker joins the recovery when its own flag is loose, or carried within INTERCEPT_RANGE, and nobody is to be escorted
+	# (with its own flag away no capture counts, fc_ctf_require_home; 32 attackers a side kept both flags loose for good),
+	# and when its team's carrier already waits at the capture point (escorting it there wins nothing).
+	var carrier := _teammate_carrier(objective, team, enemy, me.id)
+	var waiting := carrier != Vector3.INF and carrier.distance_to(objective.capture_for(team)) < NEAR_FLAG
+	var reach := own_state == GSBotObjective.DROPPED or (own_at != Vector3.INF and me.position.distance_to(own_at) < INTERCEPT_RANGE)
+	var recovers := role != GSBotObjective.ATTACK or near_own or waiting or (carrier == Vector3.INF and reach)
+	# A standoff: both flags carried and the team's carrier waiting at home. Defenders stay home and guard it unless the own flag
+	# is loose or close; attackers go for the enemy carrier urgently, through the fight between the bases rather than into it.
+	var standoff := waiting and own_state == GSBotObjective.CARRIED
+	if standoff and role == GSBotObjective.DEFEND and not near_own and not reach:
+		recovers = false
+	if own_state != GSBotObjective.HOME and recovers and role != GSBotObjective.ROAM:
+		_aim_at(&"return" if own_state == GSBotObjective.DROPPED else &"intercept", own_at, standoff and role == GSBotObjective.ATTACK)
+		return true
+	return false
 
 
 ## Where a bot taking [param enemy]'s flag goes: onto the flag, or while the flag is on its stand and the bot is under
