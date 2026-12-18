@@ -130,8 +130,13 @@ func plan(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSB
 	var waiting := carrier != Vector3.INF and carrier.distance_to(objective.capture_for(team)) < NEAR_FLAG
 	var reach := own_state == GSBotObjective.DROPPED or (own_at != Vector3.INF and me.position.distance_to(own_at) < INTERCEPT_RANGE)
 	var recovers := role != GSBotObjective.ATTACK or near_own or waiting or (carrier == Vector3.INF and reach)
+	# A standoff: both flags carried and the team's carrier waiting at home. Defenders stay home and guard it unless the own flag
+	# is loose or close; attackers go for the enemy carrier urgently, through the fight between the bases rather than into it.
+	var standoff := waiting and own_state == GSBotObjective.CARRIED
+	if standoff and role == GSBotObjective.DEFEND and not near_own and not reach:
+		recovers = false
 	if own_state != GSBotObjective.HOME and recovers and role != GSBotObjective.ROAM:
-		_aim_at(&"return" if own_state == GSBotObjective.DROPPED else &"intercept", own_at, false)
+		_aim_at(&"return" if own_state == GSBotObjective.DROPPED else &"intercept", own_at, standoff and role == GSBotObjective.ATTACK)
 		return
 	if now < _free_until or role == GSBotObjective.ROAM:
 		_clear()

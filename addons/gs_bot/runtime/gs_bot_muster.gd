@@ -17,7 +17,7 @@ const WINDOW := 6.0
 
 ## Off by default (gs-bot 65): a team's wave, gathered 0.3 of the way out, met the other team's gathering at 0.7 of the way and the
 ## two wiped each other out mid-map; on cp-orange-x3 25v25 that scored only in the opening rush (2 captures in 4 x 600 s), against
-## 11 with attackers going one by one (with the gs-bot 65 intercept and stand changes). A game may still turn it on; off, [method ready] is always true.
+## 12 with attackers going one by one (with the gs-bot 65 intercept, stand and standoff changes). A game may still turn it on; off, [method ready] is always true.
 var enabled := false
 
 var _ready := {}
