@@ -82,5 +82,6 @@ extends RefCounted
 # 65: GSBotMuster.enabled (false by default: attackers no longer wait at a staging point unless a game turns it on; muster.update stays safe to call), GSBotGoal.INTERCEPT_RANGE (an attacker with nobody to escort turns back for its carried flag only this close), GSBotGoal.threat_at, CLEAR_SEC and STANDOFF (an attacker clears the enemy stand before it lifts the flag); in a standoff (both flags carried, own carrier waiting at home) defenders stay home and attackers intercept urgently.
 # 66: GSBotBrain.native_sense (true by default: pain, sight and hearing in one GSSimBotMind.sense call where gs_sim has it) and senses_native; GSBotStyle.rev (bumped when the style's values are set again).
 # 67: GSBotBrain.native_recall (true by default: searching, listening and picking a waypoint in GSSimBotMind.recall and waypoint, where gs_sim has them and the brain senses natively), recalls_native and picks_native.
-const LEVEL := 67
+# 68: GSBotBrain.native_roam (true by default: holding a goal's post and walking the route in one GSSimBotMind.roam call, and a hunt's nearest enemy in GSSimBotMind.nearest_enemy, where gs_sim has them), roams_native and corners_native.
+const LEVEL := 68
 const OLDEST := 1

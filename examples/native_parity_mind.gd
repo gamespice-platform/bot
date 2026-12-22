@@ -15,9 +15,10 @@ const FIELDS: Array[StringName] = [
 	&"_heard_seq", &"_heard_at", &"_heard_pos", &"_chase_sound", &"_last_seen_at", &"_last_seen_pos", &"_last_seen_vel",
 	&"_lost_at", &"_peeking", &"_chase_lost", &"_grenade_ready", &"_known_enemy", &"_roll_stop", &"_roll_crouch",
 	&"_roll_cover", &"_hesitate_until", &"_scene", &"_waypoint",
+	&"_route", &"_route_rides", &"_route_goal",
 ]
 const AIM_FIELDS: Array[StringName] = [&"target_id", &"react_at", &"engaged_at", &"seen_at", &"last_seen_at", &"yaw", &"pitch"]
-const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"throw", &"target_id"]
+const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"throw", &"target_id", &"ride"]
 
 
 ## An empty string when every think matched, else what differed; [param stats] gets the counts.
@@ -25,7 +26,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -36,6 +37,10 @@ static func run(stats: Dictionary) -> String:
 			return "too little happened to compare the memory: %s" % stats
 	if GSBotBrain._recall_available():
 		for key: String in ["recalled", "picked", "searched", "listened"]:
+			if int(stats[key]) == 0:
+				return "no think %s natively: %s" % [key, stats]
+	if GSBotBrain._roam_available():
+		for key: String in ["roamed", "cornered"]:
 			if int(stats[key]) == 0:
 				return "no think %s natively: %s" % [key, stats]
 	return ""
@@ -84,6 +89,8 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	stats["sensed"] += brains[0].senses_native
 	stats["recalled"] += brains[0].recalls_native
 	stats["picked"] += brains[0].picks_native
+	stats["roamed"] += brains[0].roams_native
+	stats["cornered"] += brains[0].corners_native
 	return ""
 
 
@@ -92,7 +99,17 @@ static func _world(all: Array, wall: Array) -> GSBotWorld:
 	world.contacts_fn = func() -> Array: return all
 	world.waypoints_fn = func() -> PackedVector3Array: return PLACES
 	world.line_of_sight_fn = func(a: Vector3, b: Vector3) -> bool: return not wall[0] and a.distance_to(b) < 30.0
+	world.route_detail_fn = _route
 	return world
+
+
+## A route with corners close by, that a body stepping about passes; one in three starts a ride at its second corner.
+static func _route(from: Vector3, to: Vector3) -> Dictionary:
+	var ride := 7 if int(absf(from.x) * 10.0) % 3 == 0 else -1
+	return {
+		"points": PackedVector3Array([from + Vector3(0.5, 0, 0), from + Vector3(1.2, 0, 0.4), from + Vector3(0, 0, 1.6), to]),
+		"rides": PackedInt32Array([-1, ride, -1, -1]),
+	}
 
 
 static func _brain(id: int, preset: String) -> GSBotBrain:
@@ -128,10 +145,25 @@ static func _stir(dice: RandomNumberGenerator, t: int, now: float, me: GSBotCont
 			brains[k].hurt(from, now)
 		if flash:
 			brains[k].blind_for(now, 0.8, from)
+		_order(brains[k].goal, t, me.position)
 		if t == 450:
 			brains[k].settings.set_difficulty("hard")
 	stats["hurt"] += 1 if hit else 0
 	stats["blind"] += 1 if flash else 0
+
+
+## Orders to go to a post and hold it, some urgent, some with no way to face, between spans of roaming free.
+static func _order(goal: GSBotGoal, t: int, near: Vector3) -> void:
+	if t % 60 != 0:
+		return
+	var turn := int(float(t) / 60.0) % 5
+	goal.urgent = turn == 3
+	goal.kind = &"defend" if turn in [1, 2, 3] else &""
+	goal.face = Vector3(10, 0, -20) if turn == 1 else Vector3.INF
+	match turn:
+		1, 2: goal.dest = near + Vector3(0.6, 0, 0.6)
+		3: goal.dest = PLACES[2]
+		_: goal.dest = Vector3.INF
 
 
 ## A think as a threaded game does it: the bodies held on the main thread, the think on a worker.

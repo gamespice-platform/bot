@@ -132,6 +132,8 @@ var _route: PackedVector3Array = PackedVector3Array()
 # Per corner of _route, the ride edge that starts there, or -1.
 var _route_rides: PackedInt32Array = PackedInt32Array()
 var _route_goal: Vector3 = Vector3.INF
+# Script changed the route since the native mind last took it.
+var _road_dirty := true
 # The ride a corner just reached, for this tick's intent.
 var _ride_reached: int = -1
 # The ladder being climbed, or null.
@@ -216,6 +218,9 @@ func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt:
 
 	if goal.dest != Vector3.INF:
 		out.state = goal.kind
+	if _roam_native(me, p, now, dt, out):
+		return
+	if goal.dest != Vector3.INF:
 		if goal.arrived(me.position) and not goal.urgent:
 			_hold(me, p, now, dt, out)
 			return
@@ -230,6 +235,11 @@ func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt:
 		_drift(40.0, dt)
 		return
 	_walk(me, world, p, _waypoint, now, dt, out)
+
+
+## [method _roam]'s hold or walk in Rust; GSBotBrain overrides this ([member GSBotBrain.native_roam]). False, nothing changed: roam in script.
+func _roam_native(_me: GSBotContact, _p: GSBotProfile, _now_: float, _dt: float, _out: GSBotIntent) -> bool:
+	return false
 
 
 ## Where a free-roaming bot is walking to now, [constant Vector3.INF] when it has none picked.
@@ -420,6 +430,7 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 		_route_goal = Vector3.INF
 	if goal != _route_goal:
 		_route_goal = goal
+		_road_dirty = true
 		var t_route := Time.get_ticks_usec() if GSBotClock.on else 0
 		var detail: Dictionary = world.route_detail(me.position, goal) if world != null else NO_ROUTE  # perf-lint: allow untyped_array GSBotWorld.route_detail's public return is a bare Dictionary
 		if t_route:
@@ -441,6 +452,7 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 				_ride_reached = ride
 			_route_rides.remove_at(0)
 		_route.remove_at(0)
+		_road_dirty = true
 		if _climb != null:
 			break
 	var at := _route[0] if not _route.is_empty() else goal

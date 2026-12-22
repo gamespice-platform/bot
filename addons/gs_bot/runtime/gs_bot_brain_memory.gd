@@ -12,6 +12,10 @@ static var _sense_known := -1
 ## (GSSimBotMind.recall, waypoint) when they can sense there; off, in script. The same choices and draws.
 static var native_recall := true
 static var _recall_known := -1
+## Whether roaming brains hold their goal's post or walk their route in one native call (GSSimBotMind.roam) when the
+## mind steers; off, route in script and steer natively. The same choices and draws.
+static var native_roam := true
+static var _roam_known := -1
 
 ## GSSimBotMind.recall's first value: what the bot does.
 const R_SEARCH := 1
@@ -25,6 +29,10 @@ const D_LEGS := 8
 const W_NOWHERE := 0
 const W_KNOWN := 2
 const W_HUNT := 3
+## GSSimBotMind.roam's modes: walk to the waypoint, go to the goal, go to an urgent goal.
+const G_WAYPOINT := 0
+const G_POST := 1
+const G_URGENT := 2
 
 ## gs_sim_brain::memory::event's bits, in [method _sense]'s answer.
 const E_HURT := 1
@@ -51,6 +59,13 @@ var senses_native := 0
 ## Searches and listens decided natively, and waypoints picked natively, for a suite.
 var recalls_native := 0
 var picks_native := 0
+## Roams walked or held natively, and the route corners passed there, for a suite.
+var roams_native := 0
+var corners_native := 0
+# The mind that holds the route, and the packed bodies (null: the held ones) and time of the last native sense.
+var _road_mind: Object = null
+var _bodies: Object = null
+var _bodies_at := NAN
 # What the mind's rules were last built from; see _rules_sync.
 var _rules_settings: GSBotSettings = null
 var _rules_rev := -1
@@ -110,6 +125,8 @@ func _sense(me: GSBotContact, senses: Object, world: GSBotWorld, p: GSBotProfile
 	if r.size() != 8:
 		return false
 	senses_native += 1
+	_bodies = senses
+	_bodies_at = now
 	if not blind:
 		_scan_turn += 1
 	_rng._counter = int(r[2])
@@ -225,7 +242,62 @@ func _recall(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, d
 	return true
 
 
-## [method _pick_waypoint]'s choice among [param points] in the mind; script looks up the nearest enemy for a hunt.
+## Whether the gs_sim extension's GSSimBotMind can roam and find the nearest enemy (and [member native_roam] lets it).
+static func _roam_available() -> bool:
+	if _roam_known < 0:
+		_roam_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"roam") else 0
+	return native_roam and _roam_known == 1
+
+
+## Holding the goal's post, or a step along the route to the goal or the waypoint, in one call on the mind. False,
+## with nothing changed, when script must pick a waypoint, ask for a route or take a ride.
+func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
+	var free := goal.dest == Vector3.INF
+	var to := _waypoint if free else goal.dest
+	# Script forgets a route by its goal alone, so the mind's is good only while the two agree.
+	if to == Vector3.INF or to != _route_goal or me.id != id or _rules_id != id:
+		return false
+	if _mind == null or aim._n != _mind or not _act_on() or not _roam_available():
+		return false
+	var t := Time.get_ticks_usec() if GSBotClock.on else 0
+	if _mind != _glance_held:
+		_glance_hand_to(_mind)
+	if _road_dirty or _mind != _road_mind:
+		_mind.road_load(_route_goal, _route, _route_rides)
+		_road_mind = _mind
+		_road_dirty = false
+	var turn := aim.settings.profile
+	var mode := G_WAYPOINT if free else (G_URGENT if goal.urgent else G_POST)
+	var r: PackedFloat64Array = _mind.roam(mode, me.eye(), me.position, to, goal.face, aim.yaw, aim.pitch, now, dt,
+		p.glance, _rng._counter, turn.prediction, turn.turn_smooth, turn.turn_rate)
+	if r.size() != 6:
+		return false
+	roams_native += 1
+	aim.yaw = r[0]
+	aim.pitch = r[1]
+	_rng._counter = int(r[2])
+	out.move = Vector2(r[3], r[4])
+	var passed := int(r[5])
+	if passed > 0:
+		# The mind has passed these corners already.
+		corners_native += passed
+		_route = _route.slice(passed)
+		_route_rides = _route_rides.slice(passed)
+	if t:
+		GSBotClock.add(_clock, GSBotClock.A_TURN if passed < 0 else GSBotClock.A_WALK, t)
+	return true
+
+
+## [method _nearest_enemy] among the bodies this think sensed natively, else in script.
+func _prey(me: GSBotContact, world: GSBotWorld) -> Vector3:
+	if _roam_available() and _bodies_at == _now and _rules_id == me.id:
+		var at: Vector3 = _mind.nearest_enemy(_bodies, me.position)
+		if not is_nan(at.x):
+			return at
+	return _nearest_enemy(me, world)
+
+
+## [method _pick_waypoint]'s choice among [param points] in the mind, with [method _prey] looked up for a hunt.
 func _waypoint_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, points: PackedVector3Array) -> Vector3:
 	if not _recall_available() or not _sense_can(world):
 		return SCRIPT_PICK
@@ -233,7 +305,7 @@ func _waypoint_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, poin
 		_memory_push()
 	var r: PackedFloat64Array = _mind.waypoint(points, me.position, p.map_knowledge, _rng._counter)
 	if int(r[0]) == W_HUNT:
-		r = _mind.waypoint_hunt(points, me.position, _nearest_enemy(me, world), int(r[1]))
+		r = _mind.waypoint_hunt(points, me.position, _prey(me, world), int(r[1]))
 	picks_native += 1
 	_rng._counter = int(r[1])
 	if int(r[0]) == W_NOWHERE:
