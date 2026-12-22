@@ -59,14 +59,7 @@ func _test_mlp() -> void:
 			worst = maxf(worst, absf(out[j] - float(MLP_EXPECTED[s][j])))
 	_check(worst < 1e-5, "forward matches the reference to 1e-5", "worst " + str(worst))
 
-	var same := true
-	for s in 32:
-		GSBotMlp.native = true
-		var fast := m.forward(_mlp_obs(s)).duplicate()
-		GSBotMlp.native = false
-		same = same and fast == m.forward(_mlp_obs(s))
-	GSBotMlp.native = true
-	_check(same, "the native pass and the script answer the same bits", "" if m._net != null else "no native net here: script twice")
+	_test_mlp_native(m)
 
 	var first := m.forward(_mlp_obs(1)).duplicate()
 	m.forward(_mlp_obs(2))
@@ -125,6 +118,18 @@ func _test_mlp() -> void:
 
 	_test_mlp_files(net, bytes)
 	_done()
+
+
+## The gs-sim pass and the script one, on the same observations.
+func _test_mlp_native(m: GSBotMlp) -> void:
+	var same := true
+	for s in 32:
+		GSBotMlp.native = true
+		var fast := m.forward(_mlp_obs(s)).duplicate()
+		GSBotMlp.native = false
+		same = same and fast == m.forward(_mlp_obs(s))
+	GSBotMlp.native = true
+	_check(same, "the native pass and the script answer the same bits", "" if m._net != null else "no native net here: script twice")
 
 
 ## Part of [method _test_mlp]: every mutation of a good header or body is refused.
