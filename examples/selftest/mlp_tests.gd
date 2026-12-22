@@ -129,7 +129,7 @@ func _test_mlp_native(m: GSBotMlp) -> void:
 		GSBotMlp.native = false
 		same = same and fast == m.forward(_mlp_obs(s))
 	GSBotMlp.native = true
-	_check(same, "the native pass and the script answer the same bits", "" if m._net != null else "no native net here: script twice")
+	_check(same and (m._net != null or OS.has_environment("CI")), "the native pass and the script answer the same bits", "" if m._net != null else "no native net here: script twice")
 
 
 ## Part of [method _test_mlp]: every mutation of a good header or body is refused.
