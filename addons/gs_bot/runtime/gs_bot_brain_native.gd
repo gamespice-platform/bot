@@ -13,6 +13,8 @@ var _held_version := -1
 ## The perceive row [method think_mt_row] gave GSSimBotThinkMt this tick, and its answer ([method think_mt_put]).
 var _mt_key := PackedFloat64Array()
 var _mt_r := PackedInt32Array()
+## [method _mt_answer]'s none; never written.
+var _no_answer := PackedInt32Array()
 ## Perceives answered from the threaded pass; and rows it answered that the brain then asked differently
 ## (always 0: a miss would mean the pass grew the sight cache on its own).
 var mt_hits := 0
@@ -76,18 +78,27 @@ func think_mt_put(r: PackedInt32Array) -> void:
 		_mt_key = PackedFloat64Array()
 
 
+## The threaded pass's answer when it was asked exactly this, else empty; used up either way.
+func _mt_answer(me_id: int, me_team: int, eye: Vector3, half: float, sight: float, flags: int, now: float, stamp: int) -> PackedInt32Array:
+	var key := _mt_key
+	if key.is_empty():
+		return _no_answer
+	_mt_key = PackedFloat64Array()
+	# Field by field rather than building the 13-number row again just to compare it (same values, no array per tick).
+	if (key.size() == 13 and key[0] == me_id and key[1] == me_team and key[2] == eye.x and key[3] == eye.y
+			and key[4] == eye.z and key[5] == aim.yaw and key[6] == aim.pitch and key[7] == half and key[8] == sight
+			and key[9] == target_id and key[10] == flags and key[11] == now and key[12] == stamp):
+		mt_hits += 1
+		return _mt_r
+	mt_misses += 1
+	return _no_answer
+
+
 ## GSSimBotMind.perceive_held, or the threaded pass's answer when it was asked exactly this.
 func _perceive_held_mt(me_id: int, me_team: int, eye: Vector3, half: float, sight: float, flags: int, now: float, stamp: int, los: Callable) -> PackedInt32Array:
-	var key := _mt_key
-	if not key.is_empty():
-		_mt_key = PackedFloat64Array()
-		# Field by field rather than building the 13-number row again just to compare it (same values, no array per tick).
-		if (key.size() == 13 and key[0] == me_id and key[1] == me_team and key[2] == eye.x and key[3] == eye.y
-				and key[4] == eye.z and key[5] == aim.yaw and key[6] == aim.pitch and key[7] == half and key[8] == sight
-				and key[9] == target_id and key[10] == flags and key[11] == now and key[12] == stamp):
-			mt_hits += 1
-			return _mt_r
-		mt_misses += 1
+	var given := _mt_answer(me_id, me_team, eye, half, sight, flags, now, stamp)
+	if given.size() == 2:
+		return given
 	return _mind.perceive_held(me_id, me_team, eye, aim.yaw, aim.pitch, half, sight, target_id, flags, now, stamp, los)
 
 

@@ -1,0 +1,225 @@
+extends "gs_bot_brain_native.gd"
+
+## [GSBotBrain]'s memory of its target, its pain and its sounds: noticing, losing and forgetting in script, and the
+## same in one GSSimBotMind.sense call on the memory the mind keeps. The script fields stay current either way, so
+## the script path can take over on any think. Split out of gs_bot_brain.gd for file size; nothing else names it.
+
+## Whether brains notice pain, perceive and hear in one native call (GSSimBotMind.sense) when they can; off, in
+## the separate calls or in script. The same choices and draws.
+static var native_sense := true
+static var _sense_known := -1
+
+## gs_sim_brain::memory::event's bits, in [method _sense]'s answer.
+const E_HURT := 1
+const E_DOWN := 2
+const E_LOST := 4
+const E_SEEN := 8
+const E_REACT := 16
+const E_ENGAGED := 32
+const E_HESITATE := 64
+const E_HEARD := 128
+const E_PEEK := 256
+const E_CHASE := 512
+const E_GRENADE := 1024
+const E_STOP := 2048
+const E_CROUCH := 4096
+const E_COVER := 8192
+const E_CHASE_SOUND := 16384
+
+## Whom [method _sense] sees this think; [method GSBotBrain.think] takes it.
+var _sensed: GSBotContact = null
+var _no_sounds := PackedFloat64Array()  # never written
+## Thinks sensed natively, for a suite.
+var senses_native := 0
+# What the mind's rules were last built from; see _rules_sync.
+var _rules_settings: GSBotSettings = null
+var _rules_rev := -1
+var _rules_style := -1
+var _rules_id := -1
+var _rules_team := -1
+var _rules_error := NAN
+
+
+## Whether the gs_sim extension's GSSimBotMind keeps the memory (and [member native_sense] lets it).
+static func _sense_available() -> bool:
+	if _sense_known < 0:
+		_sense_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"sense") else 0
+	return native_sense and _sense_known == 1
+
+
+## Whether the mind may hear now; GSBotBrain answers it ([member GSBotBrain.native_hear]).
+func _hear_on() -> bool:
+	return false
+
+
+## Whether [method _sense] may be asked in [param world]: the mind owns the aim, and the library has the call.
+func _sense_can(world: GSBotWorld) -> bool:
+	return _mind != null and world != null and aim._n == _mind and aim.settings == settings and _sense_available()
+
+
+## _notice_hurt, _perceive and _hear in one call on the mind's memory, the target in [member _sensed]. False, with
+## nothing changed, when there are no packed bodies ([param senses], or the held ones); the script then senses.
+func _sense(me: GSBotContact, senses: Object, world: GSBotWorld, p: GSBotProfile, now: float) -> bool:
+	var held := senses == null and _held_version >= 0 and _held_version == world.contacts_version
+	if senses == null and not held:
+		return false
+	_lod_sync(world)
+	_rules_sync(me, p)
+	if _mem_dirty:
+		_memory_push()
+	var blind := now < _blind_until
+	var skip := not blind and _scan_waits(world)
+	var eye := me.eye()
+	var stamp := world.sight_stamp()
+	var flags := (2 if p.through_walls >= 0.5 else 0) | (4 if world.pair_sight_on() else 0)
+	var answer := _no_answer
+	if held and not blind and not skip:
+		answer = _mt_answer(me.id, me.team, eye, p.fov * 0.5, p.sight, flags | (1 if _visible else 0), now, stamp)
+	# Sounds the packed rows cannot tell are left to _hear, which runs next and returns at once when none are new.
+	var newest := world.last_sound()
+	var sounds := _no_sounds
+	if newest != _heard_seq:
+		if _hear_on():
+			sounds = world.sound_rows()
+		if sounds.is_empty():
+			newest = _heard_seq
+	if not blind and not skip:
+		_me_id = me.id  # a sight query the call makes asks for this body
+	var r: PackedFloat64Array = _mind.sense(senses, eye, me.position, aim.yaw, aim.pitch, flags | (8 if skip else 0), now,
+		stamp, world.sight_callable(), answer, sounds, newest, _rng._counter)
+	if r.size() != 8:
+		return false
+	senses_native += 1
+	if not blind:
+		_scan_turn += 1
+	_rng._counter = int(r[2])
+	_heard_seq = newest
+	_sense_apply(r, world, now)
+	return true
+
+
+## [method _sense]'s answer into the script's fields, in the order the script would have written them.
+func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
+	var e := int(r[1])
+	if e == 0:
+		return
+	if e & E_HURT:
+		_take_hurt(now)
+	if e & E_DOWN:
+		# The mind's aim has forgotten already.
+		target_id = -1
+		_visible = false
+		_last_seen_pos = Vector3.INF
+		_last_seen_at = -INF
+		aim.target_id = -1
+		aim.last_seen_at = -INF
+		style.on_kill()
+	if e & E_LOST:
+		_visible = false
+		_lost_at = now
+		_peeking = e & E_PEEK != 0
+		_chase_lost = e & E_CHASE != 0
+		_grenade_ready = e & E_GRENADE != 0
+	if e & E_SEEN:
+		_sensed = world.sensed_at(int(r[0]))
+		_sense_seen(_sensed, e, r[3], r[4], now)
+	if e & E_HEARD:
+		_heard_pos = Vector3(r[5], r[6], r[7])
+		_heard_at = now
+		_chase_sound = e & E_CHASE_SOUND != 0
+		_known_enemy = _heard_pos
+
+
+## The target [param c] seen this think: a new engagement's rolls, then where it is.
+func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float, now: float) -> void:
+	aim.target_id = c.id
+	aim.last_seen_at = now
+	if e & E_REACT:
+		aim.react_at = react_at
+	if e & E_ENGAGED:
+		aim.engaged_at = now
+		aim.seen_at = now
+		aim.first_shot_at = NAN
+		aim.first_shot_error = NAN
+		_roll_stop = e & E_STOP != 0
+		_roll_crouch = e & E_CROUCH != 0
+		_roll_cover = e & E_COVER != 0
+		if e & E_HESITATE:
+			_hesitate_until = hesitate_until
+		style.engage()
+		if GSLog.enabled(GSLog.Level.TRACE, CHANNEL):
+			GSLog.trace(CHANNEL, "bot acquires a target", {"bot": id, "target": c.id})  # perf-lint: allow alloc behind GSLog.enabled
+	_visible = true
+	target_id = c.id
+	_last_seen_pos = c.position
+	_last_seen_vel = c.velocity
+	_last_seen_at = now
+	_known_enemy = c.position
+
+
+## Hands the mind the profile and style values it senses with, when any may have changed.
+func _rules_sync(me: GSBotContact, p: GSBotProfile) -> void:
+	if (settings == _rules_settings and settings.revision == _rules_rev and style.rev == _rules_style
+			and me.id == _rules_id and me.team == _rules_team and p.aim_error == _rules_error):
+		return
+	_rules_settings = settings
+	_rules_rev = settings.revision
+	_rules_style = style.rev
+	_rules_id = me.id
+	_rules_team = me.team
+	_rules_error = p.aim_error
+	_mind.set_rules(me.id, me.team, PackedFloat64Array([p.fov * 0.5, p.sight, p.hearing, p.stop_to_shoot + style.stop_b,  # perf-lint: allow alloc only when a setting, the style or the team changed
+		p.crouch + style.crouch_b, p.cover, p.hesitate, p.peek + style.peek_b, p.aggression + style.aggression_b, p.grenades,
+		p.reaction, p.react_jitter, p.notice, p.aim_error, p.memory]))
+
+
+## The script's fields in GSSimBotMind.memory_load's order.
+func _memory_row() -> PackedFloat64Array:
+	return PackedFloat64Array([target_id, 1.0 if _visible else 0.0, _blind_until, _hurt_pending_at,  # perf-lint: allow alloc only after script wrote the memory
+		_hurt_pending_from.x, _hurt_pending_from.y, _hurt_pending_from.z, _hurt_at, _hurt_from.x, _hurt_from.y, _hurt_from.z,
+		_heard_seq, _heard_at, _heard_pos.x, _heard_pos.y, _heard_pos.z, 1.0 if _chase_sound else 0.0,
+		_last_seen_at, _last_seen_pos.x, _last_seen_pos.y, _last_seen_pos.z, _lost_at, 1.0 if _peeking else 0.0,
+		1.0 if _chase_lost else 0.0, 1.0 if _grenade_ready else 0.0, _known_enemy.x, _known_enemy.y, _known_enemy.z,
+		aim.target_id, aim.last_seen_at])
+
+
+func _memory_push() -> void:
+	if _mind.memory_load(_memory_row()):
+		_mem_dirty = false
+
+
+func _notice_hurt(now: float) -> void:
+	if now >= _hurt_pending_at:
+		# The shooter is only noticed a moment after the hit: pain first, then the turn.
+		_take_hurt(now)
+
+
+func _take_hurt(now: float) -> void:
+	_hurt_from = _hurt_pending_from
+	_hurt_at = now
+	_known_enemy = _hurt_pending_from
+	_hurt_pending_at = INF
+
+
+func _lose(p: GSBotProfile, now: float) -> void:
+	_visible = false
+	_lost_at = now
+	aim.release()
+	_peeking = _rng.next_unit() < p.peek + style.peek_b
+	_chase_lost = _rng.next_unit() < p.aggression + style.aggression_b
+	_grenade_ready = _rng.next_unit() < p.grenades
+
+
+## The target died in plain view: forgotten, and the style hears of the kill.
+func _target_down() -> void:
+	_forget_target()
+	style.on_kill()
+
+
+func _forget_target() -> void:
+	target_id = -1
+	_visible = false
+	_last_seen_pos = Vector3.INF
+	_last_seen_at = -INF
+	aim.forget()
+	_mem_dirty = true

@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_native.gd"
+extends "gs_bot_brain_memory.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -151,15 +151,19 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 	aim.reach_k = style.reach_k
 	aim.burst_k = style.burst_k
 
-	_notice_hurt(now)
-
 	if world != null:
 		world.prune_sight_blockers(now)
 	# With a contact table the rows are read instead, and a body's object only where one is kept.
 	var all := world.contacts() if world != null and world.table() == null else []
 	if phase_timers:
 		_clock.lap(0)
-	var seen := _perceive(me, all, world, p, now)
+	var seen: GSBotContact = null
+	if _sense_can(world) and _sense(me, world.senses(all), world, p, now):
+		seen = _sensed
+		_sensed = null
+	else:
+		_notice_hurt(now)
+		seen = _perceive(me, all, world, p, now)
 	if phase_timers:
 		_clock.lap(1)
 	if world != null:
@@ -198,15 +202,6 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 	_ride_reached = -1
 	last = out
 	return out
-
-
-func _notice_hurt(now: float) -> void:
-	if now >= _hurt_pending_at:
-		# The shooter is only noticed a moment after the hit: pain first, then the turn.
-		_hurt_from = _hurt_pending_from
-		_hurt_at = now
-		_known_enemy = _hurt_pending_from
-		_hurt_pending_at = INF
 
 
 func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
@@ -278,6 +273,7 @@ func _respawned() -> void:
 	_heard_at = -INF
 	_hurt_at = -INF
 	_hurt_pending_at = INF
+	_mem_dirty = true
 	goal.reset()
 	style.respawn(settings)
 
@@ -305,6 +301,7 @@ func ride_ended(_arrived: bool) -> void:
 
 ## Being hit. [param from] is where the shot came from (INF when unknown).
 func hurt(from: Vector3, now: float) -> void:
+	_mem_dirty = true
 	aim.hurt()
 	if from != Vector3.INF and settings.profile.hurt_delay > 0.0:
 		_hurt_pending_from = from
@@ -318,6 +315,7 @@ func hurt(from: Vector3, now: float) -> void:
 ## Flashed: sees nothing for [param seconds] (hearing and pain still work). [param from] is where the
 ## flash went off, so the bot turns toward it afterwards (INF when unknown).
 func blind_for(now: float, seconds: float, from: Vector3 = Vector3.INF) -> void:
+	_mem_dirty = true
 	_blind_until = maxf(_blind_until, now + seconds)
 	if from != Vector3.INF:
 		_known_enemy = from
@@ -338,6 +336,7 @@ func engagement() -> Dictionary:
 # --- Seeing ---------------------------------------------------------------------
 
 func _perceive(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float) -> GSBotContact:
+	_mem_dirty = true
 	if now < _blind_until:
 		if _visible:
 			_lose(p, now)
@@ -465,6 +464,11 @@ func _pickup_mind() -> Object:
 ## [method _steer_native]'s switch: [method _act_available].
 func _act_on() -> bool:
 	return _act_available()
+
+
+## [method _sense]'s switch for sounds: [method _hear_available].
+func _hear_on() -> bool:
+	return _hear_available()
 
 
 ## Whether the gs_sim extension's GSSimBotMind hears (and [member native_hear] lets it).
@@ -654,35 +658,13 @@ func _sees(world: GSBotWorld, eye: Vector3, c: GSBotContact, now: float) -> bool
 	return seen
 
 
-func _lose(p: GSBotProfile, now: float) -> void:
-	_visible = false
-	_lost_at = now
-	aim.release()
-	_peeking = _rng.next_unit() < p.peek + style.peek_b
-	_chase_lost = _rng.next_unit() < p.aggression + style.aggression_b
-	_grenade_ready = _rng.next_unit() < p.grenades
-
-
-## The target died in plain view: forgotten, and the style hears of the kill.
-func _target_down() -> void:
-	_forget_target()
-	style.on_kill()
-
-
-func _forget_target() -> void:
-	target_id = -1
-	_visible = false
-	_last_seen_pos = Vector3.INF
-	_last_seen_at = -INF
-	aim.forget()
-
-
 # --- Hearing --------------------------------------------------------------------
 
 func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float) -> void:
 	var newest := world.last_sound()
 	if newest == _heard_seq:
 		return
+	_mem_dirty = true
 	if _mind != null and _hear_native(me, all, world, p, now, newest):
 		return
 	var t_sounds := Time.get_ticks_usec() if GSBotClock.on else 0

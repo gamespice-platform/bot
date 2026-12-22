@@ -11,6 +11,7 @@ const PickupParity := preload("res://examples/native_parity_pickup.gd")
 const DropsParity := preload("res://examples/native_parity_drops.gd")
 const UnstickParity := preload("res://examples/native_parity_unstick.gd")
 const FinishParity := preload("res://examples/native_parity_finish.gd")
+const MindParity := preload("res://examples/native_parity_mind.gd")
 const TICK := 1.0 / 30.0
 const ROUNDS := 12
 const SECONDS := 14.0
@@ -80,11 +81,14 @@ func _run() -> void:
 	var finish_stats := {}
 	if _failed == "":
 		_failed = FinishParity.run(finish_stats)
+	var mind_stats := {}
+	if _failed == "":
+		_failed = MindParity.run(mind_stats)
 	if _failed != "":
 		print("native parity: FAIL ", _failed)
 		get_tree().quit(1)
 		return
-	print("native parity: ok, %d ticks over %d rounds (%d fighting, %d firing), native and script identical%s, %d with pair sight; tricks %s; hear %s; steer %s; pickup %s; drops %s; unstick %s; finish %s; think %.1f us native (perceive %s, + %.1f us scan per world per tick), %.1f us script" % [_ticks, ROUNDS, _fights, _fires, ", and native on a worker" if _held else " (no worker copy: library without perceive_held)", _pair_rounds, "skipped (library without tricks)" if trick_stats.has("skipped") else "identical over %d ticks %s" % [TricksParity.TICKS, trick_stats], "skipped (library without hear)" if hear_stats.has("skipped") else "identical %s" % hear_stats, "skipped (library without steer)" if act_stats.has("skipped") else "identical %s" % act_stats, "skipped (library without pickup_choose)" if pickup_stats.has("skipped") else "identical %s" % pickup_stats, "skipped (library without GSSimBotDrops)" if drops_stats.has("skipped") else "identical %s" % drops_stats, "skipped (library without unstick_step)" if unstick_stats.has("skipped") else "identical %s" % unstick_stats, "skipped (library without GSSimBotFinish)" if finish_stats.has("skipped") else "identical %s" % finish_stats, float(_usec[0]) / _ticks, "native" if GSBotBrain.native_perceive else "script", float(_scan_usec) / _ticks, float(_usec[1]) / _ticks])
+	print("native parity: ok, %d ticks over %d rounds (%d fighting, %d firing), native and script identical%s, %d with pair sight; tricks %s; hear %s; steer %s; pickup %s; drops %s; unstick %s; finish %s; mind %s; think %.1f us native (perceive %s, + %.1f us scan per world per tick), %.1f us script" % [_ticks, ROUNDS, _fights, _fires, ", and native on a worker" if _held else " (no worker copy: library without perceive_held)", _pair_rounds, "skipped (library without tricks)" if trick_stats.has("skipped") else "identical over %d ticks %s" % [TricksParity.TICKS, trick_stats], "skipped (library without hear)" if hear_stats.has("skipped") else "identical %s" % hear_stats, "skipped (library without steer)" if act_stats.has("skipped") else "identical %s" % act_stats, "skipped (library without pickup_choose)" if pickup_stats.has("skipped") else "identical %s" % pickup_stats, "skipped (library without GSSimBotDrops)" if drops_stats.has("skipped") else "identical %s" % drops_stats, "skipped (library without unstick_step)" if unstick_stats.has("skipped") else "identical %s" % unstick_stats, "skipped (library without GSSimBotFinish)" if finish_stats.has("skipped") else "identical %s" % finish_stats, "skipped (library without sense)" if mind_stats.has("skipped") else "identical %s" % mind_stats, float(_usec[0]) / _ticks, "native" if GSBotBrain.native_perceive else "script", float(_scan_usec) / _ticks, float(_usec[1]) / _ticks])
 	if not _phases.is_empty():
 		for i in GSBotClock.SLOTS:
 			if _phases[0][i] + _phases[1][i] > 0:

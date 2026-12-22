@@ -108,6 +108,8 @@ var _hurt_pending_at: float = INF
 var _hurt_pending_from: Vector3 = Vector3.INF
 var _known_enemy: Vector3 = Vector3.INF
 var _blind_until: float = -INF
+## Script wrote a field the native memory holds since [method GSBotBrain._sense] last synced them; set it beside every such write.
+var _mem_dirty := true
 
 # Movement.
 var _strafe: float = 0.0
@@ -166,10 +168,12 @@ func _search(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBo
 		var _v := aim.look_at_point(me.eye(), guess + Vector3.UP * (1.0 + dist * 0.15), dt)
 		out.throw = true
 		_grenade_ready = false
+		_mem_dirty = true
 		return
 
 	if dist < 1.5:
 		_last_seen_pos = Vector3.INF
+		_mem_dirty = true
 		return
 
 	var dir := flat / dist if dist > 0.01 else Vector2.ZERO
@@ -198,6 +202,7 @@ func _listen(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, d
 	elif flat.length() <= 2.0:
 		_heard_at = -INF
 		_hurt_at = -INF
+		_mem_dirty = true
 
 
 func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
@@ -347,6 +352,7 @@ func _pick_waypoint(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> Vec
 			if _far[i].distance_to(_known_enemy) < best.distance_to(_known_enemy):
 				best = _far[i]
 		_known_enemy = Vector3.INF
+		_mem_dirty = true
 		return best
 	# Hunting: no lead, but a body somewhere on the map; head for the place nearest the closest one.
 	if _rng.next_unit() < p.map_knowledge * 0.4:

@@ -80,5 +80,6 @@ extends RefCounted
 # 63: GSBotMuster and GSBotObjective.muster (feed it with muster.update(objective, contacts, now) once a tick; attackers of a long route wait at a staging point and go together), GSBotObjective.cap_scale and flag_teams. A game that does not feed it plays as before.
 # 64: GSBotBrainState.roam_target() (where a free-roaming bot is walking to now, Vector3.INF when none).
 # 65: GSBotMuster.enabled (false by default: attackers no longer wait at a staging point unless a game turns it on; muster.update stays safe to call), GSBotGoal.INTERCEPT_RANGE (an attacker with nobody to escort turns back for its carried flag only this close), GSBotGoal.threat_at, CLEAR_SEC and STANDOFF (an attacker clears the enemy stand before it lifts the flag); in a standoff (both flags carried, own carrier waiting at home) defenders stay home and attackers intercept urgently.
-const LEVEL := 65
+# 66: GSBotBrain.native_sense (true by default: pain, sight and hearing in one GSSimBotMind.sense call where gs_sim has it) and senses_native; GSBotStyle.rev (bumped when the style's values are set again).
+const LEVEL := 66
 const OLDEST := 1

@@ -160,6 +160,8 @@ var stop_b: float = 0.0
 var crouch_b: float = 0.0
 var aggression_b: float = 0.0
 var peek_b: float = 0.0
+## Bumped whenever the values above are set again.
+var rev: int = 0
 
 var phase: int = NONE
 var phase_until: float = -INF
@@ -264,6 +266,7 @@ func _roll_life(v: float) -> void:
 
 
 func _set_row(given: Dictionary, p: GSBotProfile) -> void:
+	rev += 1
 	active = not given.is_empty()
 	row = NEUTRAL.duplicate()
 	row.merge(given, true)
