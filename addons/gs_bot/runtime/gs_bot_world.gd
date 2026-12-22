@@ -35,8 +35,8 @@ var projectile_speed_fn: Callable = Callable()
 ## The brain walks a route corner by corner where it has one and straight where it has none.
 var route_fn: Callable = Callable()
 
-## The native sight scan over [param all] packed once for this [member contacts_version], or null (no extension, the game does not bump the version, or a worker thread).
-## The scan keeps its last answer, so a brain on a worker reads the handle [method GSBotBrain.par_ready] took on the main thread, or scans in script; [method sensed] maps its indices back.
+## [code](from: Vector3, to: Vector3) -> Dictionary[/code]: a route that may ride, as [method GSBotNav.route] answers (`points`, and `rides`: per point the id of the ride edge that starts there, -1 for a walked corner).
+## Unset, [method route_detail] is [member route_fn]'s corners, every one walked. The brain says when it reaches a ride's start ([member GSBotIntent.ride]); the game rides it.
 var route_detail_fn: Callable = Callable()
 
 ## [code](at: Vector3) -> Vector3[/code]: the nearest point a body can stand on (the navigation mesh's closest), or unset. A bot that cannot get free of a corner is nudged toward it.
@@ -191,8 +191,8 @@ static func native_available() -> bool:
 	return native_enabled and _native_known == 1
 
 
-## [code](from: Vector3, to: Vector3) -> Dictionary[/code]: a route that may ride, as [method GSBotNav.route] answers (`points`, and `rides`: per point the id of the ride edge that starts there, -1 for a walked corner).
-## Unset, [method route_detail] is [member route_fn]'s corners, every one walked. The brain says when it reaches a ride's start ([member GSBotIntent.ride]); the game rides it.
+## The native sight scan over [param all] packed once for this [member contacts_version], or null (no extension, the game does not bump the version, or a worker thread).
+## The scan keeps its last answer, so a brain on a worker reads the handle [method GSBotBrain.par_ready] took on the main thread, or scans in script; [method sensed] maps its indices back.
 func senses(all: Array) -> Object:
 	if contacts_version < 0 or not native_available() or OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return null

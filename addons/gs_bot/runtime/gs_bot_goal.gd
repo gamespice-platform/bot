@@ -275,7 +275,6 @@ func _take_spot(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, 
 	return walk if walk != Vector3.INF and walk.distance_to(spot) < 3.0 else spot
 
 
-## Where a teammate carrying [param enemy]'s flag is, or INF.
 ## An attacker of a long route waits at the staging point until its team's wave goes ([GSBotMuster]); true while it does.
 func _musters(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p: GSBotProfile, rng: GSRandomStream, now: float, enemy: int) -> bool:
 	var muster := objective.muster
@@ -287,6 +286,7 @@ func _musters(me: GSBotContact, objective: GSBotObjective, world: GSBotWorld, p:
 	return true
 
 
+## Where a teammate carrying [param enemy]'s flag is, or INF.
 func _teammate_carrier(objective: GSBotObjective, team: int, enemy: int, me_id: int) -> Vector3:
 	if enemy < 0 or objective.state_of(enemy) != GSBotObjective.CARRIED or objective.carrier_of(enemy) == me_id:
 		return Vector3.INF
