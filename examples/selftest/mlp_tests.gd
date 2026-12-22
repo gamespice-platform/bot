@@ -59,6 +59,15 @@ func _test_mlp() -> void:
 			worst = maxf(worst, absf(out[j] - float(MLP_EXPECTED[s][j])))
 	_check(worst < 1e-5, "forward matches the reference to 1e-5", "worst " + str(worst))
 
+	var same := true
+	for s in 32:
+		GSBotMlp.native = true
+		var fast := m.forward(_mlp_obs(s)).duplicate()
+		GSBotMlp.native = false
+		same = same and fast == m.forward(_mlp_obs(s))
+	GSBotMlp.native = true
+	_check(same, "the native pass and the script answer the same bits", "" if m._net != null else "no native net here: script twice")
+
 	var first := m.forward(_mlp_obs(1)).duplicate()
 	m.forward(_mlp_obs(2))
 	_check(m.forward(_mlp_obs(1)) == first, "the same input gives the same output, whatever ran between")

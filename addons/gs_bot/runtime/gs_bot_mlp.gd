@@ -25,6 +25,11 @@ const ACT_TANH := 1
 const ACT_RELU := 2
 const _ACTIVATIONS := {"linear": ACT_LINEAR, "tanh": ACT_TANH, "relu": ACT_RELU}
 
+## GameSpice Sim's net, asked for by name; without it the script runs the pass.
+const NATIVE_CLASS := &"GSSimBotMlp"
+## Whether nets run in GameSpice Sim when it has [constant NATIVE_CLASS]; may change at any time, the answers are the same.
+static var native := true
+
 var schema_id: String = ""
 var kind: String = ""
 ## Layer widths, input first: a 16-64-64-6 net is [16, 64, 64, 6].
@@ -41,6 +46,8 @@ var _offsets: PackedInt32Array = PackedInt32Array()
 var _work: PackedFloat32Array = PackedFloat32Array()
 var _width: int = 0
 var _out: PackedFloat32Array = PackedFloat32Array()
+# The native net, holding a copy of the checked weights, or null.
+var _net: Object = null
 
 
 func input_size() -> int:
@@ -158,6 +165,10 @@ static func from_data(header: Variant, weight_bytes: PackedByteArray, schema: Va
 		m._width = maxi(m._width, w)
 	m._work.resize(m._width * 2)
 	m._out.resize(m.output_size())
+	if ClassDB.class_exists(NATIVE_CLASS):
+		m._net = ClassDB.instantiate(NATIVE_CLASS)
+		if not m._net.load(m.sizes, m._activations, m._scales, m._weights):
+			m._net = null
 	return GSResult.success(m)
 
 
@@ -186,6 +197,8 @@ func forward(obs: PackedFloat32Array) -> PackedFloat32Array:
 	if sizes.is_empty() or obs.size() != sizes[0]:
 		_out.fill(0.0)
 		return _out
+	if native and _net != null:
+		return _net.forward(obs)
 	var layers := sizes.size() - 1
 	var src := 0
 	var dst := _width
