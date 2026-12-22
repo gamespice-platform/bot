@@ -133,7 +133,7 @@ func _body_ready(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSB
 		return false
 	if not GSBotTricks._native_available() or not GSBotUnstick._native_available() or not _calm_ready(me, world, p):
 		return false
-	if seen != null and (not _fight_available() or aim.aim_solver.is_valid() or not _fight_sync(p)):
+	if seen != null and (not _fight_available() or not aim._solver_ready() or not _fight_sync(p)):
 		return false
 	if tricks._held != _mind:
 		tricks._hand_to(_mind)

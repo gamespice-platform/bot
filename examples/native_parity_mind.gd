@@ -28,7 +28,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "routes", "rides", "whole", "looks", "fetches"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "routes", "rides", "whole", "looks", "fetches", "led"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -59,7 +59,31 @@ static func run(stats: Dictionary) -> String:
 		for key: String in ["looks", "fetches"]:
 			if int(stats[key]) == 0:
 				return "no floor %s natively: %s" % [key, stats]
+	if GSBotAim.solver_available():
+		if int(stats["led"]) == 0:
+			return "no lead asked for by the mind: %s" % stats
+		var why := _leads()
+		if why != "":
+			return why
 	return _jobs(stats) if GSBotBrain._goal_available() else ""
+
+
+## [method GSBotAimSolver.solve] in gs_sim against script, over bullets and targets in and out of reach.
+static func _leads() -> String:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 90
+	for i in 300:
+		var tuning := {"muzzle_velocity": dice.randf_range(20.0, 900.0), "bullet_gravity": dice.randf_range(0.0, 2.0), "drag": 0.0 if i % 3 == 0 else dice.randf_range(0.0, 0.002)}
+		var eye := Vector3(dice.randf_range(-20.0, 20.0), 1.6, dice.randf_range(-20.0, 20.0))
+		var at := eye + Vector3(dice.randf_range(-300.0, 300.0), dice.randf_range(-20.0, 20.0), dice.randf_range(-300.0, 300.0))
+		var velocity := Vector3(dice.randf_range(-9.0, 9.0), 0.0, dice.randf_range(-9.0, 9.0))
+		var native := GSBotAimSolver.solve(eye, at, velocity, tuning)
+		GSBotAim.native_solver = false
+		var script := GSBotAimSolver.solve(eye, at, velocity, tuning)
+		GSBotAim.native_solver = true
+		if native != script:
+			return "lead %d native %s script %s" % [i, var_to_str(native), var_to_str(script)]
+	return ""
 
 
 ## Goals planned and ladders climbed by a native brain against a script one: flags and hills in every state, every role.
@@ -166,6 +190,13 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	brains[1].leave_native()
 	if brains[0]._mind == null:
 		return "the native brain has no mind"
+	var led := [0]
+	if round_ % 2 == 1:  # every other war is fought with bullets that drop
+		var tuning := {"muzzle_velocity": 300.0, "bullet_gravity": 1.0, "drag": 0.0005}
+		for k in 2:
+			brains[k].aim.aim_solver = func(eye: Vector3, at: Vector3, velocity: Vector3) -> Vector3:
+				led[0] += 1 if k == 0 else 0
+				return GSBotAimSolver.solve(eye, at, velocity, tuning)
 	var now := 0.0
 	for t in THINKS:
 		now += TICK
@@ -211,6 +242,9 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	stats["rides"] += brains[0].rides_native
 	stats["looks"] += brains[0].looks_native
 	stats["fetches"] += brains[0].fetches_native
+	stats["led"] += led[0]
+	if GSBotAim.solver_available() and not brains[0].aim.is_native():
+		return "the aim left the mind"
 	return ""
 
 

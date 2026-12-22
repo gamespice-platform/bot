@@ -76,7 +76,7 @@ The table ships in `GSBotStyle.DEFAULTS`. `bot_style_file` names a JSON file who
 
 ### Simulated bullets
 
-With the server's `sv_ballistics` on, a bullet drops and takes time to arrive, and a hitscan aim misses. `GSBotAim.aim_solver` is an optional callable `func(eye, point, velocity) -> Vector3` that `track` uses in place of the plain lead; unset (the default) changes nothing. `GSBotAimSolver.solve(muzzle, target, velocity, tuning)` is a ready one: it iterates flight time and bore pitch a few times, reads `muzzle_velocity`, `bullet_gravity` and `drag` off the tuning by duck typing (a gs-weapon `GSWeaponBallistics`, or a dictionary), and returns the plain point when there is no tuning or no solution. gs-bot does not depend on gs-weapon.
+With the server's `sv_ballistics` on, a bullet drops and takes time to arrive, and a hitscan aim misses. `GSBotAim.aim_solver` is an optional callable `func(eye, point, velocity) -> Vector3` that `track` uses in place of the plain lead; unset (the default) changes nothing. A native aim asks it from the mind (`GSBotAim.native_solver`), maybe on a worker thread, so it must not call back into the bot's brain or aim. `GSBotAimSolver.solve(muzzle, target, velocity, tuning)` is a ready one: it iterates flight time and bore pitch a few times, reads `muzzle_velocity`, `bullet_gravity` and `drag` off the tuning by duck typing (a gs-weapon `GSWeaponBallistics`, or a dictionary), and returns the plain point when there is no tuning or no solution. gs-bot does not depend on gs-weapon.
 
 ## Movement tricks
 

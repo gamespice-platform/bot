@@ -90,5 +90,6 @@ extends RefCounted
 # 73: GSBotBrain.native_body (true by default: a whole think's choice, intent, tricks and unstick in one GSSimBotMind.think_act call on state the mind keeps, where gs_sim has it and the brain's other native switches are on) and bodies_native; GSBotTricks.take and count, GSBotUnstick.take.
 # 74: GSBotBrain.native_walk (true by default: routes and ladders asked for and walked by GSSimBotMind, inside think_act and in walk_to, where gs_sim has them), routes_native and rides_native.
 # 75: GSBotBrain.native_fetch (true by default: a native think looks the weapons on the floor over and walks to one itself, where gs_sim has it), looks_native and fetches_native; GSBotPickup.plain.
-const LEVEL := 75
+# 76: GSBotAim.native_solver (true by default: an aim with an aim_solver stays in GSSimBotMind, which asks it for the lead, and GSBotAimSolver.solve runs there, where gs_sim has them) and solver_available.
+const LEVEL := 76
 const OLDEST := 1

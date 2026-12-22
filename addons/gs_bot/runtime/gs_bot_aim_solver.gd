@@ -19,6 +19,8 @@ static func solve(muzzle: Vector3, target: Vector3, velocity: Vector3, tuning: V
 		return target
 	var g := GRAVITY * _read(tuning, "bullet_gravity", 1.0)
 	var drag := _read(tuning, "drag", 0.0)
+	if GSBotAim.solver_available():
+		return ClassDB.class_call_static(GSBotAim.MIND_CLASS, &"solve_lead", muzzle, target, velocity, v0, g, drag)
 	var aim := target
 	var t := 0.0
 	for i in 5:

@@ -93,8 +93,15 @@ static var native_enabled := true
 static var _native_known := -1
 
 ## The native mind holding the private state above, or null when the script holds it. A caller
-## that assigns [member aim_solver] moves the state back into the script (the solver is script).
+## that assigns [member aim_solver] moves the state back into the script where the mind cannot ask it.
 var _n: Object = null
+
+## Whether a native aim keeps its state in the mind when it has an [member aim_solver], which the mind then asks
+## for the lead, and whether [method GSBotAimSolver.solve] runs there (the default). Off, script does both, the same way.
+static var native_solver := true
+static var _solver_known := -1
+## The solver the mind holds.
+var _solver_had: Callable = Callable()
 
 
 func _init(id: int = 0, p_settings: GSBotSettings = null) -> void:
@@ -110,6 +117,24 @@ static func native_available() -> bool:
 	if _native_known < 0:
 		_native_known = 1 if ClassDB.class_exists(MIND_CLASS) else 0
 	return _native_known == 1
+
+
+## Whether the native mind takes an aim solver, and may.
+static func solver_available() -> bool:
+	if _solver_known < 0:
+		_solver_known = 1 if native_available() and ClassDB.class_has_method(MIND_CLASS, &"set_aim_solver") else 0
+	return native_solver and _solver_known == 1
+
+
+## Whether the native mind (which must be there) can lead as [member aim_solver] says, handed over if it changed.
+func _solver_ready() -> bool:
+	if aim_solver != _solver_had:
+		var _may := solver_available()  # looks the method up once
+		if _solver_known != 1:
+			return not aim_solver.is_valid()
+		_n.set_aim_solver(aim_solver)
+		_solver_had = aim_solver
+	return native_solver or not aim_solver.is_valid()
 
 
 ## Whether this aim is thinking natively.
@@ -261,7 +286,7 @@ func hurt() -> void:
 ## target's; [param projectile_speed] is 0 for a hitscan weapon.
 func track(eye: Vector3, point: Vector3, velocity: Vector3, now: float, dt: float, projectile_speed: float = 0.0) -> Vector2:
 	if _n != null:
-		if aim_solver.is_valid():
+		if not _solver_ready():
 			_demote()
 		else:
 			if _track_io.size() != 18:

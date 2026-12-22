@@ -73,7 +73,7 @@ func _fight_sync(p: GSBotProfile) -> bool:
 
 ## GSBotBrain._fight on the mind. False, with nothing changed, when script must fight.
 func _fight_act(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
-	if aim._n == null or not _fight_available() or aim.aim_solver.is_valid() or not _fight_sync(p):
+	if aim._n == null or not _fight_available() or not aim._solver_ready() or not _fight_sync(p):
 		return false
 	var speed := _shot_speed(me, world)
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0

@@ -728,7 +728,7 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
 	var carrying := goal.urgent and goal.dest != Vector3.INF
 	var pressing := not carrying and not retreat and goal.presses_on()  # the older native step has no answer for these
-	if aim._n != null and not carrying and not pressing and not aim.aim_solver.is_valid() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
+	if aim._n != null and not carrying and not pressing and aim._solver_ready() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
 		return
 	var _view := aim.track(eye, c.aim_point(), c.velocity, now, dt, speed)
 

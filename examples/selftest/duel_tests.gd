@@ -215,6 +215,7 @@ func _test_aim_solver() -> void:
 	var va := plain.track(eye, far, Vector3.ZERO, 5.0, 0.1)
 	var vb := solved.track(eye, far, Vector3.ZERO, 5.0, 0.1)
 	_check(vb.y != va.y or vb.x != va.x, "an assigned solver changes where track aims")
+	_check(solved.is_native() == GSBotAim.solver_available(), "and the aim stays native where the mind can ask the solver")
 	_done()
 
 
