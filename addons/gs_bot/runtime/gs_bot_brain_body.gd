@@ -1,8 +1,8 @@
-extends "gs_bot_brain_goal.gd"
+extends "gs_bot_brain_walk.gd"
 
 ## A whole think's choice, intent, tricks and unstick in one native call (GSSimBotMind.think_act), on what the mind keeps
 ## of the body between thinks: the engagement's rolls and marks, the strafe, the hesitation. Script answers what only the
-## game can (routes, rides, waypoints, walls) where the call says it stopped. Split out of gs_bot_brain.gd for file size;
+## game can (waypoints, walls; routes and rides where gs_sim cannot ask for them) where the call says it stopped. Split out of gs_bot_brain.gd for file size;
 ## nothing else names it.
 
 ## Whether brains act a whole think in one native call, when every step of it is native; off, one call each in script's
@@ -23,6 +23,7 @@ const B_GROUNDED := 64
 const B_WALL_RUNNING := 128
 const B_AIR_JUMP := 256
 const B_RIDING := 512
+const B_WAYS := 1024
 ## How many values its io and its answer hold.
 const B_IO := 9
 const B_ROW := 28
@@ -201,6 +202,8 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 			flags |= C_TETHERED
 		if style.active:
 			flags |= C_STYLE | (C_FREE if free and not tethered else 0)
+	if _walk_ready(world):
+		flags |= B_WAYS
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	var io := _body_io
 	_body_io = PackedFloat64Array()  # one owner, so the writes below do not copy
@@ -269,7 +272,7 @@ func _body_apply(me: GSBotContact, seen: GSBotContact, now: float, r: PackedFloa
 			_grenade_ready = false
 	_scene = B_SCENES[int(r[16])]
 	_scene_up = seen.position.y - me.position.y if seen != null else 0.0
-	_corners_passed(int(r[11]))
+	_walked(int(r[11]), events, now)
 
 
 ## The suite's counters and the profiler's parts, as the steps of their own keep them; [param t] when it began, 0 untimed.

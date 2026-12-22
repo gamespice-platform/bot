@@ -27,7 +27,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "whole"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "routes", "rides", "whole"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -50,6 +50,10 @@ static func run(stats: Dictionary) -> String:
 		return "no think acted natively in one call: %s" % stats
 	if GSBotBrain._body_available() and int(stats["whole"]) == 0:
 		return "no whole think acted in GSSimBotMind.think_act: %s" % stats
+	if GSBotBrain._walk_available():
+		for key: String in ["routes", "rides"]:
+			if int(stats[key]) == 0:
+				return "no %s asked for by the mind: %s" % [key, stats]
 	return _jobs(stats) if GSBotBrain._goal_available() else ""
 
 
@@ -189,6 +193,8 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	stats["fought"] += brains[0].fights_native
 	stats["fought_going"] += brains[0].fights_going
 	stats["whole"] += brains[0].bodies_native
+	stats["routes"] += brains[0].routes_native
+	stats["rides"] += brains[0].rides_native
 	return ""
 
 
@@ -198,12 +204,14 @@ static func _world(all: Array, wall: Array) -> GSBotWorld:
 	world.waypoints_fn = func() -> PackedVector3Array: return PLACES
 	world.line_of_sight_fn = func(a: Vector3, b: Vector3) -> bool: return not wall[0] and a.distance_to(b) < 30.0
 	world.route_detail_fn = _route
+	world.ladder_fn = func(ride: int) -> Dictionary:
+		return {"box": AABB(Vector3(2, 0, 2), Vector3(1.5, 5, 0.2)), "to": Vector3(2.7, 5.0, 3.0)} if ride == 8 else {}
 	return world
 
 
-## A route with corners close by, that a body stepping about passes; one in three starts a ride at its second corner.
+## A route with corners close by, that a body stepping about passes; one in three starts a ride at its second corner, one in three a ladder.
 static func _route(from: Vector3, to: Vector3) -> Dictionary:
-	var ride := 7 if int(absf(from.x) * 10.0) % 3 == 0 else -1
+	var ride: int = [7, 8, -1][int(absf(from.x) * 10.0) % 3]
 	return {
 		"points": PackedVector3Array([from + Vector3(0.5, 0, 0), from + Vector3(1.2, 0, 0.4), from + Vector3(0, 0, 1.6), to]),
 		"rides": PackedInt32Array([-1, ride, -1, -1]),
