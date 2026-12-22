@@ -26,7 +26,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -43,6 +43,8 @@ static func run(stats: Dictionary) -> String:
 		for key: String in ["roamed", "cornered"]:
 			if int(stats[key]) == 0:
 				return "no think %s natively: %s" % [key, stats]
+	if GSBotBrain._calm_available() and int(stats["calm_acted"]) == 0:
+		return "no think acted natively in one call: %s" % stats
 	return ""
 
 
@@ -91,6 +93,8 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	stats["picked"] += brains[0].picks_native
 	stats["roamed"] += brains[0].roams_native
 	stats["styled"] += brains[0].styles_native
+	stats["calm"] += brains[0].calms_native
+	stats["calm_acted"] += brains[0].calms_acted
 	stats["cornered"] += brains[0].corners_native
 	return ""
 

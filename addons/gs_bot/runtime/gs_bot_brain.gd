@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_style.gd"
+extends "gs_bot_brain_calm.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -225,6 +225,8 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 				style.after_fight(self, me, seen, world, now, dt, out)
 			if t_style:
 				GSBotClock.add(_clock, GSBotClock.A_STYLE, t_style)
+	elif _calm_native(me, world, p, now, dt, out, tethered):
+		pass
 	elif style.active and _lead(me, world, now, dt, out, not tethered and goal.dest == Vector3.INF):
 		pass
 	elif not tethered and not quiet and _recall(me, world, p, now, dt, out):

@@ -215,10 +215,19 @@ func _recall(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, d
 	var what := int(r[0])
 	if what == 0:
 		return false
+	_recall_apply(me, world, r, 0, out)
+	if t:
+		GSBotClock.add(_clock, GSBotClock.A_SEARCH if what == R_SEARCH else GSBotClock.A_LISTEN, t)
+	return true
+
+
+## GSSimBotMind.recall's answer, from [param i] on in [param r], into the script's fields and the intent.
+func _recall_apply(me: GSBotContact, world: GSBotWorld, r: PackedFloat64Array, i: int, out: GSBotIntent) -> void:
 	recalls_native += 1
-	var did := int(r[5])
-	aim.yaw = r[1]
-	aim.pitch = r[2]
+	var what := int(r[i])
+	var did := int(r[i + 5])
+	aim.yaw = r[i + 1]
+	aim.pitch = r[i + 2]
 	if what == R_SEARCH:
 		out.state = &"search"
 		_scene = &"cover" if _peeking else &"chase"
@@ -235,12 +244,9 @@ func _recall(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, d
 		_heard_at = -INF
 		_hurt_at = -INF
 	if did & D_LEGS:
-		out.move = Vector2(r[3], r[4])
+		out.move = Vector2(r[i + 3], r[i + 4])
 	elif what == R_LISTEN_WALK:
-		_set_move(out, _toward(me, world, Vector3(r[6], r[7], r[8])))
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_SEARCH if what == R_SEARCH else GSBotClock.A_LISTEN, t)
-	return true
+		_set_move(out, _toward(me, world, Vector3(r[i + 6], r[i + 7], r[i + 8])))
 
 
 ## Whether the gs_sim extension's GSSimBotMind can roam and find the nearest enemy (and [member native_roam] lets it).
@@ -270,16 +276,20 @@ func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out:
 		p.glance, _rng._counter, turn.prediction, turn.turn_smooth, turn.turn_rate)
 	if r.size() != 6:
 		return false
-	roams_native += 1
-	aim.yaw = r[0]
-	aim.pitch = r[1]
-	_rng._counter = int(r[2])
-	out.move = Vector2(r[3], r[4])
-	var passed := int(r[5])
-	_corners_passed(passed)
+	_roam_apply(r, 0, out)
 	if t:
-		GSBotClock.add(_clock, GSBotClock.A_TURN if passed < 0 else GSBotClock.A_WALK, t)
+		GSBotClock.add(_clock, GSBotClock.A_TURN if r[5] < 0.0 else GSBotClock.A_WALK, t)
 	return true
+
+
+## GSSimBotMind.roam's answer, from [param i] on in [param r], into the script's fields and the intent.
+func _roam_apply(r: PackedFloat64Array, i: int, out: GSBotIntent) -> void:
+	roams_native += 1
+	aim.yaw = r[i]
+	aim.pitch = r[i + 1]
+	_rng._counter = int(r[i + 2])
+	out.move = Vector2(r[i + 3], r[i + 4])
+	_corners_passed(int(r[i + 5]))
 
 
 ## Hands the mind the route when script has changed it, or forgotten its goal, since.

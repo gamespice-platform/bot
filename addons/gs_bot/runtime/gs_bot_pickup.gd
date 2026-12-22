@@ -116,6 +116,19 @@ func gain(me: GSBotContact, drop: Dictionary) -> float:
 	return g
 
 
+## Whether [method step] would look at nothing on the floor now and answer nothing to fetch, so a native think may skip it.
+func idle(now: float, p: GSBotProfile) -> bool:
+	if _plain < 0:
+		_plain = 1 if (get_script() as Script).get_base_script() == null else 0
+	return _plain == 1 and (p.pickup_weapons < 0.5 or (_goal == -1 and p.replan_every > 0.0 and now < _look_next))
+
+
+## What [method step] leaves behind when it was [method idle].
+func idled(now: float) -> void:
+	cancel()
+	_last = now
+
+
 func cancel() -> void:
 	_goal = -1
 	_pressed_at = -1.0

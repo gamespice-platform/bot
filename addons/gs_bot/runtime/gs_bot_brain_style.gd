@@ -63,9 +63,15 @@ func _style_lead_native(me: GSBotContact, world: GSBotWorld, now: float, dt: flo
 		r = _mind.style_lead(eye, me.position, aim.yaw, aim.pitch, now, dt, free, style._rng._counter,
 			turn.prediction, turn.turn_smooth, turn.turn_rate)
 		style.told(r[1], r[2], r[3])
-	var what := int(r[0])
-	if what == 0:
+	if int(r[0]) == 0:
 		return 0
+	_style_apply(me, world, eye, r, dt, out)
+	return 1
+
+
+## GSSimBotMind.style_lead's answer [param r], a phase that took this tick, into the aim and the intent.
+func _style_apply(me: GSBotContact, world: GSBotWorld, eye: Vector3, r: PackedFloat64Array, dt: float, out: GSBotIntent) -> void:
+	var what := int(r[0])
 	var state := STYLE_STATES[int(r[11])]
 	out.state = state
 	if what == S_WALK:
@@ -83,7 +89,6 @@ func _style_lead_native(me: GSBotContact, world: GSBotWorld, now: float, dt: flo
 		else:
 			out.crouch = r[10] > 0.0
 	_scene = &"flee" if state == &"cover" and (what == S_WALKED or what == S_WALK) else &"cover"
-	return 1
 
 
 ## The look of a phase whose legs script walked toward [param dir].
