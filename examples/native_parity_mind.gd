@@ -18,6 +18,7 @@ const FIELDS: Array[StringName] = [
 	&"_route", &"_route_rides", &"_route_goal",
 ]
 const AIM_FIELDS: Array[StringName] = [&"target_id", &"react_at", &"engaged_at", &"seen_at", &"last_seen_at", &"yaw", &"pitch"]
+const GOAL_FIELDS: Array[StringName] = [&"role", &"kind", &"dest", &"urgent", &"anchor", &"leash", &"face", &"_next", &"_free_until", &"_hold_until"]
 const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"throw", &"target_id", &"ride"]
 
 
@@ -47,7 +48,92 @@ static func run(stats: Dictionary) -> String:
 		return "no bot fought in GSSimBotMind.fight_act"
 	if GSBotBrain._calm_available() and int(stats["calm_acted"]) == 0:
 		return "no think acted natively in one call: %s" % stats
+	return _jobs(stats) if GSBotBrain._goal_available() else ""
+
+
+## Goals planned and ladders climbed by a native brain against a script one: flags and hills in every state, every role.
+static func _jobs(stats: Dictionary) -> String:
+	var dice := RandomNumberGenerator.new()
+	dice.seed = 172
+	stats["planned"] = 0
+	stats["climbed"] = 0
+	for id in range(1, 13):
+		var me := GSBotContact.make(id, Vector3.ZERO)
+		me.team = 1 + id % 2
+		var brains: Array[GSBotBrain] = [_brain(id, PRESETS[id % 4]), _brain(id, PRESETS[id % 4])]
+		brains[1].leave_native()
+		var world := _world([me], [false])
+		world.walkable_fn = func(at: Vector3) -> Vector3: return Vector3(at.x, 0.25, at.z) if at.x < 20.0 else Vector3.INF
+		world.objective = GSBotObjective.new()
+		world.objective.muster.enabled = id % 3 == 0
+		for t in 400:
+			_flags_move(dice, world.objective, me, t)
+			var why := _job(brains, me, world, float(t) * GSBotGoal.REPLAN, dice.randf() < 0.3)
+			if why != "":
+				return "job of bot %d, plan %d: %s" % [id, t, why]
+		for up: bool in [true, false]:
+			var ridden := _ride(brains, me, up, dice)
+			if ridden != "":
+				return "ladder of bot %d (up %s): %s" % [id, up, ridden]
+		stats["planned"] += brains[0].goals_native
+		stats["climbed"] += brains[0].climbs_native
+	if int(stats["planned"]) != 4800 or int(stats["climbed"]) != 24:
+		return "a job was not done natively: %s" % stats
 	return ""
+
+
+static func _flags_move(dice: RandomNumberGenerator, o: GSBotObjective, me: GSBotContact, t: int) -> void:
+	var homes: PackedVector3Array = [Vector3.ZERO, Vector3(-45, 0, 0), Vector3(45, 1, 5)]
+	if t % 20 == 0:
+		o.release(me.id)
+		var lean := Vector3.ZERO
+		lean[dice.randi_range(0, 2)] = 1.0
+		var _role := o.assign(me.id, me.team, GSBotProfile.new(), lean)
+	if t % 100 == 75:
+		o.clear_flags()
+		o.set_point(Vector3(5, 0, 5), 8.0, dice.randi_range(0, 2))
+	elif t % 100 < 75:
+		o.set_point(Vector3.INF, 0.0, 0)
+		for team in [1, 2]:
+			var state := dice.randi_range(0, 2)
+			var at := homes[team] if state == GSBotObjective.HOME else Vector3(dice.randf_range(-50.0, 50.0), 0.0, dice.randf_range(-20.0, 20.0))
+			var carrier := (me.id if team != me.team and dice.randf() < 0.3 else 99) if state == GSBotObjective.CARRIED else -1
+			o.set_flag(team, homes[team], at, carrier, state, homes[team])
+	me.position = Vector3(dice.randf_range(-50.0, 50.0), 0.0, dice.randf_range(-20.0, 20.0))
+
+
+static func _job(brains: Array[GSBotBrain], me: GSBotContact, world: GSBotWorld, now: float, hurt: bool) -> String:
+	if brains[1].goal.dest != Vector3.INF and hurt:
+		me.position = brains[1].goal.dest
+	for b in brains:
+		if hurt:
+			b._hurt_at = now - 0.5
+		b._plan_goal(me, world, b.settings.profile, now)
+	if brains[0]._rng._counter != brains[1]._rng._counter:
+		return "stream native %d script %d" % [brains[0]._rng._counter, brains[1]._rng._counter]
+	return _fields_differ(brains[0].goal, brains[1].goal, GOAL_FIELDS)
+
+
+static func _ride(brains: Array[GSBotBrain], me: GSBotContact, up: bool, dice: RandomNumberGenerator) -> String:
+	var ladder := {"box": AABB(Vector3(2, 0, 2), Vector3(1.5, 5, 0.2)), "to": Vector3(2.7, 5.0 if up else 0.0, 3.0 if up else 1.0)}
+	me.position = Vector3(2.4, 0.0 if up else 5.0, 1.6)
+	for b in brains:
+		b._now = 10.0
+		b._climb = GSBotClimb.begin(ladder, 10.0)
+		b._climb_begun()
+	for i in 700:
+		var outs: Array[GSBotIntent] = [GSBotIntent.new(), GSBotIntent.new()]
+		for k in 2:
+			brains[k]._climb_step(me, 10.0 + i * TICK, outs[k])
+		if (brains[0]._climb == null) != (brains[1]._climb == null):
+			return "ended on one side at step %d" % i
+		if brains[1]._climb == null:
+			return ""
+		var why := _fields_differ(outs[0], outs[1], INTENT_FIELDS)
+		if why != "":
+			return "step %d: %s" % [i, why]
+		me.position += Vector3(dice.randf_range(-0.05, 0.05), 0.05 if up else -0.05, dice.randf_range(-0.05, 0.05))
+	return "the ride never ended"
 
 
 static func _round(round_: int, stats: Dictionary) -> String:

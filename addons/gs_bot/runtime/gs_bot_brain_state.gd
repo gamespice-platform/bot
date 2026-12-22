@@ -448,6 +448,7 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 				GSBotClock.add(_clock, GSBotClock.Q_LADDER, t_ladder)
 			if not ladder.is_empty():
 				_climb = GSBotClimb.begin(ladder, _now)
+				_climb_begun()
 			elif ride >= 0:
 				_ride_reached = ride
 			_route_rides.remove_at(0)
@@ -491,14 +492,24 @@ func _climb_step(me: GSBotContact, now: float, out: GSBotIntent) -> void:
 	if r["done"]:
 		_end_climb()
 		return
-	if not is_nan(float(r["yaw"])):
-		aim.view_from(float(r["yaw"]), 0.0)
+	_climb_out(r["yaw"], r["move"], r["jump"], out)
+
+
+## One step of a ride as this tick's intent; [param yaw] NAN keeps the view.
+func _climb_out(yaw: float, move: Vector2, jump: bool, out: GSBotIntent) -> void:
+	if not is_nan(yaw):
+		aim.view_from(yaw, 0.0)
 	out.yaw = aim.yaw
 	out.pitch = 0.0
-	out.move = r["move"]
-	out.jump = r["jump"]
+	out.move = move
+	out.jump = jump
 	out.crouch = false
 	out.state = &"climb"
+
+
+## Called as a ride begins, for the native half (gs_bot_brain_goal.gd) to take it.
+func _climb_begun() -> void:
+	pass
 
 
 func _end_climb() -> void:

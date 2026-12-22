@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_fight.gd"
+extends "gs_bot_brain_goal.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -171,8 +171,7 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 		if phase_timers:
 			_clock.lap(2)
 		if world.objective != null and goal.due(now):
-			goal.threat_at = now if _visible else maxf(_hurt_at, _last_seen_at)
-			goal.plan(me, world.objective, world, p, _rng, now)
+			_plan_goal(me, world, p, now)
 	if phase_timers:
 		_clock.lap(3)
 	_act(me, seen, world, p, now, dt, out)
