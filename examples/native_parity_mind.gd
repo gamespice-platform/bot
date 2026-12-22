@@ -19,7 +19,8 @@ const FIELDS: Array[StringName] = [
 ]
 const AIM_FIELDS: Array[StringName] = [&"target_id", &"react_at", &"engaged_at", &"seen_at", &"last_seen_at", &"yaw", &"pitch", &"first_shot_at", &"first_shot_error"]
 const GOAL_FIELDS: Array[StringName] = [&"role", &"kind", &"dest", &"urgent", &"anchor", &"leash", &"face", &"_next", &"_free_until", &"_hold_until"]
-const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"walk", &"air_jump", &"throw", &"stranded", &"target_id", &"ride"]
+const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"walk", &"air_jump", &"throw", &"stranded", &"target_id", &"ride", &"use"]
+const PICKUP_FIELDS: Array[StringName] = [&"_goal", &"_noticed_at", &"_pressed_at", &"_last", &"_skip", &"_look_next"]
 
 
 ## An empty string when every think matched, else what differed; [param stats] gets the counts.
@@ -27,7 +28,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "routes", "rides", "whole"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "routes", "rides", "whole", "looks", "fetches"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -54,6 +55,10 @@ static func run(stats: Dictionary) -> String:
 		for key: String in ["routes", "rides"]:
 			if int(stats[key]) == 0:
 				return "no %s asked for by the mind: %s" % [key, stats]
+	if GSBotBrain._fetch_available() and GSBotBrain._body_available():
+		for key: String in ["looks", "fetches"]:
+			if int(stats[key]) == 0:
+				return "no floor %s natively: %s" % [key, stats]
 	return _jobs(stats) if GSBotBrain._goal_available() else ""
 
 
@@ -153,6 +158,9 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	var me: GSBotContact = all[4]
 	var wall := [false]
 	var worlds: Array[GSBotWorld] = [_world(all, wall), _world(all, wall)]
+	var floor_: Array[Dictionary] = []
+	for world in worlds:
+		world.drops_fn = func() -> Array: return floor_
 	var preset := PRESETS[round_ % PRESETS.size()]
 	var brains: Array[GSBotBrain] = [_brain(me.id, preset), _brain(me.id, preset)]
 	brains[1].leave_native()
@@ -162,6 +170,8 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	for t in THINKS:
 		now += TICK
 		wall[0] = t % 150 > 110
+		if t % 80 == 0:
+			_litter(dice, t, me, floor_)
 		_stir(dice, t, now, me, all, worlds, brains, stats)
 		var was := [brains[1]._visible, brains[1]._heard_at]
 		var sensed := brains[0].senses_native
@@ -172,6 +182,10 @@ static func _round(round_: int, stats: Dictionary) -> String:
 			# A silent fall back to script would compare script with script.
 			return "think %d: the native mind did not sense (held %s)" % [t, on_worker]
 		var why := _differs(brains[0], brains[1], n, s)
+		if why == "" and t % 37 == 0:  # now and then: it takes the errand back from the mind
+			for brain in brains:
+				brain.pickup._take()
+			why = _fields_differ(brains[0].pickup, brains[1].pickup, PICKUP_FIELDS)
 		if why != "":
 			return "(%s) think %d (held %s): %s" % [preset, t, on_worker, why]
 		stats["searched"] += 1 if s.state == &"search" else 0
@@ -195,6 +209,8 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	stats["whole"] += brains[0].bodies_native
 	stats["routes"] += brains[0].routes_native
 	stats["rides"] += brains[0].rides_native
+	stats["looks"] += brains[0].looks_native
+	stats["fetches"] += brains[0].fetches_native
 	return ""
 
 
@@ -256,6 +272,18 @@ static func _stir(dice: RandomNumberGenerator, t: int, now: float, me: GSBotCont
 			brains[k].settings.set_difficulty("hard")
 	stats["hurt"] += 1 if hit else 0
 	stats["blind"] += 1 if flash else 0
+
+
+## Other weapons on the floor about [param me], some within reach, and another loadout.
+static func _litter(dice: RandomNumberGenerator, t: int, me: GSBotContact, floor_: Array[Dictionary]) -> void:
+	floor_.clear()
+	for i in dice.randi_range(0, 4):
+		var reach := 0.8 if i == 0 else 9.0
+		floor_.append({
+			"id": t + i, "position": me.position + Vector3(dice.randf_range(-reach, reach), 0.0, dice.randf_range(-reach, reach)),
+			"slot": dice.randi_range(0, 2), "value": dice.randf_range(0.2, 1.0), "ammo": dice.randf(),
+		})
+	me.loadout = {1: {"value": dice.randf_range(0.0, 0.6), "ammo": dice.randf()}}
 
 
 ## Orders to go to a post and hold it, some urgent, some with no way to face, between spans of roaming free.

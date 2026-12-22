@@ -67,9 +67,9 @@ func _calm_ready(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> bool:
 
 
 ## GSSimBotMind.roam's mode for this think, -1 when script must roam: it picks a waypoint, asks for a route or looks
-## over the weapons on the floor.
-func _calm_mode(to: Vector3, p: GSBotProfile, now: float) -> int:
-	if to == Vector3.INF or not (goal.urgent or pickup.idle(now, p)):
+## over the weapons on the floor, unless the mind [param looks] itself.
+func _calm_mode(to: Vector3, p: GSBotProfile, now: float, looks: bool = false) -> int:
+	if to == Vector3.INF or not (looks or goal.urgent or pickup.idle(now, p)):
 		return -1
 	if goal.dest == Vector3.INF:
 		return G_WAYPOINT

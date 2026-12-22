@@ -35,6 +35,10 @@ var _look_next: float = -INF
 var clock: GSBotClock = null
 ## 1 when this is GSBotPickup itself (a subclass may override [method gain], which the native choice cannot see); -1 unknown.
 var _plain := -1
+# The GSSimBotMind that keeps the errand now, null while script does; and who it asks for, during a native think.
+var _held: Object = null
+var _me: GSBotContact = null
+var _world: GSBotWorld = null
 ## The plan [method step] hands back, refilled each think (the brain reads it at once and keeps nothing).
 var _plan: Dictionary = {"position": Vector3.ZERO, "use": false}  # perf-lint: allow untyped_array one plan per bot, made once
 
@@ -42,16 +46,15 @@ var _plan: Dictionary = {"position": Vector3.ZERO, "use": false}  # perf-lint: a
 ## The plan this tick: [code]{position, use}[/code], or empty when the bot has nothing to fetch. [param quiet] false (a fight, a sound, a hit) cancels it.
 ## [param mind] a GSSimBotMind with [code]pickup_choose[/code]: the choice is made natively over [method GSBotWorld.drop_table] (same drop to the bit); null, or no table this tick, in script.
 func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quiet: bool, mind: Object = null) -> Dictionary:
+	_take()
 	if now - _last > STALE:
 		cancel()
 	_last = now
 	if not quiet or p.pickup_weapons < 0.5 or world == null:
 		cancel()
 		return NONE
-	if _plain < 0:
-		_plain = 1 if (get_script() as Script).get_base_script() == null else 0
 	var t_drops := Time.get_ticks_usec() if GSBotClock.on else 0
-	var table: GSBotWorld.DropTable = world.drop_table() if mind != null and _plain == 1 else null
+	var table: GSBotWorld.DropTable = world.drop_table() if mind != null and plain() else null
 	var drops := world.drops() if table == null else _NO_DROPS
 	if t_drops:
 		GSBotClock.add(clock, GSBotClock.Q_DROPS, t_drops)
@@ -116,11 +119,75 @@ func gain(me: GSBotContact, drop: Dictionary) -> float:
 	return g
 
 
-## Whether [method step] would look at nothing on the floor now and answer nothing to fetch, so a native think may skip it.
-func idle(now: float, p: GSBotProfile) -> bool:
+## Whether this is GSBotPickup itself, so the native choice weighs a drop as [method gain] does.
+func plain() -> bool:
 	if _plain < 0:
 		_plain = 1 if (get_script() as Script).get_base_script() == null else 0
-	return _plain == 1 and (p.pickup_weapons < 0.5 or (_goal == -1 and p.replan_every > 0.0 and now < _look_next))
+	return _plain == 1
+
+
+## Hands the errand to [param mind] for a native think of [param me] in [param world].
+func _hand_to(mind: Object, me: GSBotContact, world: GSBotWorld) -> bool:
+	if _held != mind:
+		_take()
+		var marks := PackedFloat64Array()
+		marks.push_back(_noticed_at)
+		marks.push_back(_pressed_at)
+		marks.push_back(_last)
+		marks.push_back(_look_next)
+		var ids := PackedInt64Array()
+		var until := PackedFloat64Array()
+		for skipped: int in _skip:
+			ids.push_back(skipped)
+			until.push_back(float(_skip[skipped]))
+		if not mind.fetch_load(_goal, marks, ids, until):
+			return false
+		_held = mind
+	_me = me
+	_world = world
+	return true
+
+
+## Takes the errand back from the mind that has it.
+func _take() -> void:
+	if _held == null:
+		return
+	var mind := _held
+	_held = null
+	_goal = mind.fetch_goal()
+	var marks: PackedFloat64Array = mind.fetch_marks()
+	_noticed_at = marks[0]
+	_pressed_at = marks[1]
+	_last = marks[2]
+	_look_next = marks[3]
+	var ids: PackedInt64Array = mind.fetch_skips()
+	var until: PackedFloat64Array = mind.fetch_skips_until()
+	_skip.clear()
+	for i in ids.size():
+		_skip[ids[i]] = until[i]
+
+
+## What the mind asks when it chooses a weapon: the loadout's rows and the world's sight.
+func _asked() -> Array:  # perf-lint: allow untyped_array two unlike values, read by the native choice only
+	return [_loadout(_me), _world.sight_callable()]  # perf-lint: allow alloc once per choice of a weapon
+
+
+## The loadout's dictionary slots packed: slot, value, ammo.
+static func _loadout(me: GSBotContact) -> PackedFloat64Array:
+	var mine := PackedFloat64Array()
+	for slot: Variant in me.loadout:
+		var held: Variant = me.loadout[slot]
+		if slot is int and held is Dictionary:
+			mine.push_back(float(slot))
+			mine.push_back(float(held.get("value", 0.0)))
+			mine.push_back(float(held.get("ammo", 1.0)))
+	return mine
+
+
+## Whether [method step] would look at nothing on the floor now and answer nothing to fetch, so a native think may skip it.
+func idle(now: float, p: GSBotProfile) -> bool:
+	_take()
+	return plain() and (p.pickup_weapons < 0.5 or (_goal == -1 and p.replan_every > 0.0 and now < _look_next))
 
 
 ## What [method step] leaves behind when it was [method idle].
@@ -130,12 +197,14 @@ func idled(now: float) -> void:
 
 
 func cancel() -> void:
+	_take()
 	_goal = -1
 	_pressed_at = -1.0
 
 
 ## The weapon being fetched, or -1.
 func goal() -> int:
+	_take()
 	return _goal
 
 
@@ -176,19 +245,12 @@ func _choose(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, drops: Array,
 ## refused (the script then chooses). The loadout's dictionary slots and the skipped drops go packed; sight is
 ## [method GSBotWorld.sight_callable], asked for the drops and in the order the script asks.
 func _choose_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, table: GSBotWorld.DropTable, now: float, mind: Object) -> int:
-	var mine := PackedFloat64Array()
-	for slot: Variant in me.loadout:
-		var held: Variant = me.loadout[slot]
-		if slot is int and held is Dictionary:
-			mine.push_back(float(slot))
-			mine.push_back(float(held.get("value", 0.0)))
-			mine.push_back(float(held.get("ammo", 1.0)))
 	var skip_ids := PackedInt64Array()
 	var skip_until := PackedFloat64Array()
 	for id: int in _skip:
 		skip_ids.push_back(id)
 		skip_until.push_back(float(_skip[id]))
-	return int(mind.pickup_choose(table.ids, table.at, table.rows, mine, skip_ids, skip_until, me.position, me.eye(),
+	return int(mind.pickup_choose(table.ids, table.at, table.rows, _loadout(me), skip_ids, skip_until, me.position, me.eye(),
 			p.pickup_range, not (p.through_walls < 0.5), now, world.sight_callable()))
 
 

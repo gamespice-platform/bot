@@ -1,4 +1,4 @@
-extends "gs_bot_brain_walk.gd"
+extends "gs_bot_brain_fetch.gd"
 
 ## A whole think's choice, intent, tricks and unstick in one native call (GSSimBotMind.think_act), on what the mind keeps
 ## of the body between thinks: the engagement's rolls and marks, the strafe, the hesitation. Script answers what only the
@@ -45,6 +45,7 @@ const P_JUMP := 4
 const P_WALK := 8
 const P_AIR_JUMP := 16
 const P_THROW := 32
+const P_USE := 64
 ## What happened in it.
 const H_FIRST_SHOT := 1
 const H_BUSY := 2
@@ -52,7 +53,7 @@ const H_SEARCHED := 8
 const H_HEARD_OUT := 16
 ## Its states (the first is the goal's own kind when there is one) and scenes by number.
 const B_STATES: Array[StringName] = [&"roam", &"fight", &"retreat", &"cover", &"peek", &"sneak", &"reposition", &"vantage",
-		&"rush", &"search", &"listen"]
+		&"rush", &"search", &"listen", &"pickup"]
 const B_SCENES: Array[StringName] = [&"fight", &"close", &"chase", &"flee", &"roam", &"cover"]
 const S_SEARCH := 9
 const S_LISTEN := 10
@@ -197,7 +198,10 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 		var tethered := goal.urgent or goal.strays(me.position) or presses
 		if free:
 			to = _waypoint
-		mode = _calm_mode(to, p, now)
+		var looks := _fetch_ready(me, world, p)
+		if looks:
+			flags |= B_FETCH
+		mode = _calm_mode(to, p, now, looks)
 		if tethered:
 			flags |= C_TETHERED
 		if style.active:
@@ -242,8 +246,11 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 ## GSSimBotMind.think_act's answer [param r] into the script's fields and the intent.
 func _body_apply(me: GSBotContact, seen: GSBotContact, now: float, r: PackedFloat64Array, out: GSBotIntent) -> void:
 	var events := int(r[12])
-	if events & H_BUSY:
-		pickup.cancel()
+	if events & H_LOOKED:
+		looks_native += 1
+	elif events & H_BUSY:
+		if pickup._held != _mind:  # else the mind dropped its errand itself
+			pickup.cancel()
 	elif int(r[15]) == C_ROAMED and not goal.urgent:
 		pickup.idled(now)
 	if events & H_FIRST_SHOT:
@@ -267,6 +274,8 @@ func _body_apply(me: GSBotContact, seen: GSBotContact, now: float, r: PackedFloa
 		out.jump = buttons & P_JUMP != 0
 		out.walk = buttons & P_WALK != 0
 		out.air_jump = buttons & P_AIR_JUMP != 0
+		if buttons & P_USE:
+			out.use = true
 		if buttons & P_THROW:
 			out.throw = true
 			_grenade_ready = false
@@ -295,6 +304,9 @@ func _body_count(what: int, state: int, fought: bool, flags: int, t: int) -> voi
 		elif what == C_ROAMED:
 			roams_native += 1
 			part = GSBotClock.A_ROAM
+		elif what == C_FETCHED:
+			fetches_native += 1
+			part = GSBotClock.A_PICKUP
 	if t:
 		GSBotClock.add(_clock, part, t)
 
@@ -319,7 +331,9 @@ func _body_rest(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBo
 			return T_TRICKED
 		ST_ROAM:
 			var t := Time.get_ticks_usec() if GSBotClock.on else 0
+			_floor_looked = int(r[12]) & H_LOOKED != 0
 			_roam(me, world, p, now, dt, out)
+			_floor_looked = false
 			if t:
 				GSBotClock.add(_clock, GSBotClock.A_ROAM, t)
 		ST_STYLE_WALK:
