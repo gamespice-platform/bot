@@ -148,6 +148,13 @@ func _fight_native(me: GSBotContact, c: GSBotContact, eye: Vector3, speed: float
 	if r.size() < 15:
 		aim._demote()
 		return false
+	_fight_apply(me, c, r, out)
+	return true
+
+
+## Takes GSSimBotMind.fight's (and fight_act's) first 15 values: the view, the stream, the intent, the scene and the
+## strafe. Whether the bot backs off.
+func _fight_apply(me: GSBotContact, c: GSBotContact, r: PackedFloat64Array, out: GSBotIntent) -> bool:
 	aim.yaw = r[0]
 	aim.pitch = r[1]
 	aim.first_shot_at = r[2]
@@ -164,7 +171,7 @@ func _fight_native(me: GSBotContact, c: GSBotContact, eye: Vector3, speed: float
 	_strafe = r[12]
 	_strafe_until = r[13]
 	_strafe_eased = r[14]
-	return true
+	return retreat
 
 
 ## The native mind that holds the glance (_glance_next, _glance_until, _glance_off) between steers, or null: the

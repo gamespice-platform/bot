@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_calm.gd"
+extends "gs_bot_brain_fight.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -707,11 +707,10 @@ func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now
 # --- Doing ----------------------------------------------------------------------
 
 func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
+	if _fight_act(me, c, world, p, now, dt, out):
+		return
 	var eye := me.eye()
-	var t_proj := Time.get_ticks_usec() if GSBotClock.on else 0
-	var speed := world.projectile_speed(me) if world != null else 0.0
-	if t_proj:
-		GSBotClock.add(_clock, GSBotClock.Q_PROJECTILE, t_proj)
+	var speed := _shot_speed(me, world)
 	var flat := Vector2(c.position.x - me.position.x, c.position.z - me.position.z)
 	var dist := flat.length()
 	var retreat := _roll_cover and me.health < RETREAT_HEALTH
@@ -722,7 +721,7 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	# A standoff nobody wins, one target or several: the bot walks in instead of trading misses from one spot.
 	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
 	var carrying := goal.urgent and goal.dest != Vector3.INF
-	var pressing := not carrying and not retreat and goal.presses_on()  # the native mind has no goal: these stay on the script
+	var pressing := not carrying and not retreat and goal.presses_on()  # the older native step has no answer for these
 	if aim._n != null and not carrying and not pressing and not aim.aim_solver.is_valid() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
 		return
 	var _view := aim.track(eye, c.aim_point(), c.velocity, now, dt, speed)
