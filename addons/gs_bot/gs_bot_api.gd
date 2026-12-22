@@ -83,5 +83,6 @@ extends RefCounted
 # 66: GSBotBrain.native_sense (true by default: pain, sight and hearing in one GSSimBotMind.sense call where gs_sim has it) and senses_native; GSBotStyle.rev (bumped when the style's values are set again).
 # 67: GSBotBrain.native_recall (true by default: searching, listening and picking a waypoint in GSSimBotMind.recall and waypoint, where gs_sim has them and the brain senses natively), recalls_native and picks_native.
 # 68: GSBotBrain.native_roam (true by default: holding a goal's post and walking the route in one GSSimBotMind.roam call, and a hunt's nearest enemy in GSSimBotMind.nearest_enemy, where gs_sim has them), roams_native and corners_native.
-const LEVEL := 68
+# 69: GSBotBrain.native_style (true by default: a style's cover, peek, vantage and rush in GSSimBotMind.style_lead and style_after_fight, where gs_sim has them and the brain senses natively) and styles_native.
+const LEVEL := 69
 const OLDEST := 1

@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_memory.gd"
+extends "gs_bot_brain_style.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -221,7 +221,8 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 			GSBotClock.add(_clock, GSBotClock.A_FIGHT, t)
 		if style.active and not (goal.urgent or goal.presses_on()):
 			var t_style := Time.get_ticks_usec() if t else 0
-			style.after_fight(self, me, seen, world, now, dt, out)
+			if not _style_fight_native(me, seen, world, now, out):
+				style.after_fight(self, me, seen, world, now, dt, out)
 			if t_style:
 				GSBotClock.add(_clock, GSBotClock.A_STYLE, t_style)
 	elif style.active and _lead(me, world, now, dt, out, not tethered and goal.dest == Vector3.INF):
@@ -248,7 +249,8 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 ## [method GSBotStyle.lead], timed as ba_style.
 func _lead(me: GSBotContact, world: GSBotWorld, now: float, dt: float, out: GSBotIntent, free: bool) -> bool:
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var led := style.lead(self, me, world, now, dt, out, free)
+	var native := _style_lead_native(me, world, now, dt, out, free)
+	var led := native > 0 if native >= 0 else style.lead(self, me, world, now, dt, out, free)
 	if t:
 		GSBotClock.add(_clock, GSBotClock.A_STYLE, t)
 	return led

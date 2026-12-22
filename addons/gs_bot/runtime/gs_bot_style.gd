@@ -201,6 +201,12 @@ var _killed: bool = false
 var _sneak: bool = false
 var _hold_crouch: bool = false
 var _vantage_next: float = -INF
+## The mind (GSSimBotMind) that holds the phase and this engagement's values; null while script does.
+var _home: Object = null
+## The [member rev] the mind has the row of.
+var _home_rev: int = -1
+## The weapon class of [member klass] as the contact gives it: comparing it builds no String.
+var _held_name: StringName = &""
 
 
 func _init(id: int = 0) -> void:
@@ -217,10 +223,12 @@ func phase_name() -> String:
 
 ## Follows the weapon in hand and the settings; one compare a tick when nothing changed.
 func refresh(me: GSBotContact, settings: GSBotSettings) -> void:
-	var held := String(me.weapon_class)
 	var stamp := settings.style_stamp()
-	if held == klass and settings.revision == _settings_rev and stamp == _table_stamp:
+	if me.weapon_class == _held_name and settings.revision == _settings_rev and stamp == _table_stamp:
 		return
+	_come_back()
+	var held := String(me.weapon_class)
+	_held_name = me.weapon_class
 	var p := settings.profile
 	if not _rolled:
 		_roll_life(p.style_variety)
@@ -245,6 +253,7 @@ func refresh(me: GSBotContact, settings: GSBotSettings) -> void:
 ## A new life: perhaps a new style per class, and this life's jitter.
 func respawn(settings: GSBotSettings) -> void:
 	var p := settings.profile
+	_come_back()
 	_end()
 	_vantage_next = -INF
 	if p.style_variety > 0.0:
@@ -285,6 +294,9 @@ func _set_row(given: Dictionary, p: GSBotProfile) -> void:
 func engage() -> void:
 	if not active:
 		return
+	if _home != null:
+		_rng._counter = _home.style_engage(_rng._counter)
+		return
 	_exposed_since = -INF
 	_shots = 0
 	_flank = 0.0
@@ -296,8 +308,87 @@ func engage() -> void:
 
 ## The target went down: a peeker or camper may move on to another angle once nothing is in sight.
 func on_kill() -> void:
-	if active:
+	if active and _home != null:
+		_home.style_kill()
+	elif active:
 		_killed = true
+
+
+# The mind's copy
+
+## Hands the phase to [param mind] with the row it plays by, when it has not got them. False when it takes neither.
+func home_to(mind: Object) -> bool:
+	if _home != mind:
+		_come_back()
+		if not mind.style_load(_state_row(), _rng._key):
+			return false
+		_home = mind
+		_home_rev = -1
+	if _home_rev != rev:
+		if not mind.style_row(_play_row()):
+			_come_back()
+			return false
+		_home_rev = rev
+	return true
+
+
+## What the mind answered: the stream's [param counter], the phase, and a bit per phase begun.
+func told(counter: float, now_phase: float, begun: float) -> void:
+	_rng._counter = int(counter)
+	phase = int(now_phase)
+	var bits := int(begun)
+	if bits == 0:
+		return
+	for i in PHASE_NAMES.size():
+		if bits & (1 << i):
+			var key := PHASE_NAMES[i]
+			entered[key] = int(entered.get(key, 0)) + 1
+
+
+## Takes the phase back from the mind, before script reads or writes it.
+func _come_back() -> void:
+	if _home == null:
+		return
+	var s: PackedFloat64Array = _home.style_state()
+	_home = null
+	phase = int(s[0])
+	phase_until = s[1]
+	phase_since = s[2]
+	spot = Vector3(s[3], s[4], s[5])
+	peek_spot = Vector3(s[6], s[7], s[8])
+	threat = Vector3(s[9], s[10], s[11])
+	face = Vector3(s[12], s[13], s[14])
+	_exposed_since = s[15]
+	_shots = int(s[16])
+	_peek_len = s[17]
+	_flank = s[18]
+	_reload_hide = s[19] > 0.0
+	_killed = s[20] > 0.0
+	_sneak = s[21] > 0.0
+	_hold_crouch = s[22] > 0.0
+	_vantage_next = s[23]
+
+
+## The fields in GSSimBotMind.style_load's order.
+func _state_row() -> PackedFloat64Array:
+	return PackedFloat64Array([phase, phase_until, phase_since, spot.x, spot.y, spot.z, peek_spot.x, peek_spot.y, peek_spot.z,  # perf-lint: allow alloc only when script had the phase
+		threat.x, threat.y, threat.z, face.x, face.y, face.z, _exposed_since, _shots, _peek_len, _flank,
+		1.0 if _reload_hide else 0.0, 1.0 if _killed else 0.0, 1.0 if _sneak else 0.0, 1.0 if _hold_crouch else 0.0,
+		_vantage_next, _j_patience, _j_peek])
+
+
+## The row in GSSimBotMind.style_row's order.
+func _play_row() -> PackedFloat64Array:
+	var fight := 1.0 if row["fight"] == "peek" else (2.0 if row["fight"] == "rush" else 0.0)
+	var out := PackedFloat64Array([fight, 1.0 if row["roam"] == "camp" else 0.0])  # perf-lint: allow alloc only when the style changed
+	for key: String in ["peek", "hide", "patience"]:  # perf-lint: allow alloc only when the style changed
+		var pair: Variant = row[key]
+		var ranged := pair is Array and (pair as Array).size() == 2
+		out.append(float(pair[0]) if ranged else float(pair))
+		out.append(float(pair[1]) if ranged else NAN)
+	for key: String in ["reposition", "sneak", "flank", "cover_reload", "crouch"]:  # perf-lint: allow alloc only when the style changed
+		out.append(float(row[key]))
+	return out
 
 
 # Steering
@@ -306,6 +397,7 @@ func on_kill() -> void:
 # stays in memory for good (Godot 4.7).
 ## After the brain's fight: the style's own legs over the generic ones.
 func after_fight(b: RefCounted, me: GSBotContact, c: GSBotContact, world: GSBotWorld, now: float, dt: float, out: GSBotIntent) -> void:
+	_come_back()
 	var flat := Vector2(c.position.x - me.position.x, c.position.z - me.position.z)
 	var dist := flat.length()
 	if phase == HIDE:
@@ -345,6 +437,7 @@ func after_fight(b: RefCounted, me: GSBotContact, c: GSBotContact, world: GSBotW
 ## With nothing in sight: true when a phase takes this tick (the brain then skips its search,
 ## listen and roam). [param free] is false while an objective or a pickup has the bot.
 func lead(b: RefCounted, me: GSBotContact, world: GSBotWorld, now: float, dt: float, out: GSBotIntent, free: bool) -> bool:
+	_come_back()
 	_exposed_since = -INF
 	_shots = 0
 	if world == null:

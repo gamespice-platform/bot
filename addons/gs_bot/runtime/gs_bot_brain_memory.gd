@@ -64,6 +64,7 @@ var roams_native := 0
 var corners_native := 0
 # The mind that holds the route, and the packed bodies (null: the held ones) and time of the last native sense.
 var _road_mind: Object = null
+var _road_goal := Vector3.INF  # the goal it holds it for
 var _bodies: Object = null
 var _bodies_at := NAN
 # What the mind's rules were last built from; see _rules_sync.
@@ -262,10 +263,7 @@ func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out:
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	if _mind != _glance_held:
 		_glance_hand_to(_mind)
-	if _road_dirty or _mind != _road_mind:
-		_mind.road_load(_route_goal, _route, _route_rides)
-		_road_mind = _mind
-		_road_dirty = false
+	_road_sync()
 	var turn := aim.settings.profile
 	var mode := G_WAYPOINT if free else (G_URGENT if goal.urgent else G_POST)
 	var r: PackedFloat64Array = _mind.roam(mode, me.eye(), me.position, to, goal.face, aim.yaw, aim.pitch, now, dt,
@@ -278,14 +276,29 @@ func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out:
 	_rng._counter = int(r[2])
 	out.move = Vector2(r[3], r[4])
 	var passed := int(r[5])
-	if passed > 0:
-		# The mind has passed these corners already.
-		corners_native += passed
-		_route = _route.slice(passed)
-		_route_rides = _route_rides.slice(passed)
+	_corners_passed(passed)
 	if t:
 		GSBotClock.add(_clock, GSBotClock.A_TURN if passed < 0 else GSBotClock.A_WALK, t)
 	return true
+
+
+## Hands the mind the route when script has changed it, or forgotten its goal, since.
+func _road_sync() -> void:
+	if not _road_dirty and _mind == _road_mind and _route_goal == _road_goal:
+		return
+	_mind.road_load(_route_goal, _route, _route_rides)
+	_road_mind = _mind
+	_road_goal = _route_goal
+	_road_dirty = false
+
+
+## Drops the [param passed] corners the mind has passed already from the script's route.
+func _corners_passed(passed: int) -> void:
+	if passed <= 0:
+		return
+	corners_native += passed
+	_route = _route.slice(passed)
+	_route_rides = _route_rides.slice(passed)
 
 
 ## [method _nearest_enemy] among the bodies this think sensed natively, else in script.
