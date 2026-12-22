@@ -87,5 +87,6 @@ extends RefCounted
 # 70: GSBotBrain.native_calm (true by default: with nobody in sight, style, search, listen and roam chosen and done in one GSSimBotMind.act_calm call, where gs_sim has it and native_style, native_recall and native_roam are on), calms_native, calms_acted, GSBotPickup.idle and idled.
 # 71: GSBotBrain.native_fight (true by default: a fight, a carrier's and an attacker's included, in GSSimBotMind.fight_act with the profile and the standoff clock kept in the mind, where gs_sim has it), fights_native and fights_going.
 # 72: GSBotBrain.native_goal (true by default: a goal planned in GSSimBotMind.goal_plan and a ladder climbed in climb_step, where gs_sim has them), goals_native and climbs_native.
-const LEVEL := 72
+# 73: GSBotBrain.native_body (true by default: a whole think's choice, intent, tricks and unstick in one GSSimBotMind.think_act call on state the mind keeps, where gs_sim has it and the brain's other native switches are on) and bodies_native; GSBotTricks.take and count, GSBotUnstick.take.
+const LEVEL := 73
 const OLDEST := 1

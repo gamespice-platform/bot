@@ -31,6 +31,8 @@ const _SCENES := {&"close": 1, &"chase": 2, &"flee": 3, &"roam": 4, &"cover": 5}
 const _COUNT_KEYS: Array[StringName] = [&"slide", &"hop", &"wall", &"wall_jump", &"crouch", &"air_jump"]
 ## The mind holding this bot's trick state, or null while the script vars hold it.
 var _held: Object = null
+## GSSimBotMind.tricks_step's bit for a wall to look up.
+const R_PROBE := 8
 var _prof := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 
 ## How many of each the bot started, for describe() and a suite.
@@ -164,7 +166,12 @@ func _apply_native(mind: Object, me: GSBotContact, world: GSBotWorld, p: GSBotPr
 		bits |= 512
 	var r: int = mind.tricks_step(now, dt, up, yaw, out.yaw, me.health, me.velocity, out.move, rng._counter, bits, pr)
 	_prof = pr
-	if r & 8:
+	take(r, mind, me, world, rng, out)
+
+
+## GSSimBotMind.tricks_step's answer [param r] into the intent, with the wall it asks for looked up.
+func take(r: int, mind: Object, me: GSBotContact, world: GSBotWorld, rng: GSRandomStream, out: GSBotIntent) -> void:
+	if r & R_PROBE:
 		r = mind.tricks_wall(_find_wall(me, world, mind.tricks_heading()))
 	if r & 16:
 		out.move = mind.tricks_move()
@@ -172,6 +179,11 @@ func _apply_native(mind: Object, me: GSBotContact, world: GSBotWorld, p: GSBotPr
 	out.crouch = r & 2 != 0
 	out.air_jump = r & 4 != 0
 	rng._counter += r >> 32
+	count(r)
+
+
+## Adds the tricks counted in [param r], GSSimBotMind.tricks_step's answer.
+func count(r: int) -> void:
 	if r & 0xFFFFFF00:  # any counts
 		for i in 6:
 			var n := (r >> (8 + 4 * i)) & 15

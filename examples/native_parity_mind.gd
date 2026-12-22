@@ -17,9 +17,9 @@ const FIELDS: Array[StringName] = [
 	&"_roll_cover", &"_hesitate_until", &"_scene", &"_waypoint",
 	&"_route", &"_route_rides", &"_route_goal",
 ]
-const AIM_FIELDS: Array[StringName] = [&"target_id", &"react_at", &"engaged_at", &"seen_at", &"last_seen_at", &"yaw", &"pitch"]
+const AIM_FIELDS: Array[StringName] = [&"target_id", &"react_at", &"engaged_at", &"seen_at", &"last_seen_at", &"yaw", &"pitch", &"first_shot_at", &"first_shot_error"]
 const GOAL_FIELDS: Array[StringName] = [&"role", &"kind", &"dest", &"urgent", &"anchor", &"leash", &"face", &"_next", &"_free_until", &"_hold_until"]
-const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"throw", &"target_id", &"ride"]
+const INTENT_FIELDS: Array[StringName] = [&"state", &"yaw", &"pitch", &"move", &"fire", &"crouch", &"jump", &"walk", &"air_jump", &"throw", &"stranded", &"target_id", &"ride"]
 
 
 ## An empty string when every think matched, else what differed; [param stats] gets the counts.
@@ -27,7 +27,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened", "roamed", "cornered", "styled", "calm", "calm_acted", "fought", "fought_going", "whole"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -48,6 +48,8 @@ static func run(stats: Dictionary) -> String:
 		return "no bot fought in GSSimBotMind.fight_act"
 	if GSBotBrain._calm_available() and int(stats["calm_acted"]) == 0:
 		return "no think acted natively in one call: %s" % stats
+	if GSBotBrain._body_available() and int(stats["whole"]) == 0:
+		return "no whole think acted in GSSimBotMind.think_act: %s" % stats
 	return _jobs(stats) if GSBotBrain._goal_available() else ""
 
 
@@ -186,6 +188,7 @@ static func _round(round_: int, stats: Dictionary) -> String:
 	stats["cornered"] += brains[0].corners_native
 	stats["fought"] += brains[0].fights_native
 	stats["fought_going"] += brains[0].fights_going
+	stats["whole"] += brains[0].bodies_native
 	return ""
 
 

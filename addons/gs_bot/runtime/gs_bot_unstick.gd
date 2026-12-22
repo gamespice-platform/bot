@@ -115,7 +115,17 @@ func _nudge(position: Vector3, world: GSBotWorld) -> void:
 
 
 func _step_native(mind: Object, position: Vector3, pushing: bool, now: float, world: GSBotWorld, after: float) -> int:
-	var r: int = mind.unstick_step(position, pushing, now, world != null, after)
+	return take(mind.unstick_step(position, pushing, now, world != null, after), position, world)
+
+
+## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level.
+func take(r: int, position: Vector3, world: GSBotWorld) -> int:
+	jump = false
+	crouch = false
+	strafe = 0.0
+	replan = false
+	nudge_to = Vector3.INF
+	stranded = false
 	level = r >> 8
 	if r & 64:
 		total += 1

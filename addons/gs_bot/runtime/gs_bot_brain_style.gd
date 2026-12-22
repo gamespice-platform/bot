@@ -78,7 +78,7 @@ func _style_apply(me: GSBotContact, world: GSBotWorld, eye: Vector3, r: PackedFl
 		var dir := _toward(me, world, Vector3(r[12], r[13], r[14]))
 		_set_move(out, dir)
 		out.walk = r[9] > 0.0
-		_style_look(eye, dir, r, dt)
+		_style_look(eye, dir, int(r[15]), Vector3(r[16], r[17], r[18]), dt)
 	else:
 		aim.yaw = r[4]
 		aim.pitch = r[5]
@@ -92,10 +92,9 @@ func _style_apply(me: GSBotContact, world: GSBotWorld, eye: Vector3, r: PackedFl
 
 
 ## The look of a phase whose legs script walked toward [param dir].
-func _style_look(eye: Vector3, dir: Vector2, r: PackedFloat64Array, dt: float) -> void:
-	var kind := int(r[15])
+func _style_look(eye: Vector3, dir: Vector2, kind: int, point: Vector3, dt: float) -> void:
 	if kind == L_POINT:
-		var _v := aim.look_at_point(eye, Vector3(r[16], r[17], r[18]), dt)
+		var _v := aim.look_at_point(eye, point, dt)
 	elif kind == L_LEGS:
 		var _w := aim.look_at_point(eye, eye + Vector3(dir.x, 0.0, dir.y), dt)
 
@@ -129,18 +128,30 @@ func _style_fight_native(me: GSBotContact, c: GSBotContact, world: GSBotWorld, n
 		_scene = &"close"
 		return true
 	if what == S_HIDE or what == S_HIDE_RELOAD:
-		r = _style_hide(me, c, world, now)
-		GSLog.trace(CHANNEL, "bot takes cover", {"bot": id, "why": &"reload" if what == S_HIDE_RELOAD else &"peek", "style": style.label()})  # perf-lint: allow alloc once per cover taken
-	if int(r[0]) == S_WALKED:
-		out.move = Vector2(r[4], r[5])
-		_corners_passed(int(r[6]))
+		_style_cover(me, c, world, now, what == S_HIDE_RELOAD, out)
 	else:
-		_set_move(out, _toward(me, world, Vector3(r[7], r[8], r[9])))
+		_style_legs(me, world, r, out)
 	out.walk = false
 	out.crouch = false
 	out.state = &"cover"
 	_scene = &"flee"
 	return true
+
+
+## Takes cover from [param c] and walks there.
+func _style_cover(me: GSBotContact, c: GSBotContact, world: GSBotWorld, now: float, reload: bool, out: GSBotIntent) -> void:
+	var r := _style_hide(me, c, world, now)
+	GSLog.trace(CHANNEL, "bot takes cover", {"bot": id, "why": &"reload" if reload else &"peek", "style": style.label()})  # perf-lint: allow alloc once per cover taken
+	_style_legs(me, world, r, out)
+
+
+## The legs of style_after_fight's answer [param r]: walked in the mind, or toward the point in script.
+func _style_legs(me: GSBotContact, world: GSBotWorld, r: PackedFloat64Array, out: GSBotIntent) -> void:
+	if int(r[0]) == S_WALKED:
+		out.move = Vector2(r[4], r[5])
+		_corners_passed(int(r[6]))
+	else:
+		_set_move(out, _toward(me, world, Vector3(r[7], r[8], r[9])))
 
 
 ## [method GSBotStyle._hide] in the mind: style_after_fight's answer again, now with somewhere to go.

@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_goal.gd"
+extends "gs_bot_brain_body.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -104,6 +104,7 @@ func _init(p_id: int = 0, p_settings: GSBotSettings = null) -> void:
 
 ## Moves this brain wholly into script (aim, glance; no native perceive or sight cache from here on). [method par_ready] does this when gs_sim cannot think on workers.
 func leave_native() -> void:
+	_body_out()
 	aim._demote()
 	_glance_back()
 	_mind = null
@@ -148,8 +149,7 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 
 	aim.view_from(me.view_yaw, me.view_pitch)
 	style.refresh(me, settings)
-	aim.reach_k = style.reach_k
-	aim.burst_k = style.burst_k
+	_aim_styled()
 
 	if world != null:
 		world.prune_sight_blockers(now)
@@ -162,6 +162,7 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 		seen = _sensed
 		_sensed = null
 	else:
+		_body_out()
 		_notice_hurt(now)
 		seen = _perceive(me, all, world, p, now)
 	if phase_timers:
@@ -174,12 +175,16 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 			_plan_goal(me, world, p, now)
 	if phase_timers:
 		_clock.lap(3)
-	_act(me, seen, world, p, now, dt, out)
+	var did := _think_native(me, seen, world, p, now, dt, out)
+	if did == T_SCRIPT:
+		_body_out()
+		_act(me, seen, world, p, now, dt, out)
 	out.yaw = aim.yaw
 	out.pitch = aim.pitch
 	if phase_timers:
 		_clock.lap(4)
-	tricks.apply(me, world, p, _rng, _scene, _scene_up, aim.yaw, now, dt, out, _mind if _mind != null else aim._n)
+	if did < T_TRICKED:
+		tricks.apply(me, world, p, _rng, _scene, _scene_up, aim.yaw, now, dt, out, _mind if _mind != null else aim._n)
 	out.target_id = target_id if _visible else -1
 	if policy != null and _climb == null and _ride_reached < 0 and policy.active(p, id):
 		policy.apply(me, world, p, dt, out)
@@ -191,7 +196,7 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 	if _climb != null:
 		_climb_step(me, now, out)
 		_unstick.reset(me.position, now)
-	else:
+	elif did < T_DONE:
 		_free_if_stuck(me, world, now, out)
 	if phase_timers:
 		_clock.lap(6)
@@ -259,6 +264,7 @@ func _lead(me: GSBotContact, world: GSBotWorld, now: float, dt: float, out: GSBo
 
 func _dead(out: GSBotIntent) -> GSBotIntent:
 	_was_alive = false
+	_body_out()
 	_forget_target()
 	tricks.reset()
 	out.state = &"dead"
@@ -271,6 +277,7 @@ func _dead(out: GSBotIntent) -> GSBotIntent:
 # A respawn: a new life starts with no target, no plan and the view the spawn gave.
 func _respawned() -> void:
 	_was_alive = true
+	_body_out()
 	_forget_target()
 	_waypoint = Vector3.INF
 	_route_goal = Vector3.INF

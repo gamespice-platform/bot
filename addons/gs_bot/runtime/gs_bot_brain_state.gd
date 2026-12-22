@@ -468,6 +468,11 @@ func _free_if_stuck(me: GSBotContact, world: GSBotWorld, now: float, out: GSBotI
 	if _unstick.step(me.position, pushing, now, world, settings.profile.stranded_sec, _unstick_mind()) == 0:
 		_stranded_logged = false
 		return
+	_stuck_act(me, out)
+
+
+## What the unstick's step asks for, into the intent.
+func _stuck_act(me: GSBotContact, out: GSBotIntent) -> void:
 	if _unstick.stranded:
 		out.stranded = true
 		if not _stranded_logged:
