@@ -20,6 +20,9 @@ const STALE_MOVE := 3.0
 ## How close a pushing bot walks in, metres.
 const STALE_CLOSE := 3.0
 
+## [method _waypoint_native]'s answer when script must pick.
+const SCRIPT_PICK := Vector3(NAN, NAN, NAN)
+
 ## Seconds a bot that is not going after a sound or a lost target spends looking toward it.
 const GLANCE := 1.2
 
@@ -331,11 +334,19 @@ func _quiet(now: float, p: GSBotProfile) -> bool:
 	return not (last_noise > -INF and now - last_noise <= _hold_time(p, _chase_sound or _hurt_at >= _heard_at))
 
 
+## [method _pick_waypoint]'s choice in Rust; GSBotBrain overrides this ([member GSBotBrain.native_recall]). [constant SCRIPT_PICK]: pick in script.
+func _waypoint_native(_me: GSBotContact, _world: GSBotWorld, _p: GSBotProfile, _points: PackedVector3Array) -> Vector3:
+	return SCRIPT_PICK
+
+
 func _pick_waypoint(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> Vector3:
 	var t_way := Time.get_ticks_usec() if GSBotClock.on else 0
 	var points := world.waypoints() if world != null else PackedVector3Array()
 	if t_way:
 		GSBotClock.add(_clock, GSBotClock.Q_WAYPOINTS, t_way)
+	var picked := _waypoint_native(me, world, p, points)
+	if not is_nan(picked.x):
+		return picked
 	# The places over 3 m away, in _far's first n slots: it only grows, so a pick allocates nothing.
 	if _far.size() < points.size():
 		_far.resize(points.size())

@@ -211,7 +211,8 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 
 	_scene = &"roam"
 	_scene_up = 0.0
-	if seen != null or not _quiet(now, p):
+	var quiet := seen == null and _quiet(now, p)
+	if not quiet:
 		pickup.cancel()
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	if seen != null:
@@ -224,6 +225,8 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 			if t_style:
 				GSBotClock.add(_clock, GSBotClock.A_STYLE, t_style)
 	elif style.active and _lead(me, world, now, dt, out, not tethered and goal.dest == Vector3.INF):
+		pass
+	elif not tethered and not quiet and _recall(me, world, p, now, dt, out):
 		pass
 	elif not tethered and _last_seen_pos != Vector3.INF and now - _last_seen_at <= _hold_time(p, _peeking or _chase_lost):
 		t = Time.get_ticks_usec() if t else 0

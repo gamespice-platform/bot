@@ -9,6 +9,7 @@ const THINKS := 900
 const TICK := 1.0 / 30.0
 const BODIES := 12
 const PRESETS: Array[String] = ["easy", "medium", "hard", "nightmare"]
+const PLACES: PackedVector3Array = [Vector3(-30, 0, -30), Vector3(30, 0, -30), Vector3(0, 0, 0), Vector3(-30, 0, 30), Vector3(30, 0, 30)]
 const FIELDS: Array[StringName] = [
 	&"target_id", &"_visible", &"_blind_until", &"_hurt_pending_at", &"_hurt_pending_from", &"_hurt_at", &"_hurt_from",
 	&"_heard_seq", &"_heard_at", &"_heard_pos", &"_chase_sound", &"_last_seen_at", &"_last_seen_pos", &"_last_seen_vel",
@@ -24,7 +25,7 @@ static func run(stats: Dictionary) -> String:
 	if not GSBotBrain._sense_available() or not GSBotWorld.native_available():
 		stats["skipped"] = true
 		return ""
-	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind"]:
+	for key: String in ["sensed", "held", "seen", "lost", "heard", "hurt", "blind", "recalled", "picked", "searched", "listened"]:
 		stats[key] = 0
 	for round_ in ROUNDS:
 		var why := _round(round_, stats)
@@ -33,6 +34,10 @@ static func run(stats: Dictionary) -> String:
 	for key: String in ["seen", "lost", "heard", "hurt", "blind"]:
 		if int(stats[key]) < ROUNDS:
 			return "too little happened to compare the memory: %s" % stats
+	if GSBotBrain._recall_available():
+		for key: String in ["recalled", "picked", "searched", "listened"]:
+			if int(stats[key]) == 0:
+				return "no think %s natively: %s" % [key, stats]
 	return ""
 
 
@@ -68,6 +73,8 @@ static func _round(round_: int, stats: Dictionary) -> String:
 		var why := _differs(brains[0], brains[1], n, s)
 		if why != "":
 			return "(%s) think %d (held %s): %s" % [preset, t, on_worker, why]
+		stats["searched"] += 1 if s.state == &"search" else 0
+		stats["listened"] += 1 if s.state == &"listen" else 0
 		stats["held"] += 1 if on_worker else 0
 		stats["seen"] += 1 if brains[1]._visible and not was[0] else 0
 		stats["lost"] += 1 if was[0] and not brains[1]._visible else 0
@@ -75,12 +82,15 @@ static func _round(round_: int, stats: Dictionary) -> String:
 		me.view_yaw = s.yaw
 		me.view_pitch = s.pitch
 	stats["sensed"] += brains[0].senses_native
+	stats["recalled"] += brains[0].recalls_native
+	stats["picked"] += brains[0].picks_native
 	return ""
 
 
 static func _world(all: Array, wall: Array) -> GSBotWorld:
 	var world := GSBotWorld.new()
 	world.contacts_fn = func() -> Array: return all
+	world.waypoints_fn = func() -> PackedVector3Array: return PLACES
 	world.line_of_sight_fn = func(a: Vector3, b: Vector3) -> bool: return not wall[0] and a.distance_to(b) < 30.0
 	return world
 

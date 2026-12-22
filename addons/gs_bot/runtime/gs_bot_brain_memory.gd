@@ -8,6 +8,23 @@ extends "gs_bot_brain_native.gd"
 ## the separate calls or in script. The same choices and draws.
 static var native_sense := true
 static var _sense_known := -1
+## Whether brains with nobody in sight search, listen and pick waypoints in native calls on the mind's memory
+## (GSSimBotMind.recall, waypoint) when they can sense there; off, in script. The same choices and draws.
+static var native_recall := true
+static var _recall_known := -1
+
+## GSSimBotMind.recall's first value: what the bot does.
+const R_SEARCH := 1
+const R_LISTEN_WALK := 3
+## gs_sim_brain::recall::did's bits.
+const D_THROW := 1
+const D_SEARCHED := 2
+const D_HEARD_OUT := 4
+const D_LEGS := 8
+## GSSimBotMind.waypoint's first value.
+const W_NOWHERE := 0
+const W_KNOWN := 2
+const W_HUNT := 3
 
 ## gs_sim_brain::memory::event's bits, in [method _sense]'s answer.
 const E_HURT := 1
@@ -31,6 +48,9 @@ var _sensed: GSBotContact = null
 var _no_sounds := PackedFloat64Array()  # never written
 ## Thinks sensed natively, for a suite.
 var senses_native := 0
+## Searches and listens decided natively, and waypoints picked natively, for a suite.
+var recalls_native := 0
+var picks_native := 0
 # What the mind's rules were last built from; see _rules_sync.
 var _rules_settings: GSBotSettings = null
 var _rules_rev := -1
@@ -155,6 +175,72 @@ func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float
 	_last_seen_vel = c.velocity
 	_last_seen_at = now
 	_known_enemy = c.position
+
+
+## Whether the gs_sim extension's GSSimBotMind can search, listen and pick waypoints (and [member native_recall] lets it).
+static func _recall_available() -> bool:
+	if _recall_known < 0:
+		_recall_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"recall") else 0
+	return native_recall and _recall_known == 1
+
+
+## _search or _listen, whichever the memory calls for, in one call on the mind. False, with nothing changed, when it
+## calls for neither or the mind cannot; script then chooses.
+func _recall(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
+	if not _recall_available() or not _sense_can(world):
+		return false
+	var t := Time.get_ticks_usec() if GSBotClock.on else 0
+	if _mem_dirty:
+		_memory_push()
+	var r: PackedFloat64Array = _mind.recall(me.eye(), me.position, _last_seen_vel, aim.yaw, aim.pitch, now, dt, p.memory,
+		p.prediction, p.turn_smooth, p.turn_rate)
+	var what := int(r[0])
+	if what == 0:
+		return false
+	recalls_native += 1
+	var did := int(r[5])
+	aim.yaw = r[1]
+	aim.pitch = r[2]
+	if what == R_SEARCH:
+		out.state = &"search"
+		_scene = &"cover" if _peeking else &"chase"
+	else:
+		out.state = &"listen"
+		_scene = &"chase" if _chase_sound else &"cover"
+	# The mind's memory has these already.
+	if did & D_THROW:
+		out.throw = true
+		_grenade_ready = false
+	if did & D_SEARCHED:
+		_last_seen_pos = Vector3.INF
+	if did & D_HEARD_OUT:
+		_heard_at = -INF
+		_hurt_at = -INF
+	if did & D_LEGS:
+		out.move = Vector2(r[3], r[4])
+	elif what == R_LISTEN_WALK:
+		_set_move(out, _toward(me, world, Vector3(r[6], r[7], r[8])))
+	if t:
+		GSBotClock.add(_clock, GSBotClock.A_SEARCH if what == R_SEARCH else GSBotClock.A_LISTEN, t)
+	return true
+
+
+## [method _pick_waypoint]'s choice among [param points] in the mind; script looks up the nearest enemy for a hunt.
+func _waypoint_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, points: PackedVector3Array) -> Vector3:
+	if not _recall_available() or not _sense_can(world):
+		return SCRIPT_PICK
+	if _mem_dirty:
+		_memory_push()
+	var r: PackedFloat64Array = _mind.waypoint(points, me.position, p.map_knowledge, _rng._counter)
+	if int(r[0]) == W_HUNT:
+		r = _mind.waypoint_hunt(points, me.position, _nearest_enemy(me, world), int(r[1]))
+	picks_native += 1
+	_rng._counter = int(r[1])
+	if int(r[0]) == W_NOWHERE:
+		return Vector3.INF
+	if int(r[0]) == W_KNOWN:
+		_known_enemy = Vector3.INF
+	return Vector3(r[2], r[3], r[4])
 
 
 ## Hands the mind the profile and style values it senses with, when any may have changed.
