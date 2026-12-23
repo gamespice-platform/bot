@@ -38,6 +38,8 @@ A launch that is going to fall short is decided long before it falls: with a 96-
 
 **The neighbours and shells that hold entries are kept per cell (2026-11-13).** `nearest` opened up to 124 neighbour cells (and the coarse path up to 125 coarse cells) a call to find the few that hold entries; now the first call from a cell lists those, with their boxes, in the order they were opened (`_rings`, `_shells`, shared with `share_cache`), and every later call reads only the list: the same answer in the same order (`bot_selftest` compares it with a full scan). A veto stops trying actions once one reaches the goal (it scores `INF`, and only a higher score replaces the best). On game-fatal-contact's surf_ski_2 (`tools/soak.gd --sections 1 --seed 2`, identical rides): coarse lookups 324 to 262 us a call, policy 108 to 96 us, the whole pilot (`steer`) 19.0 to 18.0 s, 5%. The rest is the motor: about 60% of the pilot's time is `GSFpsSimulator.step` (GameSpice Player Controller), the next place to look.
 
+**The lookup runs in gs-sim where it is loaded.** `GSSimSurfCache` holds the entries and answers `nearest` in the script's order and precision, so it gives the same entry. `GSBotSurfPilot.native_cache = false`, or a subclass that overrides `nearest` or a helper of it, keeps the script lookup.
+
 **What did not work there.** A step budget shared across riders (one cap a tick for all forecasts and vetoes) delayed vetoes into rides that had already left, landed fewer and spent more steps in total; a hopeless streak shared across an edge's riders (skip vetoes on an edge whose recent vetoes all failed) saved 3% of steps with landing no better. Both were dropped.
 
 ## Riding while fighting

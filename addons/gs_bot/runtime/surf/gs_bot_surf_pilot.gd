@@ -97,7 +97,14 @@ func share_cache(other: GSBotSurfPilot) -> GSBotSurfPilot:
 	_shells = other._shells
 	_sparse = other._sparse
 	reference_yaw = other.reference_yaw
+	_index = other._index if _native_lookup() else null
 	return self
+
+
+func _stock_script() -> Script:
+	return GSBotSurfPilot
+
+
 ## Whether the ridden state has [code]is_grounded[/code]: -1 until asked, again after [method reset].
 var _grounded_api: int = -1
 

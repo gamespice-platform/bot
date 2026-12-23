@@ -46,6 +46,11 @@ const VETO_STEPS := 2000
 ## 192-tick forecast every tick was half a core (game-fatal-contact).
 const RESYNC_GAP := 16
 
+const CACHE_CLASS := &"GSSimSurfCache"
+const CACHE_HOOKS: PackedStringArray = ["nearest", "_scan", "_cell", "_coarse_cell", "_rings_of", "_shells_of"]
+
+## Whether [method nearest] is answered by gs-sim's GSSimSurfCache where gs_sim has it (the same entry; docs/surfing.md, "The pilot"). Read when a cache is loaded or shared.
+var native_cache: bool = true
 var entries: PackedFloat32Array = PackedFloat32Array()
 ## Per entry: the index one past the last entry of its ride.
 var _ride_end: PackedInt32Array = PackedInt32Array()
@@ -63,8 +68,20 @@ var _rings: Dictionary = {}
 var _shells: Dictionary = {}
 var _sparse: PackedInt32Array = PackedInt32Array()
 var reference_yaw: float = 0.0
+## The native lookup over [member entries], or null: the tables above answer.
+var _index: Object = null
 
 # The cache.
+
+
+## The class whose methods are the lookup's own: a subclass of it that overrides one keeps the script lookup.
+func _stock_script() -> Script:
+	return null  # GSBotSurfPilot's.
+
+
+func _native_lookup() -> bool:
+	return native_cache and ClassDB.class_exists(CACHE_CLASS) and not GSNativeHooks.overridden(self, _stock_script(), CACHE_HOOKS, "the surf cache lookup")
+
 
 ## Builds the lookup from [param data] (a cache file's ride entry): `entries` as rows of
 ## `[x, y, z, vx, vy, vz, action]` in units of [param metres_per_unit] metres, `lengths` (entries
@@ -121,6 +138,9 @@ func load_entries(rides: PackedFloat32Array, lengths: PackedInt32Array, yaw: flo
 			for dy in range(-2, 3):
 				for dz in range(-2, 3):
 					_near[key + Vector3i(dx, dy, dz)] = true
+	_index = ClassDB.instantiate(CACHE_CLASS) if _native_lookup() else null
+	if _index != null:
+		_index.load(entries)
 
 
 func size() -> int:
@@ -190,6 +210,8 @@ static func command_for(p_sim: Variant, action: int, state: Variant, reference: 
 func nearest(state: Variant) -> int:
 	var position: Vector3 = state.position
 	var velocity: Vector3 = state.velocity
+	if _index != null:
+		return _index.nearest(position, velocity)
 	_scan_best = -1
 	_scan_d = INF
 	var centre := _cell(position)
