@@ -8,6 +8,7 @@ const NATIVE_CLASS := &"GSSimNavJoin"
 const POLYGONS_PER_LOOK := 256
 const SLOTS_PER_LOOK := 4096
 const GRID_POLYGONS_PER_LOOK := 16
+const NATIVE_GRID_POLYGONS_PER_LOOK := 256
 
 enum Stage { FETCH, KEYS, EDGES, USES, ROOTS, GROUPS, SUMMARY, ISLANDS, GRID, DONE }
 
@@ -50,15 +51,19 @@ var _bounds: Array[AABB] = []
 var _seen := PackedByteArray()
 var _islands: Array[Dictionary] = []
 var _island_of := PackedInt32Array()
-var _grid: Dictionary = {}
+var _grid: Dictionary[Vector2i, PackedInt32Array] = {}
 ## Per polygon: its padded bounds ([member GSBotNav._poly_box]).
 var _box := PackedVector3Array()
+## Whether the grid is filed in the native index ([member GSBotNav._poly_index]) in place of _grid, and that index.
+var _native_grid := false
+var _index: Object = null
 
 
-func _init(of_mesh: NavigationMesh, of_generation: int, use_native: bool) -> void:
+func _init(of_mesh: NavigationMesh, of_generation: int, use_native: bool, native_grid: bool = false) -> void:
 	mesh = of_mesh
 	generation = of_generation
 	native = use_native
+	_native_grid = native_grid
 	_vertices = mesh.get_vertices()
 	_count = mesh.get_polygon_count()
 
@@ -286,6 +291,17 @@ func _make_islands() -> bool:
 
 ## [method GSBotNav._build_poly_grid], a slice at a time.
 func _grid_pass(until_usec: int) -> bool:
+	if _native_grid:
+		if _index == null:
+			_index = ClassDB.instantiate(&"GSSimNavPoly")
+			if not _index.begin(_vertices, polys, offsets):
+				_index = null
+				_native_grid = false
+		while _index != null:
+			if _index.file(NATIVE_GRID_POLYGONS_PER_LOOK):
+				return true
+			if _past(until_usec):
+				return false
 	if _box.size() != 2 * _count:
 		var _sized := _box.resize(2 * _count)
 	while _at < _count:
@@ -310,6 +326,7 @@ func _install(nav: Object) -> void:
 	nav.set(&"_poly_grid", _grid)
 	nav.set(&"_poly_grid_for", Vector2i(_vertices.size(), _count))
 	nav.set(&"_poly_box", _box)
+	nav.set(&"_poly_index", _index)
 	_vid = PackedInt32Array()
 	_slot_edge = PackedInt32Array()
 	_edge_owner = PackedInt32Array()
@@ -319,4 +336,5 @@ func _install(nav: Object) -> void:
 	_cursor = PackedInt32Array()
 	_islands = []
 	_grid = {}
+	_index = null
 	_box = PackedVector3Array()

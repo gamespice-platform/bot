@@ -106,12 +106,16 @@ const GSBotNavPrep := preload("gs_bot_nav_prep.gd")
 var _prep: GSBotNavPrep = null
 
 
+func _stock_script() -> Script:
+	return GSBotNav
+
+
 ## This bake's edge uses, islands and polygon grid, worked out from where the last call stopped; true when all are.
 func _prep_step(until_usec: int) -> bool:
 	if mesh == null:
 		return true
 	if _prep == null or not _prep.is_of(mesh, _generation):
-		_prep = GSBotNavPrep.new(mesh, _generation, native_join)
+		_prep = GSBotNavPrep.new(mesh, _generation, native_join, _native_polys())
 	return _prep.is_done() or _prep.step(self, until_usec)
 
 

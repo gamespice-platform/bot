@@ -1,6 +1,6 @@
-extends "gs_bot_nav_rides.gd"
+extends "gs_bot_nav_polys.gd"
 
-## [GSBotNav]'s bake, cache, routes and islands (ride edges in gs_bot_nav_rides.gd). Split out of gs_bot_nav.gd for file size;
+## [GSBotNav]'s bake, cache, routes and islands (ride edges in gs_bot_nav_rides.gd, the polygon queries in gs_bot_nav_polys.gd). Split out of gs_bot_nav.gd for file size;
 ## nothing outside the nav names this script.
 
 const CHANNEL := "gs.bot.nav"
@@ -10,9 +10,6 @@ const CHANNEL := "gs.bot.nav"
 ## cell: 0.4064 m at 0.175 bakes as 0.525 m. Finer costs bake time on a big map.
 const CELL := 0.175
 const CELL_HEIGHT := 0.1
-
-## The baked mesh, or null before [method bake].
-var mesh: NavigationMesh = null
 
 ## Boxes the next bake cuts out of the mesh, so no path ends inside one: a kill volume a bot would
 ## walk into. A box reaches [member avoid_body] metres below its floor too, since a body is hit by
@@ -74,13 +71,6 @@ var _region: RID = RID()
 ## Polygon index -> island, from [method islands]; empty until asked.
 var _island_of: PackedInt32Array = PackedInt32Array()
 var _islands: Array[Dictionary] = []
-## Polygon indices bucketed by [constant GSBotNavGeometry.ISLAND_CELL] cell over their bounds, built the first time [method polygon_at] asks.
-var _poly_grid: Dictionary = {}
-var _poly_grid_for := Vector2i.ZERO
-## Per polygon i: its padded bounds' low (2i) and high (2i + 1) corners, built with [member _poly_grid] (empty: no bounds reject).
-var _poly_box := PackedVector3Array()
-## [method snap] answers from the polygon grid when it can; false asks the navigation server every time.
-var grid_snap: bool = true
 ## Island -> per island 1 when rides (any number of them) reach it, built with [member _ride_graph]: [method joined] is a lookup.
 var _ride_reach: Dictionary[int, PackedByteArray] = {}
 ## The mesh and generation the rides' "islands" ([method resolve_rides]) were found on.
@@ -239,8 +229,7 @@ func _set_up(root: Node3D, agent: Dictionary, mask: int, bodies: Array) -> GSRes
 	tiles_used = 0
 	tile_used = 0.0
 	mesh = NavigationMesh.new()
-	_poly_grid.clear()
-	_poly_box = PackedVector3Array()
+	_poly_drop()
 	var merge_scale := float(agent.get("merge_scale", 0.0))
 	if merge_scale != 0.0 and (merge_scale < MERGE_SCALE_MIN or merge_scale > MERGE_SCALE_MAX):
 		return GSResult.fail(GSError.CODE_INVALID, "the bake's merge_scale %s is outside the engine's %s to %s (0 for its default)" % [
@@ -444,53 +433,9 @@ func closest(at: Vector3) -> Vector3:
 	return snap(at)
 
 
-## The nearest point on the mesh to [param at]: from the polygon grid's bucket when the mesh lies within a metre of it (the answer is the server's), else from [method NavigationServer3D.map_get_closest_point], which walks every polygon (5-6 ms on a 50k-polygon map).
-## Reads the grid only once [GSBotNavPrep] or [method polygon_at] built it; never builds.
-func snap(at: Vector3) -> Vector3:
-	var near := snap_within_metre(at)
-	if near != Vector3.INF:
-		return near
-	return NavigationServer3D.map_get_closest_point(_map, at)
-
-
-## [method snap] for a caller that only wants the mesh within a metre of [param at]: [constant Vector3.INF] when
-## the polygon grid is built and holds nothing that near (exact: the grid is padded by a metre), and the server's
-## answer only when there is no grid to ask (or [member grid_snap] is off).
-func snap_within_metre(at: Vector3) -> Vector3:
-	if grid_snap and mesh != null and not _poly_grid.is_empty():
-		var vertices := mesh.get_vertices()
-		if _poly_grid_for == Vector2i(vertices.size(), mesh.get_polygon_count()):
-			return _grid_closest(at, vertices)
-	var near := NavigationServer3D.map_get_closest_point(_map, at)
-	return near if near.distance_squared_to(at) < 1.0 else Vector3.INF
-
-
 ## The physics space of the world last baked in, or null (never baked, or that world is gone).
 func _space() -> PhysicsDirectSpaceState3D:
 	return _space_state
-
-
-## The nearest point of the polygons in [param at]'s grid bucket when closer than a metre, else [constant Vector3.INF].
-func _grid_closest(at: Vector3, vertices: PackedVector3Array) -> Vector3:
-	var bucket: Variant = _poly_grid.get(Vector2i(floori(at.x / GSBotNavGeometry.ISLAND_CELL), floori(at.z / GSBotNavGeometry.ISLAND_CELL)))
-	if bucket == null:
-		return Vector3.INF
-	var best := Vector3.INF
-	var best_d := 1.0
-	var bounded := _poly_box.size() == 2 * mesh.get_polygon_count()
-	for i: int in bucket:
-		# the bounds are no further than any point of the polygon: bounds no nearer than the best can't win
-		if bounded and (_poly_box[2 * i] - at).max(at - _poly_box[2 * i + 1]).max(Vector3.ZERO).length_squared() >= best_d:
-			continue
-		var polygon := mesh.get_polygon(i)
-		var a := vertices[polygon[0]]
-		for k in range(1, polygon.size() - 1):
-			var on := GSBotNavGeometry.closest_on_triangle(at, a, vertices[polygon[k]], vertices[polygon[k + 1]])
-			var d := on.distance_squared_to(at)
-			if d < best_d:
-				best_d = d
-				best = on
-	return best
 
 
 ## A point on the mesh, drawn from [param stream] weighted by area.
@@ -538,8 +483,7 @@ func clear() -> void:
 	_unlink_all()
 	_island_of = PackedInt32Array()
 	_islands.clear()
-	_poly_grid.clear()
-	_poly_box = PackedVector3Array()
+	_poly_drop()
 	_ride_graph = null
 	if _region.is_valid():
 		NavigationServer3D.free_rid(_region)
@@ -720,63 +664,6 @@ func resolve_rides(until_usec: int) -> bool:
 		ride["islands"] = Vector2i(island_at(snap(ride["from"]), 1.0), island_at(snap(ride["to"]), 1.0))
 		found += 1
 	return true
-
-
-## The index of the polygon under [param at] (within [param reach] metres up or down, and inside
-## its outline seen from above), or -1. Uses a polygon grid built on first call, cheap
-## enough per tick; the grid is padded by a metre, so keep [param reach] near that.
-func polygon_at(at: Vector3, reach: float = 1.0) -> int:
-	if mesh == null:
-		return -1
-	var vertices := mesh.get_vertices()
-	_poly_grid_ready(vertices)
-	var best := -1
-	var best_dy := INF
-	var bucket: Variant = _poly_grid.get(Vector2i(floori(at.x / GSBotNavGeometry.ISLAND_CELL), floori(at.z / GSBotNavGeometry.ISLAND_CELL)))
-	if bucket == null:
-		return -1
-	var bounded := _poly_box.size() == 2 * mesh.get_polygon_count()
-	for i: int in bucket:
-		if bounded:
-			# height_in's answers lie within the padded bounds: a point outside them, or past reach up or down, misses
-			var lo := _poly_box[2 * i]
-			var hi := _poly_box[2 * i + 1]
-			if at.x < lo.x or at.x > hi.x or at.z < lo.z or at.z > hi.z or at.y < lo.y - reach or at.y > hi.y + reach:
-				continue
-		var polygon := mesh.get_polygon(i)
-		for k in range(1, polygon.size() - 1):
-			var a := vertices[polygon[0]]
-			var b := vertices[polygon[k]]
-			var c := vertices[polygon[k + 1]]
-			var height := GSBotNavGeometry.height_in(at, a, b, c)
-			if is_nan(height):
-				continue
-			var dy := absf(at.y - height)
-			if dy <= reach and dy < best_dy:
-				best_dy = dy
-				best = i
-	return best
-
-
-func _poly_grid_ready(vertices: PackedVector3Array) -> void:
-	if _poly_grid.is_empty() or _poly_grid_for != Vector2i(vertices.size(), mesh.get_polygon_count()):
-		_build_poly_grid(vertices)
-
-
-func _build_poly_grid(vertices: PackedVector3Array) -> void:
-	_poly_grid.clear()
-	_poly_grid_for = Vector2i(vertices.size(), mesh.get_polygon_count())
-	_poly_box = PackedVector3Array()
-	var _sized := _poly_box.resize(2 * mesh.get_polygon_count())
-	for i in range(mesh.get_polygon_count()):
-		var lo := Vector3.INF
-		var hi := -Vector3.INF
-		for index in mesh.get_polygon(i):
-			lo = lo.min(vertices[index])
-			hi = hi.max(vertices[index])
-		var pad := GSBotNavGeometry.grid_polygon(_poly_grid, i, lo, hi)
-		_poly_box[2 * i] = lo - pad
-		_poly_box[2 * i + 1] = hi + pad
 
 
 func describe() -> Dictionary:

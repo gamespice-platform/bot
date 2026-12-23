@@ -33,9 +33,8 @@ static func _uses_by_strings(mesh: NavigationMesh) -> PackedInt32Array:
 	return uses
 
 
-## polygon_at and snap_within_metre answer the same with the grid's bounds reject as testing every polygon of the
-## bucket: over a lattice of points on, beside, above and below the floors, and points on their very edges.
-func _check_bounds_reject(nav: GSBotNav) -> void:
+## A lattice of points on, beside, above and below [param nav]'s floors, and points on their very edges.
+static func _query_points(nav: GSBotNav) -> Array[Vector3]:
 	var points: Array[Vector3] = []
 	for x in range(-8, 50):
 		for z in range(-20, 18):
@@ -46,10 +45,55 @@ func _check_bounds_reject(nav: GSBotNav) -> void:
 		for index in nav.mesh.get_polygon(i):
 			points.append(vertices[index])
 			points.append(vertices[index] + Vector3(0.002, 0.5, -0.002))
-	var box := nav._poly_box
-	var bounded: Array = []
+	return points
+
+
+static func _query_answers(nav: GSBotNav, points: Array[Vector3]) -> Array:
+	var out: Array = []
 	for at in points:
-		bounded.append([nav.polygon_at(at, 1.0), nav.polygon_at(at, 0.25), nav.snap_within_metre(at)])
+		out.append([nav.polygon_at(at, 1.0), nav.polygon_at(at, 0.25), nav.snap_within_metre(at)])
+	return out
+
+
+class OwnQueries extends GSBotNav:
+	func polygon_at(at: Vector3, reach: float = 1.0) -> int:
+		return super(at, reach)
+
+
+## The native index, filed by the prep in slices or in one go, answers as the script grid does; a subclass with its
+## own query stays on the script grid.
+func _check_native_queries(nav: GSBotNav) -> void:
+	if not ClassDB.class_exists(GSBotNav.POLY_CLASS):
+		_check(true, "native queries: GSSimNavPoly not loaded here (gs-sim's selftest compares it)", "")
+		_check(true, "native queries: an override has nothing to keep off here", "")
+		return
+	nav.native_queries = false
+	nav._build_poly_grid(nav.mesh.get_vertices())
+	var points := _query_points(nav)
+	var script := _query_answers(nav, points)
+	var on_script := nav._poly_index == null and not nav._poly_grid.is_empty()
+	nav.native_queries = true
+	nav._build_poly_grid(nav.mesh.get_vertices())
+	var whole := nav._poly_index != null and nav._poly_grid.is_empty() and _query_answers(nav, points) == script
+	nav._poly_drop()
+	var prep := NavPrep.new(nav.mesh, nav._generation, false, true)
+	while not prep.step(nav, Time.get_ticks_usec() + 1):
+		pass
+	var sliced := nav._poly_index != null and nav._poly_grid.is_empty() and _query_answers(nav, points) == script
+	_check(on_script and whole and sliced, "native queries: the script grid's polygon and nearest point, filed whole or in slices",
+		"script %s, whole %s, sliced %s over %d points" % [on_script, whole, sliced, points.size()])
+	var own := OwnQueries.new()
+	own.mesh = nav.mesh
+	own._build_poly_grid(nav.mesh.get_vertices())
+	_check(own._poly_index == null and not own._poly_grid.is_empty(), "native queries: a subclass with its own polygon_at stays on script", "")
+
+
+## polygon_at and snap_within_metre answer the same with the grid's bounds reject as testing every polygon of the
+## bucket: over a lattice of points on, beside, above and below the floors, and points on their very edges.
+func _check_bounds_reject(nav: GSBotNav) -> void:
+	var points := _query_points(nav)
+	var box := nav._poly_box
+	var bounded := _query_answers(nav, points)
 	nav._poly_box = PackedVector3Array()
 	var differ := 0
 	var hits := 0
@@ -74,6 +118,7 @@ func _test_join_prep() -> void:
 			Vector3(40.0, 0.0, 0.0)], Vector3(10.0, 0.0, 10.0))
 	var agent := {"radius": 0.35, "height": 1.0, "climb": 0.4}
 	var nav := GSBotNav.new()
+	nav.native_queries = false
 	var baked := nav.bake(made[0], agent, 0, [made[1]]).ok
 	var ran: Array = _prep_sliced(nav, false)
 	var prep: RefCounted = ran[0]
@@ -102,12 +147,14 @@ func _test_join_prep() -> void:
 			and nav._islands == whole_islands, "native: the script's edge sides, roots and islands", "%s vs %s" % [native.get("roots"), prep.get("roots")])
 	else:
 		_check(true, "native: GSSimNavJoin not loaded here (gs-sim's selftest and the games compare it)", "")
+	_check_native_queries(nav)
 	# The budgeted join and the script-only join add the very edges the unbudgeted native-or-not join does.
 	var whole := GSBotNav.new()
 	var budgeted := GSBotNav.new()
 	var _b := whole.bake(made[0], agent, 0, [made[1]]).ok and budgeted.bake(made[0], agent, 0, [made[1]]).ok
 	var at_once := GSBotLinks.new().join(whole)
 	budgeted.native_join = false
+	budgeted.native_queries = false
 	var links := GSBotLinks.new()
 	links.slice_usec = 1
 	var calls := 1
