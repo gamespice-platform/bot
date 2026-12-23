@@ -476,6 +476,9 @@ func walkable_near(at: Vector3) -> Vector3:
 
 func waypoints() -> PackedVector3Array:
 	var out := waypoints_fn.call() if waypoints_fn.is_valid() else PackedVector3Array()  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
+	if extra_waypoints.is_empty():
+		return out
+	out = out.duplicate()  # perf-lint: allow alloc once per waypoint pick; the hook may have handed over the game's own list
 	out.append_array(extra_waypoints)
 	return out
 

@@ -58,7 +58,19 @@ func _walk_fight(brain: GSBotBrain, me: GSBotContact, world: GSBotWorld, seconds
 		t += TICK
 
 
+## A game that keeps its places in a list and hands that same list over at every ask.
+func _test_waypoints_kept() -> void:
+	var kept := {"places": PackedVector3Array([Vector3(1.0, 0.0, 0.0)])}
+	var listed := GSBotWorld.new()
+	listed.waypoints_fn = func() -> PackedVector3Array: return kept["places"]
+	listed.extra_waypoints = PackedVector3Array([Vector3(2.0, 0.0, 0.0)])
+	var _first := listed.waypoints()
+	_check(listed.waypoints().size() == 2 and kept["places"].size() == 1, "asking for the waypoints leaves the game's own list alone",
+			"%d asked, %d kept" % [listed.waypoints().size(), kept["places"].size()])
+
+
 func _test_style_play() -> void:
+	_test_waypoints_kept()
 	_section("styles: bots differ, a sniper peeks and hides, a shotgun rushes, no style is the generic bot")
 	# Twenty-four snipers off the built-in table.
 	var labels := {}

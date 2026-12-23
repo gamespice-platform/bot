@@ -238,6 +238,8 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 		io[3] = style._rng._counter
 	_body_io = io
 	bodies_native += 1
+	if seen != null:
+		_standoff(me.position, now)
 	_body_apply(me, seen, now, r, out)
 	_body_count(int(r[15]), int(r[6]), seen != null, flags, t)
 	return _body_rest(me, seen, world, p, now, dt, r, out)

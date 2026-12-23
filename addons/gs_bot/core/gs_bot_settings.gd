@@ -50,6 +50,7 @@ var profile: GSBotProfile = GSBotProfile.preset(GSBotProfile.DEFAULT_PRESET)
 var overrides: Dictionary = {}
 
 ## Bumped on every change. A brain compares it rather than connecting a signal per bot.
+## A field written straight on [member profile] does not count: the native mind keeps the old value until this moves, so write through this class or before the first think.
 var revision: int = 0
 
 ## The cvar objects [method bind_cvars] made, name -> object, so a preset can write them.

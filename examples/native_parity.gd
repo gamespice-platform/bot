@@ -12,6 +12,7 @@ const DropsParity := preload("res://examples/native_parity_drops.gd")
 const UnstickParity := preload("res://examples/native_parity_unstick.gd")
 const FinishParity := preload("res://examples/native_parity_finish.gd")
 const MindParity := preload("res://examples/native_parity_mind.gd")
+const FallbackParity := preload("res://examples/native_parity_fallback.gd")
 const TICK := 1.0 / 30.0
 const ROUNDS := 12
 const SECONDS := 14.0
@@ -84,6 +85,9 @@ func _run() -> void:
 	var mind_stats := {}
 	if _failed == "":
 		_failed = MindParity.run(mind_stats)
+	var fallback_stats := {}
+	if _failed == "":
+		_failed = FallbackParity.run(fallback_stats)
 	if _failed != "":
 		print("native parity: FAIL ", _failed)
 		get_tree().quit(1)

@@ -720,10 +720,7 @@ func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfil
 	var flat := Vector2(c.position.x - me.position.x, c.position.z - me.position.z)
 	var dist := flat.length()
 	var retreat := _roll_cover and me.health < RETREAT_HEALTH
-	if now - _fight_last > 2.0 or me.position.distance_to(_fight_spot) > STALE_MOVE:
-		_fight_spot = me.position
-		_fight_since = now
-	_fight_last = now
+	_standoff(me.position, now)
 	# A standoff nobody wins, one target or several: the bot walks in instead of trading misses from one spot.
 	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
 	var carrying := goal.urgent and goal.dest != Vector3.INF
