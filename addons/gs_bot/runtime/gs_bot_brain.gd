@@ -182,10 +182,6 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 	return _finish(me, world, p, now, dt, did, out)
 
 
-func _stock_script() -> Script:
-	return GSBotBrain as Script
-
-
 func _clock_fold() -> void:
 	_clock.fold(phase_us, phase_calls)
 

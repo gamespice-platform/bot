@@ -71,6 +71,7 @@ func _test_policy() -> void:
 
 	_test_policy_on(s, pol)
 	_done()
+	_test_batch_stock()
 
 
 ## The rest of [method _test_policy]: with the policy on, the net drives the bot, held to the turn rate, and only a share of the bots.
@@ -130,3 +131,20 @@ func _test_policy_on(s: GSBotSettings, pol: GSBotPolicy) -> void:
 		drawn += 1 if pol.active(s.profile, bot_id) else 0
 	_check(drawn > 70 and drawn < 130, "bot_policy 0.5 drives about half the bots", str(drawn))
 	_check(pol.active(s.profile, 7) == pol.active(s.profile, 7), "which bots is fixed")
+
+
+## Which brains [GSBotThinkAll] may take: the stock one and a subclass that keeps its think, not one with its own.
+func _test_batch_stock() -> void:
+	_section("the batched think tells a stock brain from one with a think of its own")
+	var plain := GDScript.new()
+	plain.source_code = "extends GSBotBrain\n"
+	var own := GDScript.new()
+	own.source_code = "extends GSBotBrain\nfunc _hear(_me: GSBotContact, _all: Array, _world: GSBotWorld, _p: GSBotProfile, _now: float) -> void:\n\tpass\n"
+	_check(plain.reload() == OK and own.reload() == OK, "both subclasses compile")
+	var stock: Script = GSBotBrain.new()._stock_script()
+	_check(stock != null and stock.get_global_name() == &"GSBotBrain", "a brain finds GSBotBrain's script")
+	for script: GDScript in [plain, own]:
+		var brain: GSBotBrain = script.new()
+		var hooked := GSNativeHooks.overridden(brain, brain._stock_script(), GSBotBrain.HOOKS, "the batched bot think")
+		_check(brain._stock_script() == stock and hooked == (script == own), "a subclass is hooked only by a method of its own")
+	_done()

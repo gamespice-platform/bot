@@ -15,7 +15,7 @@ var _native_ran := false
 
 ## Sections entered against sections that ran to their last line. A runtime error inside a
 ## section aborts that function and nothing says so.
-const SECTIONS := 76
+const SECTIONS := 77
 
 
 ## Sight rays the crowd's world answered in the last [method _crowd_intents].

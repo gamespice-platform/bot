@@ -36,9 +36,16 @@ func _act(_me: GSBotContact, _seen: GSBotContact, _world: GSBotWorld, _p: GSBotP
 	pass  # GSBotBrain's.
 
 
-## The stock brain's script, which this file cannot name: it is one of its ancestors.
+## GSBotBrain's script, found up the chain as the one built on this file. GSBotBrain must not hand over its own name
+## instead: a class naming itself as a value made Godot keep 15 MB more of parsed scripts in a game (Fatal Contact).
 func _stock_script() -> Script:
-	return null  # GSBotBrain's.
+	var script: Script = get_script()
+	while script != null:
+		var base := script.get_base_script()
+		if base != null and base.resource_path.get_file() == "gs_bot_brain_batch.gd":
+			break
+		script = base
+	return script
 
 
 ## Adds this brain's clock to the totals, which are GSBotBrain's statics.
