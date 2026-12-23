@@ -103,6 +103,12 @@ Routing and roaming (about 4 to 5 ms of `srv_bots` at 32 bots) stay in script on
 
 `GSBotScheduleColumns` keeps each bot's think schedule as packed columns, one row per bot in the order the game hands its bots in: `every` (the ticks a think covers when the bot may coast through them, 0 when it may not), `last_think` (the tick of that think) and `view` (the coast's from and to views, four floats a row). The game writes a row when a bot thinks (`set_row`) and blanks it when the bot takes any other path (`clear_row`). `gate(tick)` answers which rows coast this tick and the view each holds, as `row, yaw, pitch` triples in `coasting`, in one native call (`GSSimBotSchedule.gate`) when the library has it and `GSBotScheduleColumns.native_enabled` is on, else in script, the same to the bit. It replaces a game's per-bot gate (a call and about ten mind fields per bot per tick) with one call. Fatal Contact keeps its per-bot gate behind the `bot_schedule_columns` cvar and checks both paths give the same commands in `headless_botthreads`.
 
+## One think call (API 78)
+
+`GSBotThinkAll.run(brains, mes, world, now, threads)` (`runtime/gs_bot_think_all.gd`) thinks for every brain of a tick in one native call, `GSSimBotThinkAll.think_all`: the scans run on gs-sim's thread pool, then each bot's senses, target and decision run on its own mind, in the order the bots were handed in. It answers one intent per brain, or null for each brain the caller must ask `think` for itself. Call it on the main thread, once the world's contact table is built and before any other brain thinks.
+
+`GSBotBrain.batch_row` packs a brain's inputs into its row (`GSSimBotThinkAll.ROW` numbers) and refuses a brain that needs script first: dead or just respawned, a goal to plan, a policy, or a script that overrides one of the hooks in `GSBotBrainBatch.HOOKS` (`GSNativeHooks.overridden`, gs-core 68, which logs the override once). `batch_take` writes the answer back as `think` would have left the brain. When the native decision hands a bot back to script (an engaged or downed bot, a vantage), only its senses are taken and the script finishes the think. Without the library, a contact table or a native scan, every brain is left to `think`, and the reason is logged once on `gs.bot.think`.
+
 ## Port order
 
 Cheapest win first. Each step lands alone with its parity gate and a PH bench.

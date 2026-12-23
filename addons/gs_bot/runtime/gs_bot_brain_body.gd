@@ -9,6 +9,7 @@ extends "gs_bot_brain_fetch.gd"
 ## order. The same intent and draws.
 static var native_body := true
 static var _body_known := -1
+const _NO_ROW: PackedFloat64Array = []
 
 ## How much of a think [method _think_native] did: nothing, the choice, the tricks as well, or all of it.
 const T_SCRIPT := 0
@@ -176,6 +177,14 @@ func _think_sync(p: GSBotProfile) -> bool:
 func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> int:
 	if not _body_ready(me, seen, world, p):
 		return T_SCRIPT
+	var looks := seen == null and _fetch_ready(me, world, p)
+	return _think_ask(me, seen, world, p, now, dt, out, looks, _walk_ready(world), _NO_ROW)
+
+
+## [method _think_native] on a mind that has everything: [param looks] when it may look the floor over, [param ways] when
+## it may walk. [param told] is the call's answer when a batch already asked it (GSBotThinkAll), else empty.
+func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent,
+		looks: bool, ways: bool, told: PackedFloat64Array) -> int:
 	var free := goal.dest == Vector3.INF
 	var presses := goal.presses_on()
 	var flags := ((B_GROUNDED if me.grounded else 0) | (B_WALL_RUNNING if me.wall_running else 0)
@@ -198,7 +207,6 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 		var tethered := goal.urgent or goal.strays(me.position) or presses
 		if free:
 			to = _waypoint
-		var looks := _fetch_ready(me, world, p)
 		if looks:
 			flags |= B_FETCH
 		mode = _calm_mode(to, p, now, looks)
@@ -206,7 +214,7 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 			flags |= C_TETHERED
 		if style.active:
 			flags |= C_STYLE | (C_FREE if free and not tethered else 0)
-	if _walk_ready(world):
+	if ways:
 		flags |= B_WAYS
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	var io := _body_io
@@ -222,9 +230,10 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 	io[6] = speed
 	io[7] = me.health
 	io[8] = me.magazine
-	var r: PackedFloat64Array
+	var r := told
 	while true:
-		r = _mind.think_act(flags, mode, me.eye(), me.position, me.velocity, to, a, b, c, io)
+		if r.is_empty():
+			r = _mind.think_act(flags, mode, me.eye(), me.position, me.velocity, to, a, b, c, io)
 		if r.size() != B_ROW:
 			_body_io = io
 			aim._demote()
@@ -236,6 +245,7 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 		if not _style_vantage(me, world, now, Vector3(r[17], r[18], r[19])):
 			flags &= ~C_STYLE  # nowhere to go: the rest of the think, without a phase
 		io[3] = style._rng._counter
+		r = _NO_ROW
 	_body_io = io
 	bodies_native += 1
 	if seen != null:

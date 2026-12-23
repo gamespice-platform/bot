@@ -92,5 +92,6 @@ extends RefCounted
 # 75: GSBotBrain.native_fetch (true by default: a native think looks the weapons on the floor over and walks to one itself, where gs_sim has it), looks_native and fetches_native; GSBotPickup.plain.
 # 76: GSBotAim.native_solver (true by default: an aim with an aim_solver stays in GSSimBotMind, which asks it for the lead, and GSBotAimSolver.solve runs there, where gs_sim has them) and solver_available.
 # 77: GSBotMlp.native (true by default: a net's forward pass runs in gs-sim's GSSimBotMlp where gs_sim has it; the same bits).
-const LEVEL := 77
+# 78: GSBotThinkAll (every brain's think of a tick in one gs-sim call, GSSimBotThinkAll; the same intents), GSBotBrain.batch_row, batch_mind, batch_take, batched and batch_sensed. Needs gs-core 68 (GSNativeHooks).
+const LEVEL := 78
 const OLDEST := 1

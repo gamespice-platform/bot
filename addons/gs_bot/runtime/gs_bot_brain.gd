@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_body.gd"
+extends "gs_bot_brain_batch.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -179,33 +179,15 @@ func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
 	if did == T_SCRIPT:
 		_body_out()
 		_act(me, seen, world, p, now, dt, out)
-	out.yaw = aim.yaw
-	out.pitch = aim.pitch
-	if phase_timers:
-		_clock.lap(4)
-	if did < T_TRICKED:
-		tricks.apply(me, world, p, _rng, _scene, _scene_up, aim.yaw, now, dt, out, _mind if _mind != null else aim._n)
-	out.target_id = target_id if _visible else -1
-	if policy != null and _climb == null and _ride_reached < 0 and policy.active(p, id):
-		policy.apply(me, world, p, dt, out)
-		# The view stays the brain's: its aim carries on from where the policy turned it.
-		aim.yaw = out.yaw
-		aim.pitch = out.pitch
-	if phase_timers:
-		_clock.lap(5)
-	if _climb != null:
-		_climb_step(me, now, out)
-		_unstick.reset(me.position, now)
-	elif did < T_DONE:
-		_free_if_stuck(me, world, now, out)
-	if phase_timers:
-		_clock.lap(6)
-		if OS.get_thread_caller_id() == OS.get_main_thread_id():
-			_clock.fold(phase_us, phase_calls)
-	out.ride = _ride_reached
-	_ride_reached = -1
-	last = out
-	return out
+	return _finish(me, world, p, now, dt, did, out)
+
+
+func _stock_script() -> Script:
+	return GSBotBrain as Script
+
+
+func _clock_fold() -> void:
+	_clock.fold(phase_us, phase_calls)
 
 
 func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
