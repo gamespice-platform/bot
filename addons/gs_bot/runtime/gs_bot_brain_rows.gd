@@ -28,6 +28,11 @@ var _row_goal_plain := false
 var _row_dest := Vector3.INF
 var _row_face := Vector3.INF
 var _row_urgent := false
+static var _job_told := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+var _row_job := false
+var _row_roles := -1
+var _row_radius := NAN
+var _row_focus := NAN
 var _row_world := 0
 var _row_fov := NAN
 var _row_sight := NAN
@@ -70,11 +75,57 @@ func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	more[6] = _fight_since
 	more[7] = _fight_last
 	if _mind.row_load(row, 0, more, goal.anchor, _fight_spot, _row_kept):
+		_row_job_begin(me, world, p, per_world)
 		return true
 	_row_kept = false
 	return false
 
 
+# hot-script: part of writing a row anew, only when GSSimBotSeats.rows_due says it may have changed
+## Hands the row's mind the job to plan from now on, where the tick has given it the objective.
+func _row_job_begin(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, per_world: PackedInt64Array) -> void:
+	_row_job = world.objective != null and _batch_looks and _job_rides(per_world)
+	if not _row_job:
+		return
+	_row_roles = per_world[5]
+	_row_radius = p.defend_radius
+	_row_focus = p.objective_focus
+	var g := goal
+	_job_told[0] = GOAL_KINDS.find(g.kind)
+	_job_told[1] = g._free_until
+	_job_told[2] = g._hold_until
+	_job_told[3] = g._next
+	_job_told[4] = g._offset
+	_job_told[5] = p.defend_radius
+	_job_told[6] = p.objective_focus
+	_mind.row_job(maxi(GOAL_ROLES.find(world.objective.role_of(me.id)), 0), _job_told)
+
+
+# hot-script: mirrors a job the mind planned, once every GSBotGoal.REPLAN a bot
+## Takes the plan at [param k] in [param r] (GSSimBotSeats.row_jobs) into [member goal], before [method row_take].
+func row_jobbed(r: PackedFloat64Array, k: int, objective: GSBotObjective) -> void:
+	var g := goal
+	var seat := g.row_seat
+	g.row_seat = null  # the mind has all of this already: the seat holds
+	if objective.active:
+		g.role = objective.role_of(_me_id)
+	g.kind = GOAL_KINDS[int(r[k + 1])]
+	g.urgent = r[k + 2] != 0.0
+	g.dest = Vector3(r[k + 3], r[k + 4], r[k + 5])
+	g.anchor = Vector3(r[k + 6], r[k + 7], r[k + 8])
+	g.leash = r[k + 9]
+	g.face = Vector3(r[k + 10], r[k + 11], r[k + 12])
+	g._free_until = r[k + 13]
+	g._hold_until = r[k + 14]
+	g._next = r[k + 15]
+	g.row_seat = seat
+	_row_dest = g.dest
+	_row_face = g.face
+	_row_urgent = g.urgent
+	goals_native += 1
+
+
+# native-twin: GSSimBotSeats.rows_due
 ## Whether everything the row and the mind were handed is still so. What moves with the body, the mind reads itself.
 func _row_holds(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, drops: GSBotWorld.DropTable) -> bool:
 	if (not me.alive or not _was_alive or _mem_dirty or policy != null or _mind != _row_mind or aim._n != _mind
@@ -85,9 +136,12 @@ func _row_holds(me: GSBotContact, world: GSBotWorld, now: float, per_world: Pack
 		return false
 	if goal != _row_goal or goal.dest != _row_dest or goal.face != _row_face or goal.urgent != _row_urgent:
 		return false
-	if world.objective != null and goal.due(now):
-		return false
 	var p := settings.profile
+	if _row_job:
+		if per_world[5] != _row_roles or p.defend_radius != _row_radius or p.objective_focus != _row_focus:
+			return false
+	elif world.objective != null and goal.due(now):
+		return false
 	if (me.id != _rules_id or me.team != _rules_team or settings != _rules_settings or settings.revision != _rules_rev
 			or style.rev != _rules_style or p.aim_error != _rules_error or me.weapon_class != style._held_name
 			or settings.style_stamp() != style._table_stamp or tricks.slide_speed != _think_slide):

@@ -197,8 +197,16 @@ static var moved := 0
 @export var role_attack: float = 0.4
 @export var role_support: float = 0.3
 @export var attack_cap: float = 4.0
-@export var objective_focus: float = 0.8
-@export var defend_radius: float = 14.0
+@export var objective_focus: float = 0.8:
+	set(value):
+		if value != objective_focus:
+			objective_focus = value
+			moved += 1
+@export var defend_radius: float = 14.0:
+	set(value):
+		if value != defend_radius:
+			defend_radius = value
+			moved += 1
 
 @export_group("Humanisation")
 @export var react_jitter: float = 0.3

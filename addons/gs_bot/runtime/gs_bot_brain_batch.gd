@@ -53,6 +53,13 @@ func _clock_fold() -> void:
 	pass  # GSBotBrain's.
 
 
+# hot-script: the gate of GSSimBotSeats.jobs_due, one read of the tick's own stamp
+## Whether a job that falls due is planned by the call itself: [param per_world] has the objective's roles stamp at 5
+## when GSSimBotSeats has the objective.
+func _job_rides(per_world: PackedInt64Array) -> bool:
+	return per_world.size() > 5 and per_world[5] >= 0 and _goal_stock()
+
+
 ## Writes this think's row (GSSimBotThinkAll.ROW values) into [param rows] from [param k] on, with everything the mind
 ## reads handed over. False when this think needs script first (dead, respawned, a goal to plan, a policy); nothing is
 ## lost by it: [method think] then does the same steps again. Main thread, after the world's contacts are in;
@@ -64,7 +71,7 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 		return false
 	if _hooked < 0:
 		_hooked = 1 if GSNativeHooks.overridden(self, _stock_script(), HOOKS, "the batched bot think") else 0
-	if _hooked == 1 or not _sense_can(world) or (world.objective != null and goal.due(now)):
+	if _hooked == 1 or not _sense_can(world) or (world.objective != null and goal.due(now) and not _job_rides(per_world)):
 		return false
 	if world.last_sound() != _heard_seq and (per_world[2] == 0 or not _hear_on()):
 		return false
@@ -82,16 +89,12 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	_batch_dt = 0.0 if is_nan(_now) else clampf(now - _now, 0.0, MAX_STEP)
 	_batch_blind = now < _blind_until
 	_batch_looks = _fetch_ready(me, world, p)
+	if world.objective != null and not _batch_looks and goal.due(now):
+		return false
 	_batch_ways = _walk_ready(world)
 	var skip := not _batch_blind and _scan_waits(world)
 	if not _batch_blind and not skip:
 		_me_id = me.id  # a sight query the call makes asks for this body
-	var presses := goal.presses_on()
-	var options := ((O_URGENT if goal.urgent else 0) | (O_PRESSES if presses else 0)
-			| (O_TETHERED if goal.urgent or presses or goal.strays(me.position) else 0) | (O_STYLE if style.active else 0)
-			| (O_FETCH if _batch_looks else 0) | (O_WAYS if _batch_ways else 0) | (O_RIDING if _climb != null else 0)
-			| (O_GROUNDED if me.grounded else 0) | (O_WALL_RUNNING if me.wall_running else 0)
-			| (O_AIR_JUMP if me.air_jump_ready else 0) | (O_BLIND if _batch_blind else 0))
 	var flags := (2 if p.through_walls >= 0.5 else 0) | per_world[0]
 	var eye := me.eye()
 	var here := me.position
@@ -128,7 +131,7 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	rows[k + 28] = _last_seen_vel.x
 	rows[k + 29] = _last_seen_vel.y
 	rows[k + 30] = _last_seen_vel.z
-	rows[k + 31] = options
+	rows[k + 31] = _row_options(me)
 	rows[k + 32] = _calm_mode(_waypoint if dest == Vector3.INF else dest, p, now, _batch_looks)
 	rows[k + 33] = me.health
 	rows[k + 34] = here.x
@@ -138,6 +141,26 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	rows[k + 38] = speed.y
 	rows[k + 39] = speed.z
 	return true
+
+
+# hot-script: only a think the mind left to script after its senses; the usual one is GSSimBotSeats.think_due
+## The rest of such a think, its job first: the mind plans none it thought no further for.
+func _think_sensed(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, out: GSBotIntent) -> int:
+	batch_sensed += 1
+	if world.objective != null and goal.due(now):
+		_plan_goal(me, world, p, now)
+	return _think_native(me, seen, world, p, now, _batch_dt, out)
+
+
+# hot-script: part of writing a row anew, only when GSSimBotSeats.rows_due says it may have changed
+## The row's O_* bits.
+func _row_options(me: GSBotContact) -> int:
+	var presses := goal.presses_on()
+	return ((O_URGENT if goal.urgent else 0) | (O_PRESSES if presses else 0)
+			| (O_TETHERED if goal.urgent or presses or goal.strays(me.position) else 0) | (O_STYLE if style.active else 0)
+			| (O_FETCH if _batch_looks else 0) | (O_WAYS if _batch_ways else 0) | (O_RIDING if _climb != null else 0)
+			| (O_GROUNDED if me.grounded else 0) | (O_WALL_RUNNING if me.wall_running else 0)
+			| (O_AIR_JUMP if me.air_jump_ready else 0) | (O_BLIND if _batch_blind else 0))
 
 
 ## The native mind [method batch_row]'s row is for.
@@ -174,8 +197,7 @@ func batch_take(me: GSBotContact, world: GSBotWorld, now: float, senses: Object,
 		batched += 1
 		did = _think_ask(me, seen, world, p, now, _batch_dt, out, _batch_looks and seen == null, _batch_ways, r.slice(k + 9, k + 9 + B_ROW))
 	else:
-		batch_sensed += 1
-		did = _think_native(me, seen, world, p, now, _batch_dt, out)
+		did = _think_sensed(me, seen, world, p, now, out)
 	if did == T_SCRIPT:
 		_body_out()
 		_act(me, seen, world, p, now, _batch_dt, out)

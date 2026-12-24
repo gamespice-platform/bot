@@ -25,7 +25,12 @@ static var _told := ""
 static var _rows_known := -1
 static var _rows_call: Object = null
 static var _rows_answer := 0
-static var _rows_world := PackedInt64Array([0, 0, 0, 0, 0])
+static var _rows_world := PackedInt64Array([0, 0, 0, 0, 0, -1])
+## Values a plan in GSSimBotSeats.row_jobs.
+const JOB := 16
+static var _jobs_known := -1
+static var _job_facts := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+static var _job_musters := PackedByteArray()
 static var _more := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _tick := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 # GSSimBotSeats, where gs_sim has it: the bots whose rows need no look by script.
@@ -149,6 +154,7 @@ static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world:
 	per_world[1] = world.sight_stamp()
 	per_world[2] = 0 if sounds.is_empty() else 1
 	per_world[4] = world.get_instance_id()
+	per_world[5] = -1
 	var row := _rows
 	_rows = PackedFloat64Array()
 	if row.size() < _row:
@@ -221,6 +227,7 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 	_facts[1] = _floor_stamp(drops)
 	_facts[2] = _rows_world[4]
 	_facts[3] = 1 if world.objective != null else 0
+	_rows_world[5] = _jobs_due(world)
 	var due: PackedInt32Array = _seats.call(&"rows_due", brains, mes, senses, table.flags, now, _facts)  # perf-lint: allow dynamic_call an optional native class; once a tick
 	if audit:
 		_audit(brains, mes, world, now, drops, due)
@@ -232,6 +239,10 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 			world.projectile_speed, sounds, _tick_of(world, now, threads))
 	if r.size() != 3:
 		return
+	if _rows_world[5] >= 0:
+		var jobs: PackedFloat64Array = _seats.call(&"row_jobs")  # perf-lint: allow dynamic_call an optional native class; once a tick
+		for k in range(0, jobs.size(), JOB):
+			brains[int(jobs[k])].row_jobbed(jobs, k, world.objective)
 	var plain: PackedByteArray = r[0]
 	var told: PackedInt32Array = r[1]
 	var answers: PackedFloat64Array = r[2]
@@ -246,6 +257,32 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 		if intent != null:
 			out[i] = intent
 			words[i] = TOLD
+
+
+## Hands the seats the objective, so that the minds plan the jobs that fall due this tick. Its roles stamp; -1 when the
+## jobs are script's: no objective, a game's own objective or muster, or a gs_sim without it.
+static func _jobs_due(world: GSBotWorld) -> int:
+	var o := world.objective
+	if o == null or not GSBotBrain._goal_available():
+		return -1
+	if _jobs_known < 0:
+		_jobs_known = 1 if _seats.has_method(&"jobs_due") and ClassDB.class_has_method(&"GSSimBotMind", &"row_job") else 0
+	if _jobs_known == 0 or o.get_script() != GSBotObjective or o.muster.get_script() != GSBotMuster:
+		return -1
+	var facts := _job_facts
+	facts[0] = 1.0 if o.active else 0.0
+	facts[1] = o.point.x
+	facts[2] = o.point.y
+	facts[3] = o.point.z
+	facts[4] = o.point_radius
+	facts[5] = o.point_owner
+	facts[6] = o.roles_rev
+	_job_musters.resize(o._known.size())
+	for t in _job_musters.size():
+		_job_musters[t] = 0 if o.muster.ready(t) else 1
+	_seats.call(&"jobs_due", facts, _job_musters, o._known, o._home, o._flag, o._capture, o._state, o._carrier,  # perf-lint: allow dynamic_call an optional native class; once a tick
+			world.waypoints, world.walkable_near)
+	return o.roles_rev
 
 
 ## Whether [param brain]'s seat may stand in for script: no game script has a say in its row.

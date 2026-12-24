@@ -39,6 +39,10 @@ var _carrier := PackedInt64Array()
 ## Gathers the attackers on a long route; the game feeds it with [method GSBotMuster.update].
 var muster := GSBotMuster.new()
 
+static var _revs := 0
+## Moves whenever a bot's role may have, and never to a number another objective has had, so that a native job plan
+## (GSSimBotSeats.jobs_due) knows when the role it holds is old.
+var roles_rev := 0
 var _roles: Dictionary = {}
 var _teams: Dictionary = {}
 
@@ -140,6 +144,7 @@ func enemy_of(team: int, from: Vector3 = Vector3.ZERO) -> int:
 	return best
 
 
+# hot-script: deals a role once when a bot joins or changes team, then only looks it up
 ## Picks [param id]'s job in [param team]: the role furthest under its share in [param profile]
 ## (role_defend, role_attack, role_support), leaning toward [param bias] (defend, attack,
 ## support preference, each 0 to 1); no more than attack_cap of a team attack (0 for no limit). The same id keeps its role until released or moved team.
@@ -180,6 +185,8 @@ func assign(id: int, team: int, profile: GSBotProfile, bias: Vector3 = Vector3.Z
 			role = SUPPORT
 	_roles[id] = role
 	_teams[id] = team
+	_revs += 1
+	roles_rev = _revs
 	return role
 
 
@@ -212,6 +219,9 @@ func roles_in(team: int) -> Dictionary:
 	return out
 
 
+# hot-script: once when a bot leaves
 func release(id: int) -> void:
 	_roles.erase(id)
 	_teams.erase(id)
+	_revs += 1
+	roles_rev = _revs
