@@ -37,6 +37,8 @@ static var _tick := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _seats: Object = null
 static var _facts := PackedInt64Array([0, 0, 0, 0])
 static var _floor_rev := 0
+static var _floor_known := -1
+static var _floor_handed := -1
 static var _floor_packed: Variant = null  # perf-lint: allow untyped the drop table's own array, or null
 static var _floor_table: GSBotWorld.DropTable = null
 static var _floor_version := -1
@@ -45,7 +47,7 @@ static var _floor_version := -1
 static var audit := false
 static var audit_stale := 0
 ## What a brain or a goal must leave alone for its bot to think without script.
-const SEAT_HOOKS: PackedStringArray = ["row_ready", "row_take", "row_plain", "row_intent", "row_sit", "_row_holds", "_row_sync", "_settle"]
+const SEAT_HOOKS: PackedStringArray = ["row_ready", "row_take", "row_plain", "row_intent", "row_sit", "_row_holds", "_row_sync", "_settle", "_floor_sync"]
 const DUE_HOOKS: PackedStringArray = ["due"]
 
 ## [method run_rows]' word per brain: the caller thinks, the intent is in the caller's array, or the mind has it
@@ -225,6 +227,7 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 	var table := world.table()
 	_facts[0] = GSBotProfile.moved
 	_facts[1] = _floor_stamp(drops)
+	_floor_due(drops, _facts[1])
 	_facts[2] = _rows_world[4]
 	_facts[3] = 1 if world.objective != null else 0
 	_rows_world[5] = _jobs_due(world)
@@ -233,7 +236,11 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 		_audit(brains, mes, world, now, drops, due)
 	for i in due:
 		var brain := brains[i]
-		if brain.row_ready(mes[i], world, now, _rows_world, drops, row, more):
+		if mes[i] != null and not mes[i].alive:
+			var dead := brain.row_dead(now)
+			out[i] = dead if dead != null else brain.think(mes[i], world, now)
+			words[i] = TOLD
+		elif brain.row_ready(mes[i], world, now, _rows_world, drops, row, more):
 			brain.row_sit(_seats, i, mes[i], _vouched(brain))
 	var r: Array = _seats.call(&"think_due", senses, table.floats, table.flags, table.velocities, world.sight_callable(),  # perf-lint: allow dynamic_call,untyped_array an optional native class; once a tick
 			world.projectile_speed, sounds, _tick_of(world, now, threads))
@@ -247,7 +254,8 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 	var told: PackedInt32Array = r[1]
 	var answers: PackedFloat64Array = r[2]
 	for i in plain.size():
-		words[i] = plain[i]
+		if plain[i] != LEFT:
+			words[i] = plain[i]
 	var quiet := plain.count(PLAIN)
 	GSBotBrain.batched += quiet
 	GSBotBrain.rows_plain += quiet
@@ -303,6 +311,17 @@ static func _floor_stamp(drops: GSBotWorld.DropTable) -> int:
 		_floor_version = drops.version
 		_floor_rev += 1
 	return _floor_rev
+
+
+## Hands the seats the drops under their [param stamp] when it moved, so that a bot whose drops alone changed is not due.
+## Without GSSimBotSeats.floor_due (or for columns it refuses) script hands them to each mind.
+static func _floor_due(drops: GSBotWorld.DropTable, stamp: int) -> void:
+	if _floor_known < 0:
+		_floor_known = 1 if _seats.has_method(&"floor_due") else 0
+	if _floor_known == 0 or stamp < 0 or stamp == _floor_handed:
+		return
+	_floor_handed = stamp
+	_seats.call(&"floor_due", stamp, drops.ids, drops.at, drops.rows)  # perf-lint: allow dynamic_call an optional native class; only when the drops moved
 
 
 static func _audit(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, drops: GSBotWorld.DropTable,

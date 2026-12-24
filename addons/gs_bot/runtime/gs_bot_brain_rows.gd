@@ -12,6 +12,9 @@ const SETTLED_MEMORY := 41
 ## GSBotGoal's methods a native think answers for itself.
 const GOAL_HOOKS: PackedStringArray = ["strays", "presses_on"]
 
+## What a subclass may replace of a dead bot's think.
+const DEAD_HOOKS: PackedStringArray = ["think", "_dead", "_row_end", "_forget_target", "_body_out"]
+
 ## Thinks of every brain that never reached script, for a suite.
 static var rows_plain := 0
 
@@ -21,6 +24,8 @@ var _row_owed := false
 # Whether the latest think was plain, and its intent once something asked for it.
 var _row_plain := false
 var _row_out: GSBotIntent = null
+# Whether a dead think is this script's own (-1 not asked yet).
+var _dead_plain := -1
 # What the row was written from.
 var _row_mind: Object = null
 var _row_goal: GSBotGoal = null
@@ -159,6 +164,23 @@ func _row_holds(me: GSBotContact, world: GSBotWorld, now: float, per_world: Pack
 	if pickup != _errand_pickup or pickup._held != _mind or pickup.hold_time != _errand_hold or drops == null or not _floor_sync(drops):
 		return false
 	return pickup._hand_to(_mind, me, world)  # it has the errand: only the body and the world it asks about
+
+
+# hot-script: a dead bot's intent, the last view held; there is nothing to decide
+## [method think] for a dead bot: its intent anew once a whole think found it dead, null while it needs that think.
+func row_dead(now: float) -> GSBotIntent:
+	if _dead_plain < 0:
+		_dead_plain = 0 if GSNativeHooks.overridden(self, _stock_script(), DEAD_HOOKS, "a dead bot's intent") else 1
+	if (_was_alive or _dead_plain == 0 or GSBotClock.on or target_id != -1 or _last_seen_pos != Vector3.INF
+			or _last_seen_at != -INF):
+		return null
+	_now = now
+	var out := GSBotIntent.new()
+	out.state = &"dead"
+	out.yaw = aim.yaw
+	out.pitch = aim.pitch
+	last = out
+	return out
 
 
 # hot-script: finishes a think the native decision handed back to script

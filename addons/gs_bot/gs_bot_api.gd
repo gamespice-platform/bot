@@ -99,5 +99,6 @@ extends RefCounted
 # 82: GSBotNav.native_routes (true by default: path and route search gs-sim's GSSimNavRoute where gs_sim has it, else the navigation server), searches_per_tick (0, the default, is no limit) and route_waits; a route_detail answer may say "later" and the brain asks again next think.
 # 83: GSBotThinkAll.run_rows asks script only about the bots whose row changed (GSSimBotSeats, where gs_sim has it) and audit, GSBotBrain.row_sit and row_stale, GSBotProfile.moved, row_seat on a brain's parts and on GSBotContact.
 # 84: the mind plans a seated bot's job when it falls due (GSBotThinkAll._jobs_due, GSBotBrain.row_jobbed, where gs_sim has it), GSBotObjective.roles_rev; a GSBotGoal subclass's own plan is asked again.
-const LEVEL := 84
+# 85: GSBotThinkAll.run_rows answers dead bots itself (GSBotBrain.row_dead) and hands the drops to the seats once a change (GSSimBotSeats.floor_due, where gs_sim has it).
+const LEVEL := 85
 const OLDEST := 1
