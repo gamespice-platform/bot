@@ -13,6 +13,8 @@ extends "gs_bot_surf_pilot_cache.gd"
 ## A simulator is duck typed (GameSpice Player Controller's [code]GSFpsSimulator[/code]):
 ## `step(state, command) -> int`, `command(yaw, move, jump)`, `delta`; states have
 ## `position`, `velocity`, `duplicate_state()`. So this addon names no other.
+## Where it also has `advance(state, policy, ticks, first, held, reference, path) -> PackedFloat64Array` the futures run
+## in gs-sim, many ticks a call (docs/surfing.md, "The pilot").
 ## The cache, its lookup and the actions are in gs_bot_surf_pilot_cache.gd, split out for file size.
 
 # No log channel: the game that rides says what happened.
@@ -83,6 +85,17 @@ var _vt_best_score: float = -INF
 var _future_score := 0.0
 var _vt_longest: int = -1
 var _vt_longest_t: float = -1.0
+
+## What a subclass may define for itself: a future's ticks then stay in script.
+const AHEAD_HOOKS: PackedStringArray = ["policy", "command_for", "heading_of", "nearest"]
+## Where [code]advance[/code]'s answer keeps the path: six values a tick.
+const AHEAD_PATH := 55
+## Whether futures may run in gs-sim, and the simulator [member _ahead_ok] was asked of.
+var native_ahead: bool = true
+var _ahead_sim: Variant = null
+var _ahead_ok: bool = false
+# What the last tick _run ran ended in.
+var _ran_event: int = 0
 
 
 ## Uses [param other]'s cache, without copying it: many bots riding one ramp share one lookup.
@@ -196,23 +209,56 @@ func future(state: Variant, first: int, ticks: int) -> Array:
 
 
 ## [method future] without building its answer: whether it survived, the score left in [member _future_score].
+# native-twin: GSSimAhead.run
 func _survives(state: Variant, first: int, ticks: int) -> bool:
 	var s: Variant = state.duplicate_state()
-	for t in range(ticks):
-		var a := first if first >= 0 and t < check_every else policy(s)
-		var event: int = sim.step(s, command_for(sim, a, s, reference_yaw))
+	var t := 0
+	while t < ticks:
+		var ran := _run(s, ticks - t, first, check_every - t if first >= 0 else 0)
+		t += ran
 		if first >= 0:
-			veto_ticks += 1
+			veto_ticks += ran
 		else:
-			lookahead_ticks += 1
-		if event == GSBotSurfCourse.EVENT_GOAL:
+			lookahead_ticks += ran
+		if _ran_event == GSBotSurfCourse.EVENT_GOAL:
 			_future_score = INF
 			return true
-		if event != GSBotSurfCourse.EVENT_NONE:
-			_future_score = float(t)
+		if _ran_event != GSBotSurfCourse.EVENT_NONE:
+			_future_score = float(t - 1)
 			return false
 	_future_score = float(score.call(s)) if score.is_valid() else 0.0  # perf-lint: allow dynamic_call the planner's injected score
 	return true
+
+
+## Runs [param s] on, [param first] held its next [param held] ticks, then the policy: up to [param ticks] in one native
+## call, else one here. Returns the ticks run, the last one's event in [member _ran_event]; [param keep] stores the path.
+# native-twin: GSSimAhead.run
+func _run(s: Variant, ticks: int, first: int, held: int, keep: bool = false) -> int:
+	if native_ahead and _index != null and _advances():
+		var r: PackedFloat64Array = sim.advance(s, _index, ticks, first if held > 0 else -1, maxi(held, 0), reference_yaw, keep)
+		if not r.is_empty():
+			if keep:
+				for o in range(AHEAD_PATH, r.size(), 6):
+					_pred_p.append(Vector3(r[o], r[o + 1], r[o + 2]))
+					_pred_v.append(Vector3(r[o + 3], r[o + 4], r[o + 5]))
+			_ran_event = maxi(int(r[0]), GSBotSurfCourse.EVENT_NONE)
+			return int(r[1])
+	_ran_event = sim.step(s, command_for(sim, first if held > 0 else policy(s), s, reference_yaw))
+	if keep:
+		_push(s)
+	return 1
+
+
+## Whether [member sim] runs whole futures and nothing they replace is a subclass's own; asked once a simulator.
+# hot-script: a cached answer; the checks run once per simulator
+func _advances() -> bool:
+	if not is_same(_ahead_sim, sim):
+		_ahead_sim = sim
+		_ahead_ok = (
+			(sim as Object).has_method(&"advance") and _index.has_method(&"set_moves")  # perf-lint: allow dynamic_call once a simulator, then cached
+			and not GSNativeHooks.overridden(self, GSBotSurfPilot, AHEAD_HOOKS, "the surf look-ahead")
+		)
+	return _ahead_ok
 
 
 ## The veto: when the policy's own future falls, the action whose future survives best.
@@ -240,11 +286,13 @@ func _veto(state: Variant) -> void:
 
 ## A spread veto answers about VETO_STEPS / [member veto_budget] ticks late, so it starts that many
 ## ticks ahead (the held action, then the policy) and its answer fits the state it lands on.
+# native-twin: GSSimAhead.run
 func _advance_for_latency(s: Variant) -> void:
 	var late := mini(ceili(float(VETO_STEPS) / float(veto_budget)), check_every)
-	for i in late:
-		var a := _override if i < _override_left else policy(s)
-		if sim.step(s, command_for(sim, a, s, reference_yaw)) != GSBotSurfCourse.EVENT_NONE:
+	var i := 0
+	while i < late:
+		i += _run(s, late - i, _override, _override_left - i)
+		if _ran_event != GSBotSurfCourse.EVENT_NONE:
 			return
 
 
@@ -262,11 +310,12 @@ func _veto_run() -> void:
 		if _vt_s == null:
 			_vt_s = _vt_state.duplicate_state()
 			_vt_t = 0
-		var a := _vt_a if _vt_t < check_every else policy(_vt_s)
-		var event: int = sim.step(_vt_s, command_for(sim, a, _vt_s, reference_yaw))
-		veto_ticks += 1
-		n -= 1
-		_vt_t += 1
+		# At least one tick even at the horizon, as a step at a time always ran.
+		var ran := _run(_vt_s, clampi(horizon - _vt_t, 1, n), _vt_a, check_every - _vt_t)
+		var event := _ran_event
+		veto_ticks += ran
+		n -= ran
+		_vt_t += ran
 		var ended := true
 		if event == GSBotSurfCourse.EVENT_GOAL or (event == GSBotSurfCourse.EVENT_NONE and _vt_t >= horizon):
 			var sc: float = INF if event == GSBotSurfCourse.EVENT_GOAL else (float(score.call(_vt_s)) if score.is_valid() else 0.0)  # perf-lint: allow dynamic_call the planner's injected score
@@ -346,15 +395,9 @@ func _keep_forecast(state: Variant) -> void:
 		if _end_event != GSBotSurfCourse.EVENT_GOAL and _cooldown <= 0:
 			_veto_then_forecast(state)
 		return
-	var a: int
-	if _end_override_left > 0:
-		a = _end_override
-		_end_override_left -= 1
-	else:
-		a = policy(_end)
-	_end_event = sim.step(_end, command_for(sim, a, _end, reference_yaw))
-	lookahead_ticks += 1
-	_push(_end)
+	lookahead_ticks += _run(_end, 1, _end_override, _end_override_left, true)
+	_end_override_left = maxi(_end_override_left - 1, 0)
+	_end_event = _ran_event
 	if _pred_head > 512:
 		_pred_p = _pred_p.slice(_pred_head)
 		_pred_v = _pred_v.slice(_pred_head)
@@ -387,17 +430,12 @@ func _judge(state: Variant) -> void:
 func _run_forecast() -> void:
 	var n := forecast_budget if forecast_budget > 0 else _fc_left
 	while _fc_left > 0 and n > 0:
-		n -= 1
-		_fc_left -= 1
-		var a: int
-		if _end_override_left > 0:
-			a = _end_override
-			_end_override_left -= 1
-		else:
-			a = policy(_end)
-		_end_event = sim.step(_end, command_for(sim, a, _end, reference_yaw))
-		lookahead_ticks += 1
-		_push(_end)
+		var ran := _run(_end, mini(n, _fc_left), _end_override, _end_override_left, true)
+		n -= ran
+		_fc_left -= ran
+		_end_override_left = maxi(_end_override_left - ran, 0)
+		_end_event = _ran_event
+		lookahead_ticks += ran
 		if _end_event != GSBotSurfCourse.EVENT_NONE:
 			_fc_left = 0
 	_fc_pending = _fc_left > 0
@@ -434,10 +472,10 @@ func _track(state: Variant) -> int:
 	for a in range(ACTIONS.size()):
 		var s: Variant = state.duplicate_state()
 		var event := 0
-		for _t in range(track_every):
-			event = sim.step(s, command_for(sim, a, s, reference_yaw))
-			if event != 0:
-				break
+		var t := 0
+		while t < track_every and event == 0:
+			t += _run(s, track_every - t, a, track_every - t)
+			event = _ran_event
 		if event == GSBotSurfCourse.EVENT_GOAL:
 			return a
 		if event != 0:

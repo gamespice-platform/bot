@@ -103,5 +103,6 @@ extends RefCounted
 # 86: a seated bot's mind marks its engagements, kills, first shots and walks to cover itself (GSSimBotMind.row_marks, where gs_sim has it); a subclass replacing one of those is told of each.
 # 87: GSBotPickup holds its world weakly: a game need not unhook it for its bot world to be freed.
 # 88: GSBotSpacing (runtime/gs_bot_spacing.gd): soft spacing between bots that do not collide.
-const LEVEL := 88
+# 89: GSBotSurfPilot runs its futures in gs-sim (GSSimAhead) where the simulator has `advance`; `native_ahead` turns it off.
+const LEVEL := 89
 const OLDEST := 1

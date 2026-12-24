@@ -141,6 +141,19 @@ func load_entries(rides: PackedFloat32Array, lengths: PackedInt32Array, yaw: flo
 	_index = ClassDB.instantiate(CACHE_CLASS) if _native_lookup() else null
 	if _index != null:
 		_index.load(entries)
+		if _index.has_method(&"set_moves"):
+			_tell_moves()
+
+
+## Gives the native lookup [constant ACTIONS], so gs-sim's GSSimAhead can turn an entry's action into a command itself.
+# hot-script: runs once per loaded cache
+func _tell_moves() -> void:
+	var turns := PackedFloat64Array()
+	var jumping := PackedByteArray()
+	for action: Array in ACTIONS:
+		turns.append(float(action[0]))
+		jumping.append(int(bool(action[1])))
+	var _told: bool = _index.call(&"set_moves", turns, jumping, ANCHORED_FROM, HEADING_SPEED)  # perf-lint: allow dynamic_call once per loaded cache
 
 
 func size() -> int:

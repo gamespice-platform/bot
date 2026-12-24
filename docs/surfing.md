@@ -40,6 +40,8 @@ A launch that is going to fall short is decided long before it falls: with a 96-
 
 **The lookup runs in gs-sim where it is loaded.** `GSSimSurfCache` holds the entries and answers `nearest` in the script's order and precision, so it gives the same entry. `GSBotSurfPilot.native_cache = false`, or a subclass that overrides `nearest` or a helper of it, keeps the script lookup.
 
+**The futures run there too.** Where the simulator has `advance` (GameSpice Player Controller API 83, told the course and the map volumes with `set_ahead`), a forecast or a veto asks for many ticks in one call and gs-sim runs policy, motor, volumes and course together; it hands back at the first tick that must be script's. Same ticks, same counters. `GSBotSurfPilot.native_ahead = false`, a missing library, or a subclass with its own `policy`, `command_for`, `heading_of` or `nearest` keeps `step`. `score` stays a script call.
+
 **What did not work there.** A step budget shared across riders (one cap a tick for all forecasts and vetoes) delayed vetoes into rides that had already left, landed fewer and spent more steps in total; a hopeless streak shared across an edge's riders (skip vetoes on an edge whose recent vetoes all failed) saved 3% of steps with landing no better. Both were dropped.
 
 ## Riding while fighting
