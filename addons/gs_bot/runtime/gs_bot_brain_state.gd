@@ -50,13 +50,25 @@ const STEER_HOLD := 1
 const STEER_DRIFT := 2
 
 var id: int = 0
-var settings: GSBotSettings = null
+var settings: GSBotSettings = null:
+	set(value):
+		if value != settings:
+			settings = value
+			_row_touch()
 
 ## The view, the aim error, the reaction and the trigger.
-var aim: GSBotAim = null
+var aim: GSBotAim = null:
+	set(value):
+		if value != aim:
+			aim = value
+			_row_touch()
 ## This brain's GSSimBotMind (the aim's, kept when the aim falls back to script): it holds the
 ## sight cache, and perceives when the world packed a native scan this tick. Null: all in script.
-var _mind: Object = null
+var _mind: Object = null:
+	set(value):
+		if value != _mind:
+			_mind = value
+			_row_touch()
 
 ## The latest intent, for describe().
 var last: GSBotIntent = null:
@@ -81,7 +93,11 @@ var _roll_cover: bool = false
 ## Slide, wall run and the rest; the scenario and the target's height over the bot are set by whichever of fight, search, listen or roam ran this tick.
 ## This brain's profile clock ([GSBotClock]), handed to its parts that ask the world; see [member GSBotBrain.phase_us].
 var _clock := GSBotClock.new()
-var tricks := GSBotTricks.new()
+var tricks := GSBotTricks.new():
+	set(value):
+		if value != tricks:
+			tricks = value
+			_row_touch()
 var _scene: StringName = &"roam"
 var _scene_up: float = 0.0
 
@@ -93,11 +109,23 @@ var _peeking: bool = false
 var _chase_lost: bool = false
 var _grenade_ready: bool = false
 ## Fetching a better weapon from the floor; see [GSBotPickup].
-var pickup := GSBotPickup.new()
+var pickup := GSBotPickup.new():
+	set(value):
+		if value != pickup:
+			pickup = value
+			_row_touch()
 ## The job in a flag mode, planned from [member GSBotWorld.objective]; idle without one.
-var goal: GSBotGoal = null
+var goal: GSBotGoal = null:
+	set(value):
+		if value != goal:
+			goal = value
+			_row_touch()
 ## The cloned policy, or null; it drives this bot only when [method GSBotPolicy.active] says so (`bot_policy` above 0, a passing gate for the map).
-var policy: GSBotPolicy = null
+var policy: GSBotPolicy = null:
+	set(value):
+		if value != policy:
+			policy = value
+			_row_touch()
 
 # Sound and pain.
 var _heard_pos: Vector3 = Vector3.INF
@@ -115,7 +143,11 @@ var _hurt_pending_from: Vector3 = Vector3.INF
 var _known_enemy: Vector3 = Vector3.INF
 var _blind_until: float = -INF
 ## Script wrote a field the native memory holds since [method GSBotBrain._sense] last synced them; set it beside every such write.
-var _mem_dirty := true
+var _mem_dirty := true:
+	set(value):
+		if value != _mem_dirty:
+			_mem_dirty = value
+			_row_touch()
 
 # Movement.
 var _strafe: float = 0.0
@@ -136,19 +168,38 @@ var _route: PackedVector3Array = PackedVector3Array()
 var _route_rides: PackedInt32Array = PackedInt32Array()
 var _route_goal: Vector3 = Vector3.INF
 # Script changed the route since the native mind last took it.
-var _road_dirty := true
+var _road_dirty := true:
+	set(value):
+		if value != _road_dirty:
+			_road_dirty = value
+			_row_touch()
 # The ride a corner just reached, for this tick's intent.
 var _ride_reached: int = -1
 # The ladder being climbed, or null.
 var _climb: GSBotClimb = null
-var _unstick: GSBotUnstick = null
+var _unstick: GSBotUnstick = null:
+	set(value):
+		if value != _unstick:
+			_unstick = value
+			_row_touch()
 ## Whether this stranded episode was logged: the warning goes out once until the bot moves freely again.
 var _stranded_logged := false
 ## How this bot plays the weapon in its hand (neutral when the game names no class).
-var style: GSBotStyle = null
+var style: GSBotStyle = null:
+	set(value):
+		if value != style:
+			style = value
+			_row_touch()
+
+# GSSimBotSeat, which lets the mind think without script; null until GSBotThinkAll seats this bot.
+var _row_seat: Object = null
 
 var _now: float = NAN
-var _was_alive: bool = true
+var _was_alive: bool = true:
+	set(value):
+		if value != _was_alive:
+			_was_alive = value
+			_row_touch()
 var _rng: GSRandomStream = null
 var _fight_io := PackedFloat64Array()
 ## The native hear's input row, reused across thinks.
@@ -533,6 +584,13 @@ func _set_move(out: GSBotIntent, world_dir: Vector2) -> void:
 	var forward := Vector2(-sin(y), -cos(y))
 	var right := Vector2(cos(y), -sin(y))
 	out.move = Vector2(world_dir.dot(right), world_dir.dot(forward)).limit_length(1.0)
+
+
+# hot-script: tells GSSimBotSeat of a change, only from a setter whose value moved
+## Something the mind's row was made from changed: script checks it before the next think.
+func _row_touch() -> void:
+	if _row_seat != null:
+		_row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 
 ## Brings the fields up to the latest think, when the mind answered it alone.

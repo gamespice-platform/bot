@@ -39,16 +39,49 @@ const STANDOFF := 7.0
 var role: StringName = GSBotObjective.ROAM
 ## &"" when the bot has no job this moment (free roam or no objective).
 var kind: StringName = &""
-var dest: Vector3 = Vector3.INF
-## Carrying a flag: nothing but enemies in its face distracts it.
-var urgent: bool = false
-## Where [member leash] is measured from; INF for no leash.
-var anchor: Vector3 = Vector3.INF
-var leash: float = INF
-## Where an arrived bot looks while it holds; INF to look about.
-var face: Vector3 = Vector3.INF
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
 
-var _next: float = -INF
+var dest: Vector3 = Vector3.INF:
+	set(value):
+		if value != dest:
+			dest = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+## Carrying a flag: nothing but enemies in its face distracts it.
+var urgent: bool = false:
+	set(value):
+		if value != urgent:
+			urgent = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+## Where [member leash] is measured from; INF for no leash.
+var anchor: Vector3 = Vector3.INF:
+	set(value):
+		if value != anchor:
+			anchor = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+var leash: float = INF:
+	set(value):
+		if value != leash:
+			leash = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+## Where an arrived bot looks while it holds; INF to look about.
+var face: Vector3 = Vector3.INF:
+	set(value):
+		if value != face:
+			face = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+
+var _next: float = -INF:
+	set(value):
+		if value != _next:
+			_next = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 var _free_until: float = -INF
 var _hold_until: float = -INF
 var _offset: float = 0.0

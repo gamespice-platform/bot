@@ -177,7 +177,11 @@ func _fight_apply(me: GSBotContact, c: GSBotContact, r: PackedFloat64Array, out:
 
 ## The native mind that holds the glance (_glance_next, _glance_until, _glance_off) between steers, or null: the
 ## script vars hold it.
-var _glance_held: Object = null
+var _glance_held: Object = null:
+	set(value):
+		if value != _glance_held:
+			_glance_held = value
+			_row_touch()
 
 
 ## One roaming steer on the aim's native mind (GSSimBotMind.steer_step, or steer_drift): [param mode] STEER_WALK along the flat direction in [param aim_at] (x, y), STEER_HOLD facing it (INF: none), or STEER_DRIFT at [param rate] deg/s (no legs, [param out] unused).

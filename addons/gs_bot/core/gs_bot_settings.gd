@@ -44,14 +44,22 @@ signal changed
 
 ## The values every bot uses now: the preset with the overrides on top. Never replaced, so a
 ## brain may hold it.
-var profile: GSBotProfile = GSBotProfile.preset(GSBotProfile.DEFAULT_PRESET)
+var profile: GSBotProfile = GSBotProfile.preset(GSBotProfile.DEFAULT_PRESET):
+	set(value):
+		if value != profile:
+			profile = value
+			GSBotProfile.moved += 1
 
 ## Fields set by hand, field -> value. They survive a preset change.
 var overrides: Dictionary = {}
 
 ## Bumped on every change. A brain compares it rather than connecting a signal per bot.
 ## A field written straight on [member profile] does not count: the native mind keeps the old value until this moves, so write through this class or before the first think.
-var revision: int = 0
+var revision: int = 0:
+	set(value):
+		if value != revision:
+			revision = value
+			GSBotProfile.moved += 1
 
 ## The cvar objects [method bind_cvars] made, name -> object, so a preset can write them.
 var _cvars: Dictionary = {}
@@ -60,7 +68,11 @@ var _cvars: Dictionary = {}
 var _writing: bool = false
 
 ## For [method derived]: what this follows, and the base revision it last derived from.
-var _base: GSBotSettings = null
+var _base: GSBotSettings = null:
+	set(value):
+		if value != _base:
+			_base = value
+			GSBotProfile.moved += 1
 var _persona: GSBotPersona = null
 var _seed: int = 0
 var _base_revision: int = -1
@@ -69,7 +81,11 @@ var _base_revision: int = -1
 var _style_table: Dictionary = {}
 var _style_file: String = ""
 var _style_weights: String = ""
-var _style_stamp: int = 0
+var _style_stamp: int = 0:
+	set(value):
+		if value != _style_stamp:
+			_style_stamp = value
+			GSBotProfile.moved += 1
 
 
 ## The settings on [param node], made (at the default preset) and attached if missing.

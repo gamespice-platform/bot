@@ -145,8 +145,16 @@ static func pick(rows: Array, u: float) -> int:
 
 # One bot
 
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
+
 ## True while a style plays (a class with a style, bot_styles above 0).
-var active: bool = false
+var active: bool = false:
+	set(value):
+		if value != active:
+			active = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 var klass: String = ""
 ## The style row in play, NEUTRAL's keys filled in.
 var row: Dictionary = {}
@@ -161,7 +169,12 @@ var crouch_b: float = 0.0
 var aggression_b: float = 0.0
 var peek_b: float = 0.0
 ## Bumped whenever the values above are set again.
-var rev: int = 0
+var rev: int = 0:
+	set(value):
+		if value != rev:
+			rev = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 var phase: int = NONE
 var phase_until: float = -INF
@@ -182,7 +195,12 @@ var clock: GSBotClock = null
 ## class -> picked row index, kept across lives.
 var _picked: Dictionary = {}
 var _settings_rev: int = -1
-var _table_stamp: int = -1
+var _table_stamp: int = -1:
+	set(value):
+		if value != _table_stamp:
+			_table_stamp = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 ## Whether this life's jitter is rolled.
 var _rolled: bool = false
 ## This life's jitter.
@@ -202,11 +220,21 @@ var _sneak: bool = false
 var _hold_crouch: bool = false
 var _vantage_next: float = -INF
 ## The mind (GSSimBotMind) that holds the phase and this engagement's values; null while script does.
-var _home: Object = null
+var _home: Object = null:
+	set(value):
+		if value != _home:
+			_home = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 ## The [member rev] the mind has the row of.
 var _home_rev: int = -1
 ## The weapon class of [member klass] as the contact gives it: comparing it builds no String.
-var _held_name: StringName = &""
+var _held_name: StringName = &"":
+	set(value):
+		if value != _held_name:
+			_held_name = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 
 func _init(id: int = 0) -> void:

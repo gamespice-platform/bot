@@ -108,23 +108,58 @@ const COL_HELP := 7
 
 @export var preset_name: String = DEFAULT_PRESET
 
+## Moves with every write a native bot row was made from, in any profile, settings or world ([method GSBotThinkAll.run_rows]).
+static var moved := 0
+
 @export_group("Perception")
 @export var reaction: float = 0.3
 @export var notice: float = 0.15
-@export var fov: float = 110.0
-@export var sight: float = 55.0
+@export var fov: float = 110.0:
+	set(value):
+		if value != fov:
+			fov = value
+			moved += 1
+@export var sight: float = 55.0:
+	set(value):
+		if value != sight:
+			sight = value
+			moved += 1
 @export var hearing: float = 22.0
-@export var through_walls: float = 0.0
-@export var memory: float = 4.0
+@export var through_walls: float = 0.0:
+	set(value):
+		if value != through_walls:
+			through_walls = value
+			moved += 1
+@export var memory: float = 4.0:
+	set(value):
+		if value != memory:
+			memory = value
+			moved += 1
 
 @export_group("Aim")
-@export var aim_error: float = 4.0
+@export var aim_error: float = 4.0:
+	set(value):
+		if value != aim_error:
+			aim_error = value
+			moved += 1
 @export var aim_settle: float = 0.5
 @export var aim_floor: float = 1.0
 @export var flinch: float = 3.0
-@export var turn_rate: float = 360.0
-@export var turn_smooth: float = 0.45
-@export var prediction: float = 0.6
+@export var turn_rate: float = 360.0:
+	set(value):
+		if value != turn_rate:
+			turn_rate = value
+			moved += 1
+@export var turn_smooth: float = 0.45:
+	set(value):
+		if value != turn_smooth:
+			turn_smooth = value
+			moved += 1
+@export var prediction: float = 0.6:
+	set(value):
+		if value != prediction:
+			prediction = value
+			moved += 1
 @export var fire_cone: float = 5.0
 
 @export_group("Fighting")
@@ -170,7 +205,11 @@ const COL_HELP := 7
 @export var overshoot: float = 0.4
 @export var track_lag: float = 0.05
 @export var strafe_jitter: float = 0.6
-@export var glance: float = 0.6
+@export var glance: float = 0.6:
+	set(value):
+		if value != glance:
+			glance = value
+			moved += 1
 @export var hesitate: float = 0.2
 @export var hurt_delay: float = 0.15
 

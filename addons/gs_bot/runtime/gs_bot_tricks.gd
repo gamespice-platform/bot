@@ -29,8 +29,16 @@ static var native_enabled := true
 static var _native_known := -1
 const _SCENES := {&"close": 1, &"chase": 2, &"flee": 3, &"roam": 4, &"cover": 5}
 const _COUNT_KEYS: Array[StringName] = [&"slide", &"hop", &"wall", &"wall_jump", &"crouch", &"air_jump"]
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
+
 ## The mind holding this bot's trick state, or null while the script vars hold it.
-var _held: Object = null
+var _held: Object = null:
+	set(value):
+		if value != _held:
+			_held = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 ## GSSimBotMind.tricks_step's bit for a wall to look up.
 const R_PROBE := 8
 var _prof := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -39,7 +47,12 @@ var _prof := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var counts: Dictionary = {&"slide": 0, &"hop": 0, &"wall": 0, &"wall_jump": 0, &"crouch": 0, &"air_jump": 0}
 
 ## Per-game speeds, set from the motor's slide and wall-run minimums (a slower run needs lower gates).
-var slide_speed: float = SLIDE_SPEED
+var slide_speed: float = SLIDE_SPEED:
+	set(value):
+		if value != slide_speed:
+			slide_speed = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 var wall_run_speed: float = WALL_RUN_SPEED
 
 var _phase: Phase = Phase.IDLE

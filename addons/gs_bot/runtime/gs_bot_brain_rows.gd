@@ -34,11 +34,12 @@ var _row_sight := NAN
 var _row_through := false
 
 
-## Makes the mind's row ready for a think at [param now]: the one it has when that still holds, else a new one.
-## [param row] and [param more] are the driver's scratch, [param drops] the world's drop table, [param per_world] as
-## [method batch_row] has it with the world's instance id at 4. False when [method think] must think.
+# hot-script: writes a row anew, only when GSSimBotSeats.rows_due says it may have changed
+## Readies the mind's row for a think at [param now], kept or new; false when [method think] must think. [param row] and
+## [param more]: driver's scratch; [param per_world]: as [method batch_row] has it, the world's instance id at 4.
 func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, drops: GSBotWorld.DropTable,
 		row: PackedFloat64Array, more: PackedFloat64Array) -> bool:
+	_row_sync()
 	_row_plain = false
 	_row_out = null
 	if _row_kept and me != null and _row_holds(me, world, now, per_world, drops):
@@ -106,6 +107,7 @@ func _row_holds(me: GSBotContact, world: GSBotWorld, now: float, per_world: Pack
 	return pickup._hand_to(_mind, me, world)  # it has the errand: only the body and the world it asks about
 
 
+# hot-script: finishes a think the native decision handed back to script
 ## Takes the call's answer from [param k] on in [param r]. The intent when script had a part in the think; null for a plain
 ## one ([method row_plain], its intent is [method row_intent]) and for one that did not run (call [method think]).
 func row_take(me: GSBotContact, world: GSBotWorld, now: float, senses: Object, r: PackedFloat64Array, k: int) -> GSBotIntent:
@@ -115,17 +117,60 @@ func row_take(me: GSBotContact, world: GSBotWorld, now: float, senses: Object, r
 		batched += 1
 		rows_plain += 1
 		return null
+	_row_sync()
+	_row_plain = false
+	_row_out = null
 	_settle()
 	return batch_take(me, world, now, senses, r, k)
 
 
+# hot-script: hands a checked row to GSSimBotSeats.row_seat, only after a change
+## Seats this bot at [param at] in [param seats] (GSSimBotSeats) after [method row_ready] said yes: while nothing the row
+## was made from is written again, its next thinks do not ask script. [param vouched] false asks every time.
+func row_sit(seats: Object, at: int, me: GSBotContact, vouched: bool) -> void:
+	if _row_seat == null:
+		_row_seat = ClassDB.instantiate(&"GSSimBotSeat")
+	var seat := _row_seat
+	if me.row_seat != null and me.row_seat != seat:
+		me.row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; a body changing brains
+	me.row_seat = seat
+	aim.row_seat = seat
+	tricks.row_seat = seat
+	pickup.row_seat = seat
+	_unstick.row_seat = seat
+	style.row_seat = seat
+	goal.row_seat = seat
+	seats.call(&"row_seat", at, seat, _mind, me.id, me.team, _row_kept and vouched, goal._next, _batch_looks)  # perf-lint: allow dynamic_call an optional native class; only on a change
+
+
+# hot-script: the audit of GSSimBotSeats, off outside a suite
+## Whether a bot its seat vouched for would have had to write a new row, for [member GSBotThinkAll.audit].
+func row_stale(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, drops: GSBotWorld.DropTable) -> bool:
+	return not (_row_kept and _row_holds(me, world, now, per_world, drops))
+
+
+# hot-script: only when script asks after plain thinks; the thinks themselves are GSSimBotSeats.think_due
+## Learns of the plain thinks GSBotThinkAll did not tell this brain of.
+func _row_sync() -> void:
+	if _row_seat == null or _row_mind == null:
+		return
+	if int(_row_mind.call(&"row_told")) > 0:  # perf-lint: allow dynamic_call an optional native class; only for a reader
+		_row_owed = true
+		_row_plain = true
+		_row_out = null
+
+
+# hot-script: one flag for a script reader; the mind holds the answer
 ## Whether the latest think was the mind's alone.
 func row_plain() -> bool:
+	_row_sync()
 	return _row_plain
 
 
+# hot-script: unpacks a plain intent for a script reader; GSSimRosterBots.push reads it natively
 ## The intent of the latest think when it was plain, else null. The same object until the next think.
 func row_intent() -> GSBotIntent:
+	_row_sync()
 	if not _row_plain or _row_out != null:
 		return _row_out
 	var r: PackedFloat64Array = _row_mind.row_intent()
@@ -150,7 +195,9 @@ func row_intent() -> GSBotIntent:
 	return out
 
 
+# hot-script: only for a reader of the last intent, never for a plain think
 func _tell_last() -> void:
+	_row_sync()
 	if _row_plain and _row_out == null:
 		row_intent()
 
@@ -162,10 +209,13 @@ func _row_end() -> void:
 	_row_out = null
 
 
+# hot-script: copies the mind back to script fields, only when script joins a think
 ## Brings script's fields up to the last plain think, and has the next think write a new row. Call it before reading or
 ## writing what a think changes.
 func _settle() -> void:
+	_row_sync()
 	_row_kept = false
+	_row_touch()
 	if not _row_owed:
 		return
 	_row_owed = false

@@ -258,8 +258,16 @@ func _load_columns(sensed: Array, ids: PackedInt64Array, points: PackedVector3Ar
 ## Sight LOD: a body farther than this (m) that was not seen keeps that answer for
 ## [member sight_far_reuse] seconds instead of the brain's own short reuse; 0 is off.
 ## Only a "not seen" is held, never for the bot's current target, so no shot goes blind.
-var sight_far: float = 0.0
-var sight_far_reuse: float = 0.15
+var sight_far: float = 0.0:
+	set(value):
+		if value != sight_far:
+			sight_far = value
+			GSBotProfile.moved += 1
+var sight_far_reuse: float = 0.15:
+	set(value):
+		if value != sight_far_reuse:
+			sight_far_reuse = value
+			GSBotProfile.moved += 1
 
 ## Perception stride: a brain with no visible target scans only on every this-many-th think (offset by its id, so scans spread evenly); one that sees its target checks every think. 1 (default) scans every think.
 ## A game raises it with the player count so sight rays per tick stay flat instead of growing as n squared.

@@ -44,7 +44,15 @@ const CONTINUE_WINDOW := 0.25
 ## the error keeps settling and the reaction is halved, which is what a held angle is.
 const RESUME_WINDOW := 1.5
 
-var settings: GSBotSettings = null
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
+
+var settings: GSBotSettings = null:
+	set(value):
+		if value != settings:
+			settings = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 ## Optional `func(eye: Vector3, point: Vector3, velocity: Vector3) -> Vector3` returning the point to
 ## aim at (lead and drop). Unset (the default) keeps the plain aim; see [GSBotAimSolver].
@@ -94,7 +102,12 @@ static var _native_known := -1
 
 ## The native mind holding the private state above, or null when the script holds it. A caller
 ## that assigns [member aim_solver] moves the state back into the script where the mind cannot ask it.
-var _n: Object = null
+var _n: Object = null:
+	set(value):
+		if value != _n:
+			_n = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 ## Whether a native aim keeps its state in the mind when it has an [member aim_solver], which the mind then asks
 ## for the lead, and whether [method GSBotAimSolver.solve] runs there (the default). Off, script does both, the same way.

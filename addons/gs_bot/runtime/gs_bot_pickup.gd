@@ -21,8 +21,16 @@ const NONE := {}
 ## Read-only "no drops" list, for a think that reads the drop table instead.
 const _NO_DROPS: Array = []
 
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
+
 ## Seconds the use key stays down: past the game's hold-to-swap time.
-var hold_time: float = 0.8
+var hold_time: float = 0.8:
+	set(value):
+		if value != hold_time:
+			hold_time = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 var _goal: int = -1
 var _noticed_at: float = 0.0
@@ -36,7 +44,12 @@ var clock: GSBotClock = null
 ## 1 when this is GSBotPickup itself (a subclass may override [method gain], which the native choice cannot see); -1 unknown.
 var _plain := -1
 # The GSSimBotMind that keeps the errand now, null while script does; and who it asks for, during a native think.
-var _held: Object = null
+var _held: Object = null:
+	set(value):
+		if value != _held:
+			_held = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 var _me: GSBotContact = null
 var _world: GSBotWorld = null
 ## The plan [method step] hands back, refilled each think (the brain reads it at once and keeps nothing).

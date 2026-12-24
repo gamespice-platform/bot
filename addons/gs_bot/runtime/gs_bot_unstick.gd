@@ -41,8 +41,16 @@ var _pushed: float = 0.0
 var _seen: float = 0.0
 var _side: float = 1.0
 var _rng: GSRandomStream = null
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
+
 ## The mind holding the state between steps, or null while the script vars hold it.
-var _held: Object = null
+var _held: Object = null:
+	set(value):
+		if value != _held:
+			_held = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 ## The owning brain's profile clock ([GSBotClock]); null in one made without a brain.
 var clock: GSBotClock = null
 

@@ -7,8 +7,16 @@ extends RefCounted
 
 # No log channel: a record.
 
+## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
+var row_seat: Object = null
+
 ## The game's id for this body (a player id, a session id).
-var id: int = 0
+var id: int = 0:
+	set(value):
+		if value != id:
+			id = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 ## Feet, world space.
 var position: Vector3 = Vector3.ZERO
@@ -45,7 +53,12 @@ var loadout: Dictionary = {}
 
 ## The class of the weapon in hand, for [GSBotStyle]: [code]&"sniper"[/code], [code]&"rifle"[/code], [code]&"smg"[/code], [code]&"shotgun"[/code], [code]&"pistol"[/code], [code]&"heavy"[/code], [code]&"launcher"[/code], [code]&"melee"[/code], [code]&"throw"[/code], or a game's own (with a table that names it).
 ## Empty when the game does not say: the bot then plays the one generic way.
-var weapon_class: StringName = &""
+var weapon_class: StringName = &"":
+	set(value):
+		if value != weapon_class:
+			weapon_class = value
+			if row_seat != null:
+				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 
 ## Rounds left in the magazine in hand as a fraction of a full one, -1 when unknown. A style that
 ## reloads in cover reads it.
