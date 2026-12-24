@@ -593,6 +593,25 @@ func _pickup_settings(on: float = 1.0) -> GSBotSettings:
 	return s
 
 
+## A mind that takes an errand, for the hand-over to a native think without gs-sim.
+class FakeMind extends RefCounted:
+	func fetch_load(_goal: int, _marks: PackedFloat64Array, _ids: PackedInt64Array, _until: PackedFloat64Array) -> bool:
+		return true
+
+
+## The world holds each brain, which holds its pickup: an errand handed to a mind must not hold the world back.
+func _test_pickup_lets_go() -> void:
+	var world := GSBotWorld.new()
+	var pickup := GSBotPickup.new()
+	var handed := pickup._hand_to(FakeMind.new(), GSBotContact.make(1, Vector3.ZERO), world)
+	var asked := pickup._asked()
+	_check(handed and asked.size() == 2 and (asked[1] as Callable).is_valid(), "a native think is told the world's sight")
+	asked.clear()
+	var gone: WeakRef = weakref(world)
+	world = null
+	_check(gone.get_ref() == null, "a dropped bot world is freed while a pickup that was handed to a mind lives")
+
+
 func _test_pickup() -> void:
 	_section("pickup: a quiet bot fetches a better weapon, never in a fight, never when off")
 
@@ -640,6 +659,7 @@ func _test_pickup() -> void:
 
 	# bot_replan_every: the look over the drops (a sight ray each) every so many seconds; 0 every think.
 	_check(_pickup_looks(0.0) == 128 and _pickup_looks(0.5) == 4, "bot_replan_every 0 looks every think, 0.5 four times in two seconds")
+	_test_pickup_lets_go()
 	_done()
 
 

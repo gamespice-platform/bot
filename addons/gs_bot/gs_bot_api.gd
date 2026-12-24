@@ -101,5 +101,6 @@ extends RefCounted
 # 84: the mind plans a seated bot's job when it falls due (GSBotThinkAll._jobs_due, GSBotBrain.row_jobbed, where gs_sim has it), GSBotObjective.roles_rev; a GSBotGoal subclass's own plan is asked again.
 # 85: GSBotThinkAll.run_rows answers dead bots itself (GSBotBrain.row_dead) and hands the drops to the seats once a change (GSSimBotSeats.floor_due, where gs_sim has it).
 # 86: a seated bot's mind marks its engagements, kills, first shots and walks to cover itself (GSSimBotMind.row_marks, where gs_sim has it); a subclass replacing one of those is told of each.
-const LEVEL := 86
+# 87: GSBotPickup holds its world weakly: a game need not unhook it for its bot world to be freed.
+const LEVEL := 87
 const OLDEST := 1

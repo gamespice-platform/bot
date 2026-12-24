@@ -51,7 +51,8 @@ var _held: Object = null:
 			if row_seat != null:
 				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
 var _me: GSBotContact = null
-var _world: GSBotWorld = null
+# Weak: the world holds each brain, which holds this; a strong one is a cycle that frees neither.
+var _world: WeakRef = null
 ## The plan [method step] hands back, refilled each think (the brain reads it at once and keeps nothing).
 var _plan: Dictionary = {"position": Vector3.ZERO, "use": false}  # perf-lint: allow untyped_array one plan per bot, made once
 
@@ -157,7 +158,8 @@ func _hand_to(mind: Object, me: GSBotContact, world: GSBotWorld) -> bool:
 			return false
 		_held = mind
 	_me = me
-	_world = world
+	if _world == null or _world.get_ref() != world:
+		_world = weakref(world)  # perf-lint: allow alloc once per bot and world
 	return true
 
 
@@ -182,7 +184,7 @@ func _take() -> void:
 
 ## What the mind asks when it chooses a weapon: the loadout's rows and the world's sight.
 func _asked() -> Array:  # perf-lint: allow untyped_array two unlike values, read by the native choice only
-	return [_loadout(_me), _world.sight_callable()]  # perf-lint: allow alloc once per choice of a weapon
+	return [_loadout(_me), (_world.get_ref() as GSBotWorld).sight_callable()]  # perf-lint: allow alloc once per choice
 
 
 ## The loadout's dictionary slots packed: slot, value, ammo.
