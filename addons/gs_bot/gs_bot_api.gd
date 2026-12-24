@@ -95,5 +95,6 @@ extends RefCounted
 # 78: GSBotThinkAll (every brain's think of a tick in one gs-sim call, GSSimBotThinkAll; the same intents), GSBotBrain.batch_row, batch_mind, batch_take, batched and batch_sensed. Needs gs-core 68 (GSNativeHooks).
 # 79: GSBotNav.native_queries (true by default: polygon_at, snap and snap_within_metre answered by gs-sim's GSSimNavPoly where gs_sim has it; the same bits; a subclass overriding one keeps the script grid).
 # 80: GSBotSurfPilot.native_cache (true by default: the nearest remembered ride state found by gs-sim's GSSimSurfCache where gs_sim has it; the same entry; a subclass overriding the lookup keeps the script's).
-const LEVEL := 80
+# 81: GSBotThinkAll.run_rows and rows_available (the same thinks with each bot's row kept by its mind between them, GSSimBotRows, where gs_sim has it), GSBotBrain.row_ready, row_take, row_plain, row_intent and rows_plain.
+const LEVEL := 81
 const OLDEST := 1

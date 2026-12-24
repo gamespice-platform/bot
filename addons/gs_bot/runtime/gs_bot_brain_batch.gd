@@ -36,13 +36,13 @@ func _act(_me: GSBotContact, _seen: GSBotContact, _world: GSBotWorld, _p: GSBotP
 	pass  # GSBotBrain's.
 
 
-## GSBotBrain's script, found up the chain as the one built on this file. GSBotBrain must not hand over its own name
+## GSBotBrain's script, found up the chain as the one built on gs_bot_brain_rows.gd. GSBotBrain must not hand over its own name
 ## instead: a class naming itself as a value made Godot keep 15 MB more of parsed scripts in a game (Fatal Contact).
 func _stock_script() -> Script:
 	var script: Script = get_script()
 	while script != null:
 		var base := script.get_base_script()
-		if base != null and base.resource_path.get_file() == "gs_bot_brain_batch.gd":
+		if base != null and base.resource_path.get_file() == "gs_bot_brain_rows.gd":
 			break
 		script = base
 	return script
@@ -56,8 +56,10 @@ func _clock_fold() -> void:
 ## Writes this think's row (GSSimBotThinkAll.ROW values) into [param rows] from [param k] on, with everything the mind
 ## reads handed over. False when this think needs script first (dead, respawned, a goal to plan, a policy); nothing is
 ## lost by it: [method think] then does the same steps again. Main thread, after the world's contacts are in;
-## [param per_world] is the driver's: sense flags, sight stamp, 1 when sounds are packed.
-func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, rows: PackedFloat64Array, k: int) -> bool:
+## [param per_world] is the driver's: sense flags, sight stamp, 1 when sounds are packed. [param shots] false leaves the
+## shot speed out, for a call that asks for it itself.
+func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, rows: PackedFloat64Array, k: int, shots := true) -> bool:
+	_settle()
 	if me == null or not me.alive or not _was_alive:
 		return false
 	if _hooked < 0:
@@ -95,7 +97,6 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	var here := me.position
 	var speed := me.velocity
 	var dest := goal.dest
-	var face := goal.face
 	rows[k] = me.id
 	rows[k + 1] = me.team
 	rows[k + 2] = eye.x
@@ -114,13 +115,13 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	rows[k + 15] = _rng._counter
 	rows[k + 16] = style._rng._counter
 	rows[k + 17] = me.magazine
-	rows[k + 18] = _shot_speed(me, world)
+	rows[k + 18] = _shot_speed(me, world) if shots else 0.0
 	rows[k + 19] = dest.x
 	rows[k + 20] = dest.y
 	rows[k + 21] = dest.z
-	rows[k + 22] = face.x
-	rows[k + 23] = face.y
-	rows[k + 24] = face.z
+	rows[k + 22] = goal.face.x
+	rows[k + 23] = goal.face.y
+	rows[k + 24] = goal.face.z
 	rows[k + 25] = _waypoint.x
 	rows[k + 26] = _waypoint.y
 	rows[k + 27] = _waypoint.z

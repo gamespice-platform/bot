@@ -8,6 +8,7 @@ extends RefCounted
 
 const CHANNEL := "gs.bot.think"
 const CLASS := &"GSSimBotThinkAll"
+const ROWS_CLASS := &"GSSimBotRows"
 
 ## Whether [method run] uses the native call where gs_sim has it; off, every brain is left to [method GSBotBrain.think].
 static var native := true
@@ -19,6 +20,19 @@ static var _answer := 0
 static var _rows := PackedFloat64Array()
 static var _per_world := PackedInt64Array([0, 0, 0])
 static var _told := ""
+# What [method run_rows] adds.
+static var _rows_known := -1
+static var _rows_call: Object = null
+static var _rows_answer := 0
+static var _rows_world := PackedInt64Array([0, 0, 0, 0, 0])
+static var _more := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+static var _tick := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+
+## [method run_rows]' word per brain: the caller thinks, the intent is in the caller's array, or the mind has it
+## ([method GSBotBrain.row_intent]).
+const LEFT := 0
+const TOLD := 1
+const PLAIN := 2
 
 
 ## Whether the gs_sim extension has the call (and [member native] lets it).
@@ -74,6 +88,92 @@ static func run(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBo
 				out[i] = brains[i].batch_take(mes[i], world, now, senses, r, j * _answer)
 	_rows = rows
 	return out
+
+
+## Whether gs_sim keeps the bots' rows in their minds (and [member native] lets it).
+static func rows_available() -> bool:
+	if _rows_known < 0:
+		_rows_known = 1 if (available() and ClassDB.class_exists(ROWS_CLASS) and ClassDB.class_has_method(ROWS_CLASS, &"think_rows")
+				and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"row_load")) else 0
+		if _rows_known == 1:
+			_rows_call = ClassDB.instantiate(ROWS_CLASS)
+			_rows_answer = ClassDB.class_get_integer_constant(ROWS_CLASS, &"ANSWER")
+	return native and _rows_known == 1
+
+
+## [method run] with each brain's row left in its mind between thinks; [param mes] must be the world's table's contacts.
+## Answers a word per brain ([constant LEFT], [constant TOLD], [constant PLAIN]); the told ones' intents are in
+## [param out], which it sizes.
+static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, threads: int,
+		out: Array[GSBotIntent]) -> PackedByteArray:
+	var n := brains.size()
+	var words := PackedByteArray()
+	words.resize(n)
+	if not rows_available():
+		out.assign(run(brains, mes, world, now, threads))
+		for i in n:
+			words[i] = TOLD if out[i] != null else LEFT
+		return words
+	out.clear()
+	out.resize(n)
+	var table := world.table() if world != null else null
+	if table == null:
+		_say("the world has no contact table")
+		return words
+	world.prune_sight_blockers(now)
+	var senses := world.senses([])
+	if senses == null:
+		_say("the world has no native scan")
+		return words
+	var sounds := world.sound_rows()
+	var drops := world.drop_table()
+	var per_world := _rows_world
+	per_world[0] = 4 if world.pair_sight_on() else 0
+	per_world[1] = world.sight_stamp()
+	per_world[2] = 0 if sounds.is_empty() else 1
+	per_world[4] = world.get_instance_id()
+	var row := _rows
+	_rows = PackedFloat64Array()
+	if row.size() < _row:
+		row.resize(_row)
+	var more := _more
+	_more = PackedFloat64Array()
+	var asked := PackedInt32Array()
+	var magazines := PackedFloat64Array()
+	var minds: Array = []  # perf-lint: allow untyped_array think_rows takes a plain VarArray; a typed array fails the call
+	var bodies: Array = []  # perf-lint: allow untyped_array as minds
+	for i in n:
+		var brain := brains[i]
+		var me := mes[i]
+		if brain.row_ready(me, world, now, per_world, drops, row, more):
+			asked.append(i)
+			minds.append(brain.batch_mind())
+			bodies.append(me)
+			magazines.append(me.magazine)
+	_rows = row
+	_more = more
+	if minds.is_empty():
+		return words
+	var tick := _tick
+	tick[0] = now
+	tick[1] = per_world[1]
+	tick[2] = world.scan_every
+	tick[3] = 1.0 if per_world[0] else 0.0
+	tick[4] = world.last_sound()
+	tick[5] = threads
+	var r: PackedFloat64Array = _rows_call.think_rows(senses, minds, bodies, magazines, table.floats, table.flags, table.velocities,
+			world.sight_callable(), world.projectile_speed, sounds, tick)
+	if r.size() != minds.size() * _rows_answer:
+		return words
+	for j in asked.size():
+		var i := asked[j]
+		var intent := brains[i].row_take(mes[i], world, now, senses, r, j * _rows_answer)
+		if intent != null:
+			out[i] = intent
+			words[i] = TOLD
+		elif brains[i].row_plain():
+			words[i] = PLAIN
+	return words
 
 
 ## Says once why every think is script's, when the reason changes.

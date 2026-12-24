@@ -191,6 +191,13 @@ func count(r: int) -> void:
 				counts[_COUNT_KEYS[i]] += n
 
 
+## Adds the six counts at [param from] in [param r], what a mind did over many thinks.
+func count_all(r: PackedFloat64Array, from: int) -> void:
+	for i in 6:
+		if r[from + i] != 0.0:
+			counts[_COUNT_KEYS[i]] += int(r[from + i])
+
+
 ## Hops while closing a distance, and the duck of a bot waiting in cover.
 func _ground_tricks(me: GSBotContact, p: GSBotProfile, rng: GSRandomStream, scenario: StringName, now: float, dt: float, out: GSBotIntent) -> void:
 	if me.grounded and dt > 0.0 and (scenario == &"close" or scenario == &"chase") and not out.jump:

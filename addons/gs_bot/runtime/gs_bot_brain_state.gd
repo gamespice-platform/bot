@@ -59,7 +59,10 @@ var aim: GSBotAim = null
 var _mind: Object = null
 
 ## The latest intent, for describe().
-var last: GSBotIntent = null
+var last: GSBotIntent = null:
+	get:
+		_tell_last()
+		return last
 
 # The target, as perceived.
 var target_id: int = -1
@@ -529,7 +532,18 @@ func _set_move(out: GSBotIntent, world_dir: Vector2) -> void:
 	out.move = Vector2(world_dir.dot(right), world_dir.dot(forward)).limit_length(1.0)
 
 
+## Brings the fields up to the latest think, when the mind answered it alone.
+func _settle() -> void:
+	pass  # gs_bot_brain_rows.gd's.
+
+
+## Fills [member last] from the mind after a plain native think (gs_bot_brain_rows.gd's).
+func _tell_last() -> void:
+	pass
+
+
 func describe() -> Dictionary:
+	_settle()
 	return {
 		"id": id,
 		"difficulty": settings.profile.preset_name,

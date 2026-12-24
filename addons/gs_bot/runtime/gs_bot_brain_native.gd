@@ -47,6 +47,7 @@ func _lod_sync(world: GSBotWorld) -> void:
 ## The 13 numbers (GSSimBotThinkMt.ROW) [method think] will hand GSSimBotMind.perceive_held this tick, for the threaded perceive pass; call on the main thread after [method par_ready], before [method think].
 ## Empty when this tick's perceive is not a held one (dead, just respawned, blind, script). Repeats what think does first: the view, the LOD and the expired sight blockers.
 func think_mt_row(me: GSBotContact, world: GSBotWorld, now: float) -> PackedFloat64Array:
+	_settle()
 	_mt_key = PackedFloat64Array()
 	if me == null or not me.alive or not _was_alive or now < _blind_until or _mind == null or world == null:
 		return _mt_key

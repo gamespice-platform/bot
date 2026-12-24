@@ -1,5 +1,5 @@
 class_name GSBotBrain
-extends "gs_bot_brain_batch.gd"
+extends "gs_bot_brain_rows.gd"
 
 ## One bot's decisions: whom it sees, where it looks, when it pulls the trigger and how it
 ## moves, as a [GSBotIntent] each tick.
@@ -104,6 +104,7 @@ func _init(p_id: int = 0, p_settings: GSBotSettings = null) -> void:
 
 ## Moves this brain wholly into script (aim, glance; no native perceive or sight cache from here on). [method par_ready] does this when gs_sim cannot think on workers.
 func leave_native() -> void:
+	_row_end()
 	_body_out()
 	aim._demote()
 	_glance_back()
@@ -135,6 +136,7 @@ func par_ready(world: GSBotWorld) -> void:
 
 ## What this bot does this tick.
 func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
+	_row_end()
 	if phase_timers:
 		_clock.start()
 	var p := settings.profile
@@ -284,6 +286,7 @@ static func merge_phases(brains: Array) -> void:
 ## route is asked for again from where the bot is now, because a ride lands anywhere on the far
 ## platform (or, failing, wherever the pit sent it).
 func ride_ended(_arrived: bool) -> void:
+	_settle()
 	_route_goal = Vector3.INF
 	_route = PackedVector3Array()
 	_route_rides = PackedInt32Array()
@@ -292,6 +295,7 @@ func ride_ended(_arrived: bool) -> void:
 
 ## Being hit. [param from] is where the shot came from (INF when unknown).
 func hurt(from: Vector3, now: float) -> void:
+	_settle()
 	_mem_dirty = true
 	aim.hurt()
 	if from != Vector3.INF and settings.profile.hurt_delay > 0.0:
@@ -306,6 +310,7 @@ func hurt(from: Vector3, now: float) -> void:
 ## Flashed: sees nothing for [param seconds] (hearing and pain still work). [param from] is where the
 ## flash went off, so the bot turns toward it afterwards (INF when unknown).
 func blind_for(now: float, seconds: float, from: Vector3 = Vector3.INF) -> void:
+	_settle()
 	_mem_dirty = true
 	_blind_until = maxf(_blind_until, now + seconds)
 	if from != Vector3.INF:
@@ -319,6 +324,7 @@ func is_blind(now: float) -> bool:
 ## The current or last engagement, for a suite: when the target was first seen, when the bot
 ## could first fire, when it first did, and how far off the target its view was then.
 func engagement() -> Dictionary:
+	_settle()
 	var out := aim.engagement()
 	out["aim_error_deg"] = aim.error_deg(_now if not is_nan(_now) else 0.0)
 	return out
