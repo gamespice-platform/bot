@@ -1,6 +1,6 @@
-extends "gs_bot_nav_polys.gd"
+extends "gs_bot_nav_routes.gd"
 
-## [GSBotNav]'s bake, cache, routes and islands (ride edges in gs_bot_nav_rides.gd, the polygon queries in gs_bot_nav_polys.gd). Split out of gs_bot_nav.gd for file size;
+## [GSBotNav]'s bake, cache, routes and islands (ride edges in gs_bot_nav_rides.gd, the polygon queries in gs_bot_nav_polys.gd, the native path search in gs_bot_nav_routes.gd). Split out of gs_bot_nav.gd for file size;
 ## nothing outside the nav names this script.
 
 const CHANNEL := "gs.bot.nav"
@@ -409,6 +409,12 @@ func is_baked() -> bool:
 func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	if not is_ready():
 		return PackedVector3Array()
+	_count_search()
+	var search := _route_search()
+	if search != null:
+		var points: PackedVector3Array = search.path(from, to)
+		if not points.is_empty():
+			return points
 	return NavigationServer3D.map_get_path(_map, from, to, true)
 
 
@@ -518,10 +524,17 @@ const LINK_RADIUS := 1.5
 func route(from: Vector3, to: Vector3) -> Dictionary:
 	if not is_ready():
 		return {"points": PackedVector3Array(), "rides": PackedInt32Array()}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
+	_count_search()
+	# a body a little off the mesh (island -1) gets a one-point stub unless snapped
+	var start := closest(from)
+	var search := _route_search()
+	if search != null:
+		var way: Dictionary = search.route(start, to)  # perf-lint: allow untyped_array the caller owns the answer, as below
+		if not way.is_empty():
+			return way
 	var query := NavigationPathQueryParameters3D.new()
 	query.map = _map
-	# a body a little off the mesh (island -1) gets a one-point stub unless snapped
-	query.start_position = closest(from)
+	query.start_position = start
 	query.target_position = to
 	query.metadata_flags = NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_TYPES | NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_RIDS
 	var result := NavigationPathQueryResult3D.new()

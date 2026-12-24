@@ -112,6 +112,44 @@ func _check_bounds_reject(nav: GSBotNav) -> void:
 		"%d of %d points differ (%d on the mesh) %s" % [differ, points.size(), hits, first])
 
 
+## GSSimNavRoute's corners and rides are the navigation server's, islands joined by a ride included; a subclass that
+## links its own map stays on the server; the tick's count of searches says when an asker waits.
+func _check_native_routes(nav: GSBotNav) -> void:
+	nav.searches_per_tick = 1
+	nav._search_tick = -1
+	var before := nav.route_waits()
+	nav._count_search()
+	_check(not before and (nav.route_waits() or nav._search_tick != Engine.get_physics_frames()),
+		"searches_per_tick: an asker waits once the tick's searches are spent", "")
+	nav.searches_per_tick = 0
+	if not ClassDB.class_exists(GSBotNav.ROUTE_CLASS):
+		_check(true, "native routes: GSSimNavRoute not loaded here (gs-sim's selftest covers it)", "")
+		return
+	nav.add_ride(Vector3(4.0, 0.2, 0.0), Vector3(37.0, 0.2, 0.0), 7, 1.0)
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var held := nav._route_search() != null
+	var points := _query_points(nav)
+	var differ := 0
+	var asked := 0
+	var first := ""
+	for k in range(0, points.size(), 7):
+		var from := points[k]
+		var to := points[(k * 31 + 11) % points.size()]
+		nav.native_routes = true
+		var native := [nav.path(from, to), nav.route(from, to)]
+		nav.native_routes = false
+		var server := [nav.path(from, to), nav.route(from, to)]
+		asked += 1
+		if native != server:
+			differ += 1
+			if first.is_empty():
+				first = "%s -> %s: %s vs %s" % [from, to, native, server]
+	nav.native_routes = true
+	_check(held and asked > 20 and differ == 0, "native routes: the navigation server's paths and rides",
+		"held %s, %d of %d differ %s" % [held, differ, asked, first])
+
+
 func _test_join_prep() -> void:
 	_section("links: the join's islands, grid and edge sides, sliced and native, are the one-go builders' to the bit")
 	var made := await _floors([Vector3.ZERO, Vector3(11.0, 0.0, 0.0), Vector3(0.0, -3.0, 10.0), Vector3(0.0, 0.0, -13.0),
@@ -148,6 +186,7 @@ func _test_join_prep() -> void:
 	else:
 		_check(true, "native: GSSimNavJoin not loaded here (gs-sim's selftest and the games compare it)", "")
 	_check_native_queries(nav)
+	await _check_native_routes(nav)
 	# The budgeted join and the script-only join add the very edges the unbudgeted native-or-not join does.
 	var whole := GSBotNav.new()
 	var budgeted := GSBotNav.new()

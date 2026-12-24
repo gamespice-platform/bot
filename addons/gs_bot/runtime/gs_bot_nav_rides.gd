@@ -13,6 +13,9 @@ var _ride_of_link: Dictionary = {}
 ## Island -> islands one ride edge reaches, for [method joined]; null until asked.
 var _ride_graph: Variant = null
 
+## Whether the links differ from those [method _links_landed] last handed on; the map may not hold them yet either.
+var _links_changed := false
+
 var _batching := false
 var _batch_dirty := false
 # A map update running on the navigation server's threads ([method release]), and the iteration it started from.
@@ -110,7 +113,13 @@ func settled() -> bool:
 	_threads_on = false
 	NavigationServer3D.map_set_use_async_iterations(_map, false)
 	NavigationServer3D.map_force_update(_map)
+	_links_landed()
 	return true
+
+
+## Called when the map holds every link made (gs_bot_nav_routes.gd takes them for the native path search).
+func _links_landed() -> void:
+	pass
 
 
 ## One map update, on this thread or (with [param background]) the server's; a background update still running is
@@ -125,6 +134,7 @@ func _sync_map(background: bool) -> void:
 		OS.delay_usec(200)
 	if not background and not _threads_on:
 		NavigationServer3D.map_force_update(_map)
+		_links_landed()
 		return
 	_settle_from = from
 	_settle_until_msec = Time.get_ticks_msec() + int(settle_give_up_sec * 1000.0)
@@ -179,12 +189,14 @@ func _link(ride: Dictionary) -> void:
 	NavigationServer3D.link_set_travel_cost(link, float(ride["cost"]))
 	ride["rid"] = link
 	_ride_of_link[link] = int(ride["id"])
+	_links_changed = true
 
 
 func _unlink_all() -> void:
 	for ride in _rides:
 		var rid: RID = ride["rid"]
 		if rid.is_valid():
+			_links_changed = true
 			NavigationServer3D.free_rid(rid)
 		ride["rid"] = RID()
 	_ride_of_link.clear()

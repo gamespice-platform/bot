@@ -96,5 +96,6 @@ extends RefCounted
 # 79: GSBotNav.native_queries (true by default: polygon_at, snap and snap_within_metre answered by gs-sim's GSSimNavPoly where gs_sim has it; the same bits; a subclass overriding one keeps the script grid).
 # 80: GSBotSurfPilot.native_cache (true by default: the nearest remembered ride state found by gs-sim's GSSimSurfCache where gs_sim has it; the same entry; a subclass overriding the lookup keeps the script's).
 # 81: GSBotThinkAll.run_rows and rows_available (the same thinks with each bot's row kept by its mind between them, GSSimBotRows, where gs_sim has it), GSBotBrain.row_ready, row_take, row_plain, row_intent and rows_plain.
-const LEVEL := 81
+# 82: GSBotNav.native_routes (true by default: path and route search gs-sim's GSSimNavRoute where gs_sim has it, else the navigation server), searches_per_tick (0, the default, is no limit) and route_waits; a route_detail answer may say "later" and the brain asks again next think.
+const LEVEL := 82
 const OLDEST := 1

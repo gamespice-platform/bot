@@ -438,8 +438,11 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 		var detail: Dictionary = world.route_detail(me.position, goal) if world != null else NO_ROUTE  # perf-lint: allow untyped_array GSBotWorld.route_detail's public return is a bare Dictionary
 		if t_route:
 			GSBotClock.add(_clock, GSBotClock.Q_ROUTE, t_route)
-		_route = detail.get("points", PackedVector3Array())
-		_route_rides = detail.get("rides", PackedInt32Array())
+		if detail.has("later"):
+			_route_goal = Vector3.INF  # no time this tick: walk the old corners on and ask again
+		else:
+			_route = detail.get("points", PackedVector3Array())
+			_route_rides = detail.get("rides", PackedInt32Array())
 	var here := Vector2(me.position.x, me.position.z)
 	while not _route.is_empty() and here.distance_to(Vector2(_route[0].x, _route[0].z)) < CORNER:
 		# A corner that starts a ride edge: say so, and the game takes the legs from here.

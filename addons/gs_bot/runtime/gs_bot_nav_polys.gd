@@ -42,8 +42,14 @@ func _native_index(vertices: PackedVector3Array) -> Object:
 	for i in mesh.get_polygon_count():
 		polys.append_array(mesh.get_polygon(i))
 		var _filled := offsets.append(polys.size())
+	_native_routes_build(vertices, polys, offsets)
 	var index: Object = ClassDB.instantiate(POLY_CLASS)
 	return index if index.begin(vertices, polys, offsets) and index.file(mesh.get_polygon_count()) else null
+
+
+## The native path search over the same list, when there is one (gs_bot_nav_routes.gd).
+func _native_routes_build(_vertices: PackedVector3Array, _polys: PackedInt32Array, _offsets: PackedInt32Array) -> void:
+	pass
 
 
 ## Forgets the grid and the index, for a new mesh.

@@ -36,6 +36,7 @@ var projectile_speed_fn: Callable = Callable()
 var route_fn: Callable = Callable()
 
 ## [code](from: Vector3, to: Vector3) -> Dictionary[/code]: a route that may ride, as [method GSBotNav.route] answers (`points`, and `rides`: per point the id of the ride edge that starts there, -1 for a walked corner).
+## An answer holding [code]"later": true[/code] puts the search off (see [method GSBotNav.route_waits]): the bot walks on as it was and asks again next think.
 ## Unset, [method route_detail] is [member route_fn]'s corners, every one walked. The brain says when it reaches a ride's start ([member GSBotIntent.ride]); the game rides it.
 var route_detail_fn: Callable = Callable()
 

@@ -1,9 +1,8 @@
 extends "gs_bot_brain_batch.gd"
 
-## GSBotBrain's part (a base of it) that leaves its row with the mind between thinks (GameSpice Sim's
-## [code]GSSimBotRows[/code], called by GSBotThinkAll.run_rows). A think the script has no part in is answered with a
-## mark: its intent stays in the mind, and script's fields are brought up to date by [method _settle] when something
-## reads or writes them. A brain with a policy, a ladder or something else script does every think writes a row each time.
+## GSBotBrain's part that leaves its row with the mind between thinks ([code]GSSimBotRows[/code], by GSBotThinkAll.run_rows).
+## A think script has no part in answers with a mark: its intent stays in the mind until [method _settle] brings script's
+## fields up to date for a reader or writer. A brain with script work every think writes a row each time.
 
 ## GSSimBotRows.think_rows' first value for a think the script has no part in.
 const PLAIN := 3

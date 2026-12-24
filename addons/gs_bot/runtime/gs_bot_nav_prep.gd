@@ -327,6 +327,7 @@ func _install(nav: Object) -> void:
 	nav.set(&"_poly_grid_for", Vector2i(_vertices.size(), _count))
 	nav.set(&"_poly_box", _box)
 	nav.set(&"_poly_index", _index)
+	nav.call(&"_native_routes_build", _vertices, polys, offsets)
 	_vid = PackedInt32Array()
 	_slot_edge = PackedInt32Array()
 	_edge_owner = PackedInt32Array()
