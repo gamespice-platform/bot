@@ -26,6 +26,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 | `addons/gs_bot/core/gs_bot_contact.gd`, `gs_bot_intent.gd` | what the brain reads (a body) and returns (what it would press) |
 | `addons/gs_bot/core/gs_bot_names.gd` | `GSBotNames`: the name pool |
 | `addons/gs_bot/core/gs_bot_persona.gd`, `runtime/gs_bot_persona_pool.gd` | `GSBotPersona` (profile kind `bot`: a hunt/loot/hold/support/scout mix, a pool weight, a difficulty, skill override, relative `scale` and per-bot `spread`; `derive_into` writes one bot's profile; `pick` never returns idle) and `GSBotPersonaPool` (the weighted draw per bot or an even `deal`, a per-server `id:weight` override, built from a GameSpice Profile set by duck typing) |
+| `addons/gs_bot/runtime/gs_bot_spacing.gd` | `GSBotSpacing`: soft spacing for bots that pass through each other (team blocking off); per-group push in gs-sim's `GSSimCrowdGrid` or script, and `nudge` onto a command's move |
 | `addons/gs_bot/runtime/gs_bot_world.gd` | `GSBotWorld`: all a brain may know (bodies, line of sight, waypoints, sounds) |
 | `addons/gs_bot/runtime/gs_bot_aim.gd` | `GSBotAim`: the view, the aim error, the reaction and the trigger; the brain's, and a game with its own decisions uses it alone |
 | `addons/gs_bot/runtime/gs_bot_brain.gd` | `GSBotBrain`: perceive, then fight, search, listen or roam |

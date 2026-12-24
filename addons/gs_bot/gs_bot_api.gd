@@ -102,5 +102,6 @@ extends RefCounted
 # 85: GSBotThinkAll.run_rows answers dead bots itself (GSBotBrain.row_dead) and hands the drops to the seats once a change (GSSimBotSeats.floor_due, where gs_sim has it).
 # 86: a seated bot's mind marks its engagements, kills, first shots and walks to cover itself (GSSimBotMind.row_marks, where gs_sim has it); a subclass replacing one of those is told of each.
 # 87: GSBotPickup holds its world weakly: a game need not unhook it for its bot world to be freed.
-const LEVEL := 87
+# 88: GSBotSpacing (runtime/gs_bot_spacing.gd): soft spacing between bots that do not collide.
+const LEVEL := 88
 const OLDEST := 1

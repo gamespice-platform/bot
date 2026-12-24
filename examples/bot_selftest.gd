@@ -40,6 +40,7 @@ func _run() -> void:
 	_test_intent()
 	_test_think_tier()
 	_test_think_tier_near_person()
+	_test_spacing()
 	_test_aim()
 	_test_fire_mode()
 	_test_senses()
@@ -104,7 +105,6 @@ func _run() -> void:
 	_test_intent_table()
 	_test_schedule_columns()
 	_test_style_play()
-
 	_report()
 
 
@@ -125,6 +125,32 @@ func _report() -> void:
 		get_tree().quit(1)
 		return
 	get_tree().quit(1 if _failed > 0 else 0)
+
+
+## GSBotSpacing: who is pushed, and what that does to a move.
+func _test_spacing() -> void:
+	var Spacing: GDScript = load("res://addons/gs_bot/runtime/gs_bot_spacing.gd")
+	var s: RefCounted = Spacing.new()
+	s.native = false
+	var ids := PackedInt64Array([1, 2, 3, 4, 5])
+	var at := PackedVector3Array([Vector3.ZERO, Vector3(0.4, 0, 0), Vector3(0.2, 0, 0.1), Vector3(5, 0, 5), Vector3(5, 0, 5)])
+	var groups := PackedInt32Array([0, 0, 1, 0, 0])
+	var p: PackedVector3Array = s.pushes(ids, at, groups)
+	_check(p[0].x < -0.9 and p[1].x > 0.9, "two team mates inside each other are pushed apart")
+	_check(p[2] == Vector3.ZERO, "another team's body neither pushes nor is pushed")
+	_check(p[3].length() > 0.9 and p[3].distance_to(p[4]) > 0.1, "coincident bodies part in different directions")
+	_check(s.nudge(Vector2(0, 1), 0.0, Vector3(1, 0, 0)).x > 0.3, "a push to the world's +x is a right strafe at yaw 0")
+	_check(s.nudge(Vector2.ZERO, 90.0, Vector3(-1, 0, 0)).y > 0.3, "and forward at yaw 90")
+	_check(s.nudge(Vector2(0, 1), 0.0, p[1]).length() <= 1.001, "never more than a full input")
+	if ClassDB.class_exists(&"GSSimCrowdGrid"):
+		var n: RefCounted = Spacing.new()
+		var q: PackedVector3Array = n.pushes(ids, at, groups)
+		var same := true
+		for i in q.size():
+			same = same and q[i].distance_to(p[i]) < 0.001
+		_check(same, "gs-sim's grid gives the script's pushes")
+	s.radius = 0.0
+	_check(s.pushes(ids, at, groups)[0] == Vector3.ZERO, "radius 0 is off")
 
 
 ## GSBotAim on its own, the way a game with its own decisions uses it.
