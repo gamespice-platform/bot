@@ -32,6 +32,9 @@ const CHANNEL := "gs.bot"
 const META := &"gs_bot_settings"
 
 const CVAR_DIFFICULTY := "bot_difficulty"
+## Where the start menu leaves the options of the match about to start: JSON with a `values` table by cvar name.
+## Read by name, so this addon still depends on GameSpice Core alone (GameSpice Game's start options write it).
+const START_OPTIONS_ENV := "GS_START_OPTIONS"
 const COMMAND_SHOW := "bot_settings"
 const COMMAND_RESET := "bot_settings_reset"
 const CVAR_STYLE_FILE := "bot_style_file"
@@ -86,6 +89,17 @@ var _style_stamp: int = 0:
 		if value != _style_stamp:
 			_style_stamp = value
 			GSBotProfile.moved += 1
+
+
+## The difficulty the start menu chose is the preset a match begins with; without one it is the default.
+func _init() -> void:
+	var text := OS.get_environment(START_OPTIONS_ENV)
+	if text == "":
+		return
+	var parsed: Variant = JSON.parse_string(text)
+	var chosen: Variant = (parsed as Dictionary).get("values") if parsed is Dictionary else null
+	if chosen is Dictionary and (chosen as Dictionary).has(CVAR_DIFFICULTY):
+		var _res := set_difficulty(str(chosen[CVAR_DIFFICULTY]))
 
 
 ## The settings on [param node], made (at the default preset) and attached if missing.
