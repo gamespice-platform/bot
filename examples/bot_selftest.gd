@@ -3,13 +3,13 @@ extends "res://examples/selftest/style_tests.gd"
 ## gs-bot's suite (`godot --headless --path . res://examples/bot_selftest.tscn`): presets, cvars, names, roster, and a bot's senses, aim and fights measured rather than read.
 ## The numbers a player feels are measured per preset (time to first shot, aim error, turn speed, K/D against one fixed opponent); the bands are what the presets promise.
 
-const CHECKS := 805
+const CHECKS := 814
 
 ## Of CHECKS, the ones that need GameSpice SQL and the SQLite extension linked into this project.
 const SQL_CHECKS := 0
 
-## Of CHECKS, the ones that need gs_sim's native sight scan (contact rows); a project without the library runs the rest.
-const NATIVE_CHECKS := 3
+## Of CHECKS, the ones that need gs_sim's native sight scan (contact rows) and crowd grid; a project without the library runs the rest.
+const NATIVE_CHECKS := 4
 
 var _native_ran := false
 
@@ -23,6 +23,7 @@ var _crowd_rays: int = 0
 
 func _ready() -> void:
 	GSLog.set_level(GSLog.Level.ERROR)
+	_bake_in_ready()
 	_run.call_deferred()
 
 

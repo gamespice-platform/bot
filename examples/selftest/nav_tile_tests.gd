@@ -226,6 +226,16 @@ func _check_parse_on_call(nav: GSBotNav, root: Node3D, agent: Dictionary) -> voi
 		"%d/%d vertices in %d steps" % [at_call.get_vertices().size(), posed_parser.source().get_vertices().size(), posed_steps])
 
 
+## A bake started in the suite's own _ready, where the tree takes no new node; [method _test_nav_parse_slices] checks it.
+var _ready_nav := GSBotNav.new()
+var _ready_root: Node3D = null
+
+
+func _bake_in_ready() -> void:
+	_ready_root = _parse_map()
+	var _started := _ready_nav.bake_in_background(_ready_root, {"radius": 0.35, "height": 1.0, "climb": 0.4})
+
+
 ## The collider parse a slice per frame (API level 45): the engine's own triangles to the bit, a bake from it the same mesh.
 func _test_nav_parse_slices() -> void:
 	_section("nav parse slices: the sliced collider parse writes the engine's one-call triangles, and a background bake from it the same mesh")
@@ -267,6 +277,9 @@ func _test_nav_parse_slices() -> void:
 		frames += 1
 	_check(landed == [true] and sliced.mesh.get_vertices() == sync.mesh.get_vertices() and sliced.mesh.get_polygon_count() == sync.mesh.get_polygon_count(),
 		"it lands once with the one-call bake's mesh, vertex for vertex", "%s after %d frames, %d polygons" % [str(landed), frames, sliced.mesh.get_polygon_count()])
+	_check(_ready_nav.mesh.get_vertices() == sync.mesh.get_vertices() and sync.mesh.get_vertices().size() > 0,
+		"a bake started in the first scene's _ready lands the same mesh", "%d/%d vertices" % [_ready_nav.mesh.get_vertices().size(), sync.mesh.get_vertices().size()])
+	_ready_root.free()
 	var dropped: Array = []
 	var again := GSBotNav.new()
 	again.parse_slice_usec = 1

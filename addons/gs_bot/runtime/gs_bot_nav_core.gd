@@ -131,11 +131,12 @@ func bake_in_background(root: Node3D, agent: Dictionary = {}, mask: int = 0, bod
 
 
 ## One frame's slice of a sliced parse, the next called from the tree's next frame until done or dropped. [param root] is untyped: a caller may free it between slices, and a freed object fails a typed argument before the body runs, which hung the bake with no [code]done[/code].
+## In the first scene's own _ready the tree takes no new node, which the parser needs: the first slice is then the next frame's.
 func _parse_slice(parser: GSBotNavParse, root: Variant, tree: SceneTree, generation: int, agent: Dictionary, done: Callable) -> void:
 	if generation != _generation:
 		return
 	var gone := not is_instance_valid(root) or not (root as Node3D).is_inside_tree()
-	if not gone and not parser.step(mesh, Time.get_ticks_usec() + parse_slice_usec):
+	if not gone and not (tree.root.is_node_ready() and parser.step(mesh, Time.get_ticks_usec() + parse_slice_usec)):
 		tree.process_frame.connect(_parse_slice.bind(parser, root, tree, generation, agent, done), CONNECT_ONE_SHOT)
 		return
 	var planned := GSResult.fail(GSError.CODE_INVALID, "nothing to bake: the map left the tree while it was parsed") if gone else _planned(parser.source(), agent)
