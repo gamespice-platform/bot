@@ -1,4 +1,4 @@
-extends "gs_bot_brain_batch.gd"
+extends "gs_bot_brain_marks.gd"
 
 ## GSBotBrain's part that leaves its row with the mind between thinks ([code]GSSimBotRows[/code], by GSBotThinkAll.run_rows).
 ## A think script has no part in answers with a mark: its intent stays in the mind until [method _settle] brings script's
@@ -79,6 +79,9 @@ func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	more[5] = goal.leash
 	more[6] = _fight_since
 	more[7] = _fight_last
+	_row_marks = _marks_ok(world, per_world[4])
+	if _row_marks:
+		row[31] = int(row[31]) | O_MARKS
 	if _mind.row_load(row, 0, more, goal.anchor, _fight_spot, _row_kept):
 		_row_job_begin(me, world, p, per_world)
 		return true
@@ -197,7 +200,14 @@ func row_take(me: GSBotContact, world: GSBotWorld, now: float, senses: Object, r
 	_row_plain = false
 	_row_out = null
 	_settle()
-	return batch_take(me, world, now, senses, r, k)
+	if not _row_marks or int(r[k]) != 2:
+		return batch_take(me, world, now, senses, r, k)
+	if int(r[k + 2]) & E_ENGAGED and style.active:
+		style._rng._counter = int(r[k + 17])  # the mind drew the engagement's rolls
+	_marks_told = true
+	var out := batch_take(me, world, now, senses, r, k)
+	_marks_told = false
+	return out
 
 
 # hot-script: hands a checked row to GSSimBotSeats.row_seat, only after a change
@@ -310,7 +320,9 @@ func _settle() -> void:
 	aim.yaw = r[4]
 	aim.pitch = r[5]
 	_rng._counter = int(r[6])
-	if r[7] != 0.0:
+	if int(r[7]) & 2:
+		_settle_marks(_row_mind)
+	if int(r[7]) & 1:
 		style.told(r[8], r[9], 0.0)
 	_scene = B_SCENES[int(r[10])]
 	_scene_up = r[11]

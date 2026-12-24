@@ -18,6 +18,7 @@ const O_GROUNDED := 128
 const O_WALL_RUNNING := 256
 const O_AIR_JUMP := 512
 const O_BLIND := 1024
+const O_MARKS := 2048
 const F_SKIP_SCAN := 8
 
 ## Thinks the batch call decided whole, and those it sensed for and script finished.

@@ -100,5 +100,6 @@ extends RefCounted
 # 83: GSBotThinkAll.run_rows asks script only about the bots whose row changed (GSSimBotSeats, where gs_sim has it) and audit, GSBotBrain.row_sit and row_stale, GSBotProfile.moved, row_seat on a brain's parts and on GSBotContact.
 # 84: the mind plans a seated bot's job when it falls due (GSBotThinkAll._jobs_due, GSBotBrain.row_jobbed, where gs_sim has it), GSBotObjective.roles_rev; a GSBotGoal subclass's own plan is asked again.
 # 85: GSBotThinkAll.run_rows answers dead bots itself (GSBotBrain.row_dead) and hands the drops to the seats once a change (GSSimBotSeats.floor_due, where gs_sim has it).
-const LEVEL := 85
+# 86: a seated bot's mind marks its engagements, kills, first shots and walks to cover itself (GSSimBotMind.row_marks, where gs_sim has it); a subclass replacing one of those is told of each.
+const LEVEL := 86
 const OLDEST := 1

@@ -53,6 +53,8 @@ const E_CHASE_SOUND := 16384
 
 ## Whom [method _sense] sees this think; [method GSBotBrain.think] takes it.
 var _sensed: GSBotContact = null
+# Whether the mind already told the style of the target it met or killed (a row that marks).
+var _marks_told := false
 var _no_sounds := PackedFloat64Array()  # never written
 ## Thinks sensed natively, for a suite.
 var senses_native := 0
@@ -151,7 +153,7 @@ func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
 		_last_seen_at = -INF
 		aim.target_id = -1
 		aim.last_seen_at = -INF
-		style.on_kill()
+		_style_sensed(e)
 	if e & E_LOST:
 		_visible = false
 		_lost_at = now
@@ -166,6 +168,17 @@ func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
 		_heard_at = now
 		_chase_sound = e & E_CHASE_SOUND != 0
 		_known_enemy = _heard_pos
+
+
+# hot-script: one call to the style, only when a target is met or killed
+## The target killed (E_DOWN in [param e]) or met, for the style; nothing where the mind told it already.
+func _style_sensed(e: int) -> void:
+	if _marks_told:
+		return
+	if e & E_DOWN:
+		style.on_kill()
+	else:
+		style.engage()
 
 
 ## The target [param c] seen this think: a new engagement's rolls, then where it is.
@@ -184,7 +197,7 @@ func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float
 		_roll_cover = e & E_COVER != 0
 		if e & E_HESITATE:
 			_hesitate_until = hesitate_until
-		style.engage()
+		_style_sensed(E_ENGAGED)
 		if GSLog.enabled(GSLog.Level.TRACE, CHANNEL):
 			GSLog.trace(CHANNEL, "bot acquires a target", {"bot": id, "target": c.id})  # perf-lint: allow alloc behind GSLog.enabled
 	_visible = true
