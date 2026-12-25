@@ -50,6 +50,13 @@ func before_stage(objective: GSBotObjective, team: int, at: Vector3) -> bool:
 
 
 func update(objective: GSBotObjective, contacts: Array, now: float) -> void:
+	if not enabled:
+		# Off, [method ready] never reads what this counts: two walks over every contact a tick for nothing.
+		if not _ready.is_empty():
+			_ready.clear()
+			_since.clear()
+			_launched.clear()
+		return
 	for team in objective.flag_teams():
 		var stage := stage_of(objective, team)
 		var enemy := objective.enemy_of(team, objective.home_of(team))
