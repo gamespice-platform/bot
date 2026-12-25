@@ -160,6 +160,8 @@ func _row_holds(me: GSBotContact, world: GSBotWorld, now: float, per_world: Pack
 			or p.glance != _calm_glance or turn.prediction != _calm_prediction or turn.turn_smooth != _calm_smooth
 			or turn.turn_rate != _calm_rate):
 		return false
+	if _batch_picks and p.map_knowledge != _picks_knowledge:
+		return false
 	if world.sight_far != _lod_far or world.sight_far_reuse != _lod_reuse:
 		return false
 	if not _batch_looks:
@@ -246,6 +248,12 @@ func _row_sync() -> void:
 		_row_out = null
 
 
+# hot-script: one read for a script reader; the mind holds the answer
+func roam_target() -> Vector3:
+	_row_sync()
+	return _row_mind.row_waypoint() if _row_owed and _batch_picks else _waypoint
+
+
 # hot-script: one flag for a script reader; the mind holds the answer
 ## Whether the latest think was the mind's alone.
 func row_plain() -> bool:
@@ -316,6 +324,8 @@ func _settle() -> void:
 	_batch_blind = options & O_BLIND != 0
 	_batch_looks = options & O_FETCH != 0
 	_batch_ways = options & O_WAYS != 0
+	if options & O_PICKS:
+		_waypoint = _row_mind.row_waypoint()
 	_scan_turn = int(r[3])
 	aim.yaw = r[4]
 	aim.pitch = r[5]

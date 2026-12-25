@@ -19,6 +19,7 @@ const O_WALL_RUNNING := 256
 const O_AIR_JUMP := 512
 const O_BLIND := 1024
 const O_MARKS := 2048
+const O_PICKS := 4096
 const F_SKIP_SCAN := 8
 
 ## Thinks the batch call decided whole, and those it sensed for and script finished.
@@ -30,6 +31,17 @@ var _hooked := -1
 var _batch_dt := 0.0
 var _batch_blind := false
 var _batch_ways := false
+## What a subclass may replace of picking a waypoint and walking to it.
+const PICK_HOOKS: PackedStringArray = ["_pick_waypoint", "_waypoint_native", "_nearest_enemy", "_prey", "_walk",
+		"_toward_route", "_roam_native"]
+## Whether a batched think picks its next waypoint in the mind (GSSimBotMind.set_places) where gs_sim has it.
+static var native_picks := true
+static var _picks_known := -1
+var _pick_hooked := -1
+var _picks_mind: Object = null
+var _picks_world := 0
+var _picks_knowledge := NAN
+var _batch_picks := false
 var _batch_looks := false
 
 
@@ -93,6 +105,7 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	if world.objective != null and not _batch_looks and goal.due(now):
 		return false
 	_batch_ways = _walk_ready(world)
+	_batch_picks = _batch_ways and goal.dest == Vector3.INF and _picks_ready(world, p)
 	var skip := not _batch_blind and _scan_waits(world)
 	if not _batch_blind and not skip:
 		_me_id = me.id  # a sight query the call makes asks for this body
@@ -133,7 +146,10 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	rows[k + 29] = _last_seen_vel.y
 	rows[k + 30] = _last_seen_vel.z
 	rows[k + 31] = _row_options(me)
-	rows[k + 32] = _calm_mode(_waypoint if dest == Vector3.INF else dest, p, now, _batch_looks)
+	var to := _waypoint if dest == Vector3.INF else dest
+	if _batch_picks and to == Vector3.INF:
+		to = me.position  # the mind picks one
+	rows[k + 32] = _calm_mode(to, p, now, _batch_looks)
 	rows[k + 33] = me.health
 	rows[k + 34] = here.x
 	rows[k + 35] = here.y
@@ -159,9 +175,29 @@ func _row_options(me: GSBotContact) -> int:
 	var presses := goal.presses_on()
 	return ((O_URGENT if goal.urgent else 0) | (O_PRESSES if presses else 0)
 			| (O_TETHERED if goal.urgent or presses or goal.strays(me.position) else 0) | (O_STYLE if style.active else 0)
-			| (O_FETCH if _batch_looks else 0) | (O_WAYS if _batch_ways else 0) | (O_RIDING if _climb != null else 0)
+			| (O_FETCH if _batch_looks else 0) | (O_WAYS if _batch_ways else 0) | (O_PICKS if _batch_picks else 0) | (O_RIDING if _climb != null else 0)
 			| (O_GROUNDED if me.grounded else 0) | (O_WALL_RUNNING if me.wall_running else 0)
 			| (O_AIR_JUMP if me.air_jump_ready else 0) | (O_BLIND if _batch_blind else 0))
+
+
+# hot-script: part of writing a row anew, only when GSSimBotSeats.rows_due says it may have changed
+## Whether the mind picks this bot's next waypoint; hands it the world's places where they changed.
+func _picks_ready(world: GSBotWorld, p: GSBotProfile) -> bool:
+	if _picks_known < 0:
+		_picks_known = 1 if ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"set_places") else 0
+	if not native_picks or _picks_known != 1 or not _recall_available() or not _roam_available():
+		return false
+	if _pick_hooked < 0:
+		_pick_hooked = 1 if GSNativeHooks.overridden(self, _stock_script(), PICK_HOOKS, "the native waypoint pick") else 0
+	if _pick_hooked == 1:
+		return false
+	var at := world.get_instance_id()
+	if _mind != _picks_mind or at != _picks_world or p.map_knowledge != _picks_knowledge:
+		_mind.set_places(Callable(world, &"waypoints"), p.map_knowledge)  # perf-lint: allow dynamic_call an optional native class; only for a new world or profile
+		_picks_mind = _mind
+		_picks_world = at
+		_picks_knowledge = p.map_knowledge
+	return true
 
 
 ## The native mind [method batch_row]'s row is for.

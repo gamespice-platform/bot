@@ -52,6 +52,7 @@ const H_FIRST_SHOT := 1
 const H_BUSY := 2
 const H_SEARCHED := 8
 const H_HEARD_OUT := 16
+const H_PICKED := 512
 ## Its states (the first is the goal's own kind when there is one) and scenes by number.
 const B_STATES: Array[StringName] = [&"roam", &"fight", &"retreat", &"cover", &"peek", &"sneak", &"reposition", &"vantage",
 		&"rush", &"search", &"listen", &"pickup"]
@@ -259,6 +260,19 @@ func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBo
 	return _body_rest(me, seen, world, p, now, dt, r, out)
 
 
+# hot-script: a sound given up or a waypoint picked, now and then
+## What a think did that the script's fields mirror.
+func _body_told(events: int) -> void:
+	if events & H_HEARD_OUT:
+		_heard_at = -INF
+		_hurt_at = -INF
+	if events & H_PICKED:
+		var told: PackedVector3Array = _mind.pick_told()
+		_waypoint = told[0]
+		_known_enemy = told[1]
+		picks_native += 1
+
+
 ## GSSimBotMind.think_act's answer [param r] into the script's fields and the intent.
 func _body_apply(me: GSBotContact, seen: GSBotContact, now: float, r: PackedFloat64Array, out: GSBotIntent) -> void:
 	var events := int(r[12])
@@ -274,9 +288,8 @@ func _body_apply(me: GSBotContact, seen: GSBotContact, now: float, r: PackedFloa
 		aim.first_shot_error = r[27]
 	if events & H_SEARCHED:
 		_last_seen_pos = Vector3.INF
-	if events & H_HEARD_OUT:
-		_heard_at = -INF
-		_hurt_at = -INF
+	if events & (H_HEARD_OUT | H_PICKED):
+		_body_told(events)
 	_rng._counter = int(r[7])
 	aim.yaw = r[1]
 	aim.pitch = r[2]
