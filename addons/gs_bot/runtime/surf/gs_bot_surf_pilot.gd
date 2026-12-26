@@ -94,6 +94,15 @@ const AHEAD_PATH := 55
 var native_ahead: bool = true
 var _ahead_sim: Variant = null
 var _ahead_ok: bool = false
+## Whether the whole pilot may run in gs-sim ([code]GSSimSurfPilot[/code]), where the simulator has `native_pilot`.
+var native_drive: bool = true
+## What a subclass may define for itself beside [constant AHEAD_HOOKS]: the pilot then stays in script.
+const DRIVE_HOOKS: PackedStringArray = ["_keep_forecast", "_forecast", "_judge", "_veto", "_veto_run", "_veto_apply", "_run"]
+# This ride's native pilot (null: script), whether it was asked for, the simulator it rides on and the counters before it.
+var _drive: RefCounted = null
+var _drive_asked: bool = false
+var _drive_sim: Variant = null
+var _drive_base: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
 # What the last tick _run ran ended in.
 var _ran_event: int = 0
 
@@ -138,6 +147,8 @@ func reset() -> void:
 	_vt_pending = false
 	_vt_state = null
 	_grounded_api = -1
+	_drive = null
+	_drive_asked = false
 	_drop_forecast()
 
 
@@ -148,7 +159,14 @@ func policy(state: Variant) -> int:
 
 
 ## This tick's action for a player in [param state]. Call once a tick, in order.
+# native-twin: GSSimSurfPilot.turn
 func action(state: Variant) -> int:
+	if not _drive_asked:
+		_open_drive()
+	if _drive != null:
+		var driven := _driven(state)
+		if driven >= 0:
+			return driven
 	if _vt_pending:
 		_veto_run()
 		if not _vt_pending and rolling:
@@ -173,6 +191,49 @@ func action(state: Variant) -> int:
 		_tracked_left -= 1
 		return _tracked
 	return policy(state)
+
+
+## Asks for this ride's native pilot, once a ride: the rolling veto with nothing of it a subclass's own.
+# hot-script: once a ride
+func _open_drive() -> void:
+	_drive_asked = true
+	if (
+		not native_drive or not native_ahead or not rolling or tracking or horizon <= 0 or sim == null or _index == null
+		or not _advances() or not (sim as Object).has_method(&"native_pilot")  # perf-lint: allow dynamic_call once a ride
+		or GSNativeHooks.overridden(self, GSBotSurfPilot, DRIVE_HOOKS, "the surf pilot")
+	):
+		return
+	_drive_sim = sim
+	_drive = sim.native_pilot(_index, PackedInt64Array([horizon, check_every, forecast_budget, veto_budget]), reference_yaw)  # perf-lint: allow alloc once a ride
+	_drive_base = PackedInt64Array([checks, vetoes, hopeless, resyncs, lookahead_ticks, veto_ticks])  # perf-lint: allow alloc once a ride
+
+
+## This tick's action from the native pilot, the counters kept in step; -1 when the rest of the ride is the script's.
+# native-twin: GSSimSurfPilot.turn
+func _driven(state: Variant) -> int:
+	if native_ahead and is_same(sim, _drive_sim):
+		var r: PackedFloat64Array = sim.pilot_turn(_drive, state, _command_ahead, _worth)
+		if not r.is_empty():
+			checks = _drive_base[0] + int(r[1])
+			vetoes = _drive_base[1] + int(r[2])
+			hopeless = _drive_base[2] + int(r[3])
+			resyncs = _drive_base[3] + int(r[4])
+			lookahead_ticks = _drive_base[4] + int(r[5])
+			veto_ticks = _drive_base[5] + int(r[6])
+			return int(r[0])
+	_drive = null
+	return -1
+
+
+## The command of [param held] (-1: the policy's action) for a simulated state, for a tick the script must run.
+# hot-script: a tick the motor has no native answer for
+func _command_ahead(s: Variant, held: int) -> Object:
+	return command_for(sim, held if held >= 0 else policy(s), s, reference_yaw)
+
+
+# hot-script: the course's own score, once a simulated future
+func _worth(s: Variant) -> float:
+	return float(score.call(s)) if score.is_valid() else 0.0  # perf-lint: allow dynamic_call the course's injected score
 
 
 ## This tick's command for a player in [param state], the view along the heading.
