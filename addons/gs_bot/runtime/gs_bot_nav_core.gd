@@ -20,6 +20,8 @@ const SEARCH_MAX := 4096
 ## what overlaps its column. Kept across [method clear] and a re-bake, like the ride edges.
 var avoid: Array[AABB] = []
 var avoid_body: float = 1.8
+## Bodies the drop, hop and stitch searches look straight through: a map's closed doors and hatches ([method GSBotLinks.swing_bodies]), which open for a player. Set it before the links are joined.
+var see_through: Array[RID] = []
 
 ## How long the last bake took, milliseconds: from the parse to the mesh taken in, so a
 ## [method bake_in_background] counts the time it spent on its thread.

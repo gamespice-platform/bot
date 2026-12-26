@@ -253,6 +253,7 @@ func _step_stitches(job: Dictionary, until_usec: int) -> bool:
 		job.erase("best_score")
 		# one ray query for the whole stage, its ends set per candidate
 		job["ray"] = PhysicsRayQueryParameters3D.new()
+		job["ray"].exclude = see_through
 		if _past(until_usec):
 			return false
 	# the world's space once per slice, here rather than in the stage's loop
@@ -388,6 +389,7 @@ func _buried(feet: Vector3) -> bool:
 		return false
 	var query := PhysicsPointQueryParameters3D.new()
 	query.position = feet + Vector3(0.0, 0.5, 0.0)
+	query.exclude = see_through
 	return not space.intersect_point(query, 1).is_empty()
 
 
@@ -398,6 +400,7 @@ func _clear_fall(rim: Vector3, column: Vector3, landing: Vector3) -> bool:
 	var up := Vector3(0.0, 1.0, 0.0)
 	for leg in [[rim + up, column + up], [column + up, landing + up * 0.6], [rim + up * 0.3, column + up * 0.3]]:
 		var query := PhysicsRayQueryParameters3D.create(leg[0], leg[1])
+		query.exclude = see_through
 		if not space.intersect_ray(query).is_empty():
 			return false
 	return true
@@ -407,6 +410,8 @@ func _drop_landing(rim: Vector3, out: Vector3, min_drop: float, max_drop: float,
 	var space := _space()
 	# one query object for every ray of this call: from/to are rewritten per ray instead of a new object each
 	var ray: PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new() if space != null else null
+	if ray != null:
+		ray.exclude = see_through
 	var lift := Vector3(0.0, 1.0, 0.0)
 	var chest := Vector3(0.0, 0.5, 0.0)
 	var below := Vector3(0.0, -max_drop - 1.0, 0.0)

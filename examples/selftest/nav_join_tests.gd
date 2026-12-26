@@ -212,6 +212,7 @@ func _test_joins_and_limits() -> void:
 	await _test_join_sliced()
 	await _test_edge_limit()
 	await _test_long_route()
+	await _test_hatch()
 
 
 ## A search at its limit still joins the islands it has not joined, wherever they lie in the mesh.
@@ -302,3 +303,43 @@ func _test_nav_freed_body() -> void:
 	nav.clear()
 	root.queue_free()
 	_done()
+
+
+## A walled room over a floor, its only way out a hatch that stands shut when the links are searched.
+func _test_hatch() -> void:
+	_section("a floor hatch: linked through its shut door only once the search may look through it")
+	var root := Node3D.new()
+	add_child(root)
+	var still := StaticBody3D.new()
+	root.add_child(still)
+	var parts: Array = [[Vector3(30.0, 0.2, 30.0), Vector3(0.0, -0.1, 0.0)]]
+	for side: float in [-1.0, 1.0]:
+		parts.append([Vector3(3.0, 0.2, 8.0), Vector3(2.5 * side, 2.9, 0.0)])
+		parts.append([Vector3(2.0, 0.2, 3.0), Vector3(0.0, 2.9, 2.5 * side)])
+		parts.append([Vector3(0.4, 3.0, 8.8), Vector3(4.2 * side, 4.3, 0.0)])
+		parts.append([Vector3(8.8, 3.0, 0.4), Vector3(0.0, 4.3, 4.2 * side)])
+	for part: Array in parts:
+		_add_box(still, part[0], part[1])
+	var hatch := StaticBody3D.new()
+	root.add_child(hatch)
+	_add_box(hatch, Vector3(2.0, 0.2, 2.0), Vector3(0.0, 2.9, 0.0))
+	await get_tree().physics_frame
+	for open: bool in [false, true]:
+		var nav := GSBotNav.new()
+		nav.bake(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [still])
+		if open:
+			nav.see_through = [hatch.get_rid()]
+		GSBotLinks.new().join(nav)
+		_check(nav.joined(Vector3(2.5, 3.0, 0.0), Vector3(10.0, 0.0, 0.0)) == open, "the room is joined to the floor below: %s" % open)
+		nav.clear()
+	root.queue_free()
+	_done()
+
+
+func _add_box(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = size
+	shape.shape = box
+	shape.position = at
+	body.add_child(shape)
