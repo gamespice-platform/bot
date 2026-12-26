@@ -208,6 +208,71 @@ func _test_join_prep() -> void:
 	_done()
 
 
+func _test_joins_and_limits() -> void:
+	await _test_join_sliced()
+	await _test_edge_limit()
+	await _test_long_route()
+
+
+## A search at its limit still joins the islands it has not joined, wherever they lie in the mesh.
+func _test_edge_limit() -> void:
+	_section("links: an edge limit cuts repeats, never the only link between two islands")
+	var floors: Array = []
+	for n in 4:
+		floors.append(Vector3(n * 40.0, 3.0, 0.0))
+		floors.append(Vector3(n * 40.0 + 10.4, 0.0, 0.0))
+	var made := await _floors(floors, Vector3(10.0, 0.0, 10.0))
+	var nav := GSBotNav.new()
+	var baked := nav.bake(made[0], {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [made[1]])
+	var all := GSBotNav.new()
+	var _all_baked := all.bake(made[0], {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [made[1]])
+	var limited := nav.find_drops(GSBotLinks.DROP_ID, GSBotLinks.DROP_MIN, 24.0, 2.0, 1)
+	var unlimited := all.find_drops(GSBotLinks.DROP_ID, GSBotLinks.DROP_MIN, 24.0, 2.0, 0)
+	var joined := 0
+	for n in 4:
+		var way: PackedVector3Array = nav.route(floors[n * 2], floors[n * 2 + 1])["points"]
+		if not way.is_empty() and way[way.size() - 1].distance_to(floors[n * 2 + 1]) < 1.0:
+			joined += 1
+	_check(baked.ok and joined == 4, "a limit of 1 leaves all 4 ledges a way down", "%d of 4 joined" % joined)
+	_check(limited == 4 and unlimited > limited, "and drops only the repeats", "%d limited, %d unlimited" % [limited, unlimited])
+	nav.clear()
+	all.clear()
+	made[0].queue_free()
+	_done()
+
+
+## A way longer than the engine's own search limit is found, on the native search and on the navigation server.
+func _test_long_route() -> void:
+	_section("routes: a way through more polygons than one search is capped at arrives")
+	var count := GSBotNav.SEARCH_MAX + 500
+	var nav := GSBotNav.new()
+	var made := NavigationMesh.new()
+	made.cell_size = GSBotNav.CELL
+	made.cell_height = GSBotNav.CELL_HEIGHT
+	var step := GSBotNav.CELL * 4.0
+	var vertices := PackedVector3Array()
+	for n in count + 1:
+		vertices.append(Vector3(n * step, 0.0, 0.0))
+		vertices.append(Vector3(n * step, 0.0, step))
+	made.vertices = vertices
+	for n in count:
+		made.add_polygon(PackedInt32Array([n * 2, n * 2 + 2, n * 2 + 3, n * 2 + 1]))
+	nav.mesh = made
+	var taken := nav._take_in()
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	var from := Vector3(step * 0.5, 0.0, step * 0.5)
+	var to := Vector3((count - 0.5) * step, 0.0, step * 0.5)
+	for native: bool in [true, false]:
+		nav.native_routes = native
+		var route: PackedVector3Array = nav.route(from, to)["points"]
+		var path := nav.path(from, to)
+		var short := INF if route.is_empty() or path.is_empty() else maxf(route[route.size() - 1].distance_to(to), path[path.size() - 1].distance_to(to))
+		_check(taken.ok and nav.is_ready() and short < 0.5, "%d polygons, native search %s: route and path arrive" % [count, native], "%.1f m short" % short)
+	nav.clear()
+	_done()
+
+
 func _test_nav_freed_body() -> void:
 	_section("walking: a body freed before the bake is skipped, never a null result")
 	var root := Node3D.new()

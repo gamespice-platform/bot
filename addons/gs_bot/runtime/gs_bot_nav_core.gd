@@ -11,6 +11,10 @@ const CHANNEL := "gs.bot.nav"
 const CELL := 0.175
 const CELL_HEIGHT := 0.1
 
+## Polygons the engine and GameSpice Sim search before they give up and go to the nearest one reached
+## ([code]path_search_max_polygons[/code]'s default). A big map has more between two spawns.
+const SEARCH_MAX := 4096
+
 ## Boxes the next bake cuts out of the mesh, so no path ends inside one: a kill volume a bot would
 ## walk into. A box reaches [member avoid_body] metres below its floor too, since a body is hit by
 ## what overlaps its column. Kept across [method clear] and a re-bake, like the ride edges.
@@ -414,9 +418,35 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var search := _route_search()
 	if search != null:
 		var points: PackedVector3Array = search.path(from, to)
-		if not points.is_empty():
+		if not points.is_empty() and not _cut_short(points, from, to):
 			return points
-	return NavigationServer3D.map_get_path(_map, from, to, true)
+	return _ask_server(from, to, NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_NONE).path
+
+
+## Whether a search answered [param points] because it gave up after [constant SEARCH_MAX] polygons: it ends away from
+## a [param to] that [method joined] says can be reached.
+# hot-script: a length check per answer on a mesh past the cap; goes when GSSimNavRoute can search without one
+func _cut_short(points: PackedVector3Array, from: Vector3, to: Vector3) -> bool:
+	if mesh == null or mesh.get_polygon_count() <= SEARCH_MAX:
+		return false
+	var end := points[points.size() - 1]
+	return end.distance_to(to) > 1.0 and end.distance_to(closest(to)) > 1.0 and joined(from, to)
+
+
+## The navigation server's answer, searching every polygon when [param to] can be reached and no more than
+## [constant SEARCH_MAX] when it cannot.
+# hot-script: only fills the engine's query, whose search is compiled; GSSimNavRoute answers first
+func _ask_server(from: Vector3, to: Vector3, metadata: int) -> NavigationPathQueryResult3D:
+	var query := NavigationPathQueryParameters3D.new()
+	query.map = _map
+	query.start_position = from
+	query.target_position = to
+	query.metadata_flags = metadata
+	if mesh != null and mesh.get_polygon_count() > SEARCH_MAX and joined(from, to):
+		query.path_search_max_polygons = 0
+	var result := NavigationPathQueryResult3D.new()
+	NavigationServer3D.query_path(query, result)
+	return result
 
 
 ## The length of [method path], or INF when there is none.
@@ -532,14 +562,10 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 	if search != null:
 		var way: Dictionary = search.route(start, to)  # perf-lint: allow untyped_array the caller owns the answer, as below
 		if not way.is_empty():
-			return way
-	var query := NavigationPathQueryParameters3D.new()
-	query.map = _map
-	query.start_position = start
-	query.target_position = to
-	query.metadata_flags = NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_TYPES | NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_RIDS
-	var result := NavigationPathQueryResult3D.new()
-	NavigationServer3D.query_path(query, result)
+			var found: PackedVector3Array = way["points"]
+			if found.is_empty() or not _cut_short(found, start, to):
+				return way
+	var result := _ask_server(start, to, NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_TYPES | NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_RIDS)
 	var points := result.path
 	var types := result.path_types
 	var rids := result.path_rids

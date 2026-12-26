@@ -7,7 +7,7 @@ extends "gs_bot_nav_core.gd"
 
 ## The edge searches (drops, hops, stitches) are here; the bake, routes and islands are in gs_bot_nav_core.gd, split out for file size.
 
-## Adds one-way drop edges from the mesh's open borders down to lower floor, id [param first_id] up, one per [param spacing] metres of rim, at most [param limit] (0 = no limit); returns how many.
+## Adds one-way drop edges from the mesh's open borders down to lower floor, id [param first_id] up, one per [param spacing] metres of rim, past [param limit] (0 = no limit) only where they join two islands no edge of this search joins yet; returns how many.
 ## A landing is the nearest mesh point below the rim, kept only when it lies under the probe and physics rays out and down hit nothing.
 func find_drops(first_id: int, min_drop: float = 1.2, max_drop: float = 24.0, spacing: float = 4.0, limit: int = 400, cost: float = 2.0) -> int:
 	return _run_edges(begin_edges(&"drops", first_id, {"min_drop": min_drop, "max_drop": max_drop, "spacing": spacing, "limit": limit, "cost": cost}))
@@ -40,7 +40,7 @@ func _run_edges(job: Dictionary) -> int:
 
 ## [method find_drops], [method find_hops] or [method find_stitches] ([param kind] `&"drops"`, `&"hops"`,
 ## `&"stitches"`) as a job [method step_edges] works through a slice at a time, for a map whose search
-## outlasts a frame, checking [param until_usec] per rim sample. [param options] are those methods' parameters by name; a `limit` of 0 is no limit. Same edges, ids and count (`"added"`).
+## outlasts a frame, checking [param until_usec] per rim sample. [param options] are those methods' parameters by name; a `limit` of 0 is no limit, and past one the drops and hops still join islands not joined yet. Same edges, ids and count (`"added"`).
 func begin_edges(kind: StringName, first_id: int, options: Dictionary = {}) -> Dictionary:
 	var job := {"kind": kind, "first_id": first_id, "generation": _generation, "stage": 0, "i": 0, "added": 0, "done": not _live()}
 	var limit_default: int = 400 if kind == &"drops" else (800 if kind == &"hops" else 600)
@@ -188,15 +188,18 @@ func _step_edges(job: Dictionary, until_usec: int) -> bool:
 					continue
 				var cell := Vector4i(roundi(rim.x / spacing), roundi(rim.y), roundi(found.x / spacing), roundi(found.z / spacing))
 				# per pair of islands: two floors a metre apart under one rim must not shadow each other
-				var cell_key := [cell.x, cell.y / 3, cell.z, cell.w, island_at(rim), island_at(found)]
+				var pair := Vector2i(island_at(rim), island_at(found))
+				var cell_key := [cell.x, cell.y / 3, cell.z, cell.w, pair.x, pair.y]
 				if seen.has(cell_key):
 					continue
+				# Polygons come in mesh order, so stopping at the limit left the rest of a big map without a link:
+				# past it, only an edge that joins two islands nothing joined yet.
+				if limit > 0 and added >= limit and (pair.x == pair.y or pair.x < 0 or pair.y < 0 or seen.has(pair)):
+					continue
 				seen[cell_key] = true
+				seen[pair] = true
 				add_ride(rim, found, first_id + added, cost)
 				added += 1
-				if limit > 0 and added >= limit:
-					job["added"] = added
-					return true
 		k0 = 0
 		s0 = 0
 		i += 1

@@ -105,5 +105,6 @@ extends RefCounted
 # 88: GSBotSpacing (runtime/gs_bot_spacing.gd): soft spacing between bots that do not collide.
 # 89: GSBotSurfPilot runs its futures in gs-sim (GSSimAhead) where the simulator has `advance`; `native_ahead` turns it off.
 # 90: GSBotBrain.native_picks (true by default: a batched think picks its next waypoint in GSSimBotMind, where gs_sim has set_places).
-const LEVEL := 90
+# 91: a drop or hop search at its limit (GSBotNav.find_drops, find_hops, begin_edges) still links two islands it has not joined, so a big map's last polygons are not left out. GSBotNav.path and route search past the engine's 4096 polygons (SEARCH_MAX) for a target joined() says can be reached.
+const LEVEL := 91
 const OLDEST := 1
