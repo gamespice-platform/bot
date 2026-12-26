@@ -353,7 +353,7 @@ func _body_rest(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBo
 				if _unstick.take(stuck, me.position, world) == 0:
 					_stranded_logged = false
 				else:
-					_stuck_act(me, out)
+					_stuck_act(me, world, out)
 			return T_DONE
 		ST_WALL:
 			tricks.take(GSBotTricks.R_PROBE, _mind, me, world, _rng, out)

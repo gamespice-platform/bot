@@ -266,7 +266,14 @@ func _finish(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, d
 		_clock.lap(6)
 		if OS.get_thread_caller_id() == OS.get_main_thread_id():
 			_clock_fold()
-	out.ride = _ride_reached
-	_ride_reached = -1
+	_ride_out(out)
 	last = out
 	return out
+
+
+## Tells the game which ride edge the bot reached, jumping as a hop or stitch starts.
+# hot-script: one id test as a ride edge starts, on the script's own answer.
+func _ride_out(out: GSBotIntent) -> void:
+	out.jump = out.jump or GSBotLinks.jumped(_ride_reached)
+	out.ride = _ride_reached
+	_ride_reached = -1

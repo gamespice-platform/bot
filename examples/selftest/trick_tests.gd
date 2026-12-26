@@ -74,3 +74,53 @@ func _test_tricks() -> void:
 	var b := _trick_run("hard", &"close", 60.0, false, 1.0, 0.0)
 	_check(a == b, "the same seed plays the same tricks")
 	_done()
+
+
+func _test_unstick() -> void:
+	_section("unstick: pushing without moving escalates, moving clears it")
+	var world := GSBotWorld.new()
+	world.walkable_fn = func(_at: Vector3) -> Vector3: return Vector3(5.0, 0.0, 0.0)
+	var un := GSBotUnstick.new(GSRandomStream.new(1))
+	var t := 0.0
+	var saw_nudge := false
+	var saw_crouch := false
+	for i in 400:
+		t += 1.0 / 64.0
+		un.step(Vector3.ZERO, true, t, world)
+		saw_nudge = saw_nudge or un.nudge_to == Vector3(5.0, 0.0, 0.0)
+		saw_crouch = saw_crouch or un.crouch
+	_check(un.level >= GSBotUnstick.NUDGE_LEVEL, "six seconds against a wall reach the nudge level", str(un.level))
+	_check(saw_nudge and saw_crouch, "the nudge heads for the nearest standable point and the crouch-hop came first")
+	var x := 0.0
+	for i in 200:
+		t += 1.0 / 64.0
+		x += 0.05
+		un.step(Vector3(x, 0.0, 0.0), true, t, world)
+	_check(un.level == 0, "walking free clears it", str(un.level))
+	var idle := GSBotUnstick.new()
+	for i in 400:
+		idle.step(Vector3.ZERO, false, float(i) / 64.0, world)
+	_check(idle.level == 0, "standing still on purpose is not stuck")
+	_check(GSBotUnstick.travelling(Vector2(0, -1), &"retreat"), "a bot jammed in a wall while retreating counts as pushing")
+	_check(not GSBotUnstick.travelling(Vector2(0, -1), &"fight") and not GSBotUnstick.travelling(Vector2(0, -1), &"dead"), "a duel's strafe and the dead do not")
+	_check(not GSBotUnstick.travelling(Vector2(0.1, 0), &"roam"), "a bot barely pushing is not travelling")
+	# The side-step onto floor and off an edge; then a ride edge's start.
+	var brain := GSBotBrain.new(5)
+	brain._unstick.strafe = 1.0
+	var steps: Array[float] = []
+	for spot: Vector3 in [Vector3(1.0, 0.0, 0.0), Vector3(0.2, 0.0, 0.0), Vector3(1.0, -3.0, 0.0), Vector3.INF]:
+		world.walkable_fn = func(_at: Vector3) -> Vector3: return spot
+		var out := GSBotIntent.new()
+		out.move = Vector2(0.0, 1.0)
+		brain._stuck_act(GSBotContact.make(1, Vector3.ZERO), world, out)
+		steps.append(signf(out.move.x))
+	_check(steps == [1.0, 0.0, 0.0, 1.0], "a side-step is taken onto floor, or where no floor is known, not off an edge", str(steps))
+	_check(GSBotLinks.jumped(GSBotLinks.HOP_ID) and GSBotLinks.jumped(GSBotLinks.STITCH_ID + 5) and not GSBotLinks.jumped(GSBotLinks.DROP_ID)
+		and not GSBotLinks.jumped(GSBotLinks.LADDER_ID) and not GSBotLinks.jumped(7) and not GSBotLinks.jumped(-1), "hops and stitches are jumped, other edges are not")
+	var jumps: Array[bool] = []
+	for ride: int in [GSBotLinks.STITCH_ID, GSBotLinks.DROP_ID]:
+		var walker := GSBotBrain.new(5)
+		walker._ride_reached = ride
+		jumps.append(walker._finish(GSBotContact.make(1, Vector3.ZERO), GSBotWorld.new(), walker.settings.profile, 0.0, 1.0 / 64.0, GSBotBrain.T_DONE, GSBotIntent.new()).jump)
+	_check(jumps == [true, false], "the brain jumps as a stitch starts and walks off a drop", str(jumps))
+	_done()

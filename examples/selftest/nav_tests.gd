@@ -15,6 +15,10 @@ class FakeVolume extends RefCounted:
 		return box
 
 
+class FakeRider extends RefCounted:
+	var parentname := "train"
+
+
 class FakeNode extends RefCounted:
 	var volume: FakeVolume = null
 	var entity: Object = null
@@ -400,6 +404,14 @@ func _test_kill_avoidance() -> void:
 	var links := GSBotLinks.read(world)
 	_check(links.kills.size() == 2 and links.skipped == {"disabled": 1}, "read: only enabled volumes that kill count (the weak and the disabled do not)", str(links.describe()))
 	_check(is_equal_approx(links.kills[0].size.x, 2.8), "a kill box is grown by the margin", str(links.kills[0]))
+	var rail := FakeWorld.new()
+	_fake_volume(rail, "hurt", AABB(Vector3.ZERO, Vector3.ONE), {"damage": 1000.0})
+	_fake_volume(rail, "hurt", AABB(Vector3.ZERO, Vector3.ONE), {"damage": 1000.0})
+	rail.volumes.nodes[0].entity = FakeRider.new()
+	_fake_volume(rail, "hurt", AABB(Vector3.ZERO, Vector3.ONE), {"damage": 1000.0})
+	rail.volumes.nodes[2].volume.filter = "red_only"
+	var riding := GSBotLinks.read(rail)
+	_check(riding.kills.size() == 1 and riding.skipped == {"carried": 1, "filtered": 1}, "a kill volume on a mover, or for one side, is left out", str(riding.describe()))
 
 	var plain := GSBotNav.new()
 	var open := plain.bake(made[0], {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [made[1]])
@@ -452,37 +464,6 @@ func _test_hiding() -> void:
 	_check(none.is_empty(), "and nothing when nothing is reachable")
 	var away := GSBotHiding.flee_spot(spots, Vector3(0.5, 0.0, -2.5), Vector3(-3.0, 0.0, -3.0), Vector3(-3.0, 1.6, -3.0), _wall_los, PackedVector3Array(), 25.0, 2.0)
 	_check(not away.is_empty() and (away["at"] as Vector3).x > 0.0, "running from a seeker goes behind the wall, not past it")
-	_done()
-
-
-func _test_unstick() -> void:
-	_section("unstick: pushing without moving escalates, moving clears it")
-	var world := GSBotWorld.new()
-	world.walkable_fn = func(_at: Vector3) -> Vector3: return Vector3(5.0, 0.0, 0.0)
-	var un := GSBotUnstick.new(GSRandomStream.new(1))
-	var t := 0.0
-	var saw_nudge := false
-	var saw_crouch := false
-	for i in 400:
-		t += 1.0 / 64.0
-		un.step(Vector3.ZERO, true, t, world)
-		saw_nudge = saw_nudge or un.nudge_to == Vector3(5.0, 0.0, 0.0)
-		saw_crouch = saw_crouch or un.crouch
-	_check(un.level >= GSBotUnstick.NUDGE_LEVEL, "six seconds against a wall reach the nudge level", str(un.level))
-	_check(saw_nudge and saw_crouch, "the nudge heads for the nearest standable point and the crouch-hop came first")
-	var x := 0.0
-	for i in 200:
-		t += 1.0 / 64.0
-		x += 0.05
-		un.step(Vector3(x, 0.0, 0.0), true, t, world)
-	_check(un.level == 0, "walking free clears it", str(un.level))
-	var idle := GSBotUnstick.new()
-	for i in 400:
-		idle.step(Vector3.ZERO, false, float(i) / 64.0, world)
-	_check(idle.level == 0, "standing still on purpose is not stuck")
-	_check(GSBotUnstick.travelling(Vector2(0, -1), &"retreat"), "a bot jammed in a wall while retreating counts as pushing")
-	_check(not GSBotUnstick.travelling(Vector2(0, -1), &"fight") and not GSBotUnstick.travelling(Vector2(0, -1), &"dead"), "a duel's strafe and the dead do not")
-	_check(not GSBotUnstick.travelling(Vector2(0.1, 0), &"roam"), "a bot barely pushing is not travelling")
 	_done()
 
 

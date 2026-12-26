@@ -52,7 +52,8 @@ var later: Array[Dictionary] = []
 var gadgets: Array[Dictionary] = []
 ## Teleports [method join] could not attach: `{"entity", "box", "gap"}` (metres from the box to the nearest mesh point).
 var off_mesh: Array[Dictionary] = []
-## Volumes left out and why: `{"disabled", "filtered", "flags", "no_destination"}` counts.
+## Volumes left out and why: `{"disabled", "filtered", "flags", "no_destination", "carried"}` counts (carried: a kill volume
+## on a mover, whose box now says nothing of where it kills later).
 var skipped: Dictionary = {}
 ## What [method join] found: `{"joined", "off_mesh", "stranded"}`.
 var joined: Dictionary = {}
@@ -129,6 +130,11 @@ static func read(world: Object, options: Dictionary = {}) -> GSBotLinks:
 	if export is Dictionary:
 		links.apply_export(export)
 	return links
+
+
+## Whether edge [param id] is one a body jumps for as it starts: a hop or a stitch, not a drop, a ladder, a lift or a teleport.
+static func jumped(id: int) -> bool:
+	return (id >= HOP_ID and id < LADDER_ID) or id >= STITCH_ID
 
 
 ## Takes GameSpice Map's door and teleport export (`GSMapNavLinks.read`): every opener of a closed door or disabled teleport becomes a gadget (a shot button is kind `"shoot"`) with the entities it reaches in `feeds`.
@@ -557,11 +563,22 @@ func _read_volume(node: Object, destinations: Dictionary) -> void:
 	if kind == "hurt":
 		var damage := float((volume.get("record") as Dictionary).get("damage", 0.0))
 		if damage >= lethal and not _scores(volume):
+			# A filter names one side (a base's own field); cut for everyone, it walls that side in.
+			var left_out := "filtered" if str(volume.get("filter")) not in ["", "<null>"] else "carried" if _carried(node) else ""
+			if left_out != "":
+				_skip(left_out)
+				return
 			for box in _boxes(volume):
 				kills.append(_grown(box))
 		return
 
 	_add_teleport(node, destinations)
+
+
+## Whether a volume rides another entity (a train's own kill volume): the live entity says so, not the volume's record.
+func _carried(node: Object) -> bool:
+	var entity: Variant = node.get("entity")
+	return is_instance_valid(entity) and str((entity as Object).get("parentname")) not in ["", "<null>"]
 
 
 ## Whether a hurt volume is the map's finish line: it scores whoever touches it, however it kills.

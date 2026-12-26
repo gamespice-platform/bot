@@ -43,6 +43,10 @@ const MAX_STEP := 0.25
 
 ## Metres from a route's corner at which it counts as passed.
 const CORNER := 1.0
+## An unstick side-step looks this far aside for floor, no further from it than SIDE_SLACK flat and SIDE_RISE in height, metres.
+const SIDE_REACH := 1.0
+const SIDE_SLACK := 0.5
+const SIDE_RISE := 1.0
 
 ## [method _steer_native]'s modes (gs_sim_brain::act::mode).
 const STEER_WALK := 0
@@ -525,11 +529,11 @@ func _free_if_stuck(me: GSBotContact, world: GSBotWorld, now: float, out: GSBotI
 	if _unstick.step(me.position, pushing, now, world, settings.profile.stranded_sec, _unstick_mind()) == 0:
 		_stranded_logged = false
 		return
-	_stuck_act(me, out)
+	_stuck_act(me, world, out)
 
 
 ## What the unstick's step asks for, into the intent.
-func _stuck_act(me: GSBotContact, out: GSBotIntent) -> void:
+func _stuck_act(me: GSBotContact, world: GSBotWorld, out: GSBotIntent) -> void:
 	if _unstick.stranded:
 		out.stranded = true
 		if not _stranded_logged:
@@ -540,12 +544,25 @@ func _stuck_act(me: GSBotContact, out: GSBotIntent) -> void:
 		_route_goal = Vector3.INF
 	out.jump = out.jump or _unstick.jump
 	out.crouch = out.crouch or _unstick.crouch
-	if _unstick.strafe != 0.0:
+	if _unstick.strafe != 0.0 and _side_floor(me, world):
 		out.move = Vector2(_unstick.strafe, out.move.y).limit_length(1.0)
 	if _unstick.nudge_to != Vector3.INF:
 		var d := Vector2(_unstick.nudge_to.x, _unstick.nudge_to.z) - Vector2(me.position.x, me.position.z)
 		if d.length() > 0.01:
 			_set_move(out, d.normalized())
+
+
+## Whether the unstick's side-step lands on floor, so a bot freed by a door that opened does not step off a platform. A game that cannot say (INF) is taken to have floor.
+# hot-script: only a stuck bot side-stepping asks, and the answer is the game's own script hook.
+func _side_floor(me: GSBotContact, world: GSBotWorld) -> bool:
+	if world == null:
+		return true
+	var yaw := deg_to_rad(aim.yaw)
+	var to := me.position + Vector3(cos(yaw), 0.0, -sin(yaw)) * (signf(_unstick.strafe) * SIDE_REACH)
+	var floor_at := world.walkable_near(to)
+	if floor_at == Vector3.INF:
+		return true
+	return absf(floor_at.y - to.y) < SIDE_RISE and Vector2(floor_at.x - to.x, floor_at.z - to.z).length() < SIDE_SLACK
 
 
 ## Overrides this tick's legs while a ladder is climbed; the view and trigger stay the brain's.

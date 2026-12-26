@@ -107,5 +107,6 @@ extends RefCounted
 # 90: GSBotBrain.native_picks (true by default: a batched think picks its next waypoint in GSSimBotMind, where gs_sim has set_places).
 # 91: a drop or hop search at its limit (GSBotNav.find_drops, find_hops, begin_edges) still links two islands it has not joined, so a big map's last polygons are not left out. GSBotNav.path and route search past the engine's 4096 polygons (SEARCH_MAX) for a target joined() says can be reached.
 # 92: GSBotNav.see_through: bodies (a map's closed doors, GSBotLinks.swing_bodies) that the drop, hop and stitch searches look through, so a spawn room left by a floor hatch is linked.
-const LEVEL := 92
+# 93: GSBotLinks.read leaves out a kill volume that rides a mover (skipped "carried"; its rest pose says nothing) and one with a filter ("filtered": it kills one side, and cut for all it walls that side in). GSBotLinks.jumped: a brain jumps as it starts a hop or stitch edge. An unstick side-step is taken only onto floor walkable_near knows.
+const LEVEL := 93
 const OLDEST := 1
