@@ -417,7 +417,6 @@ func _test_think_tier() -> void:
 	_section("think-rate tiers: watched, fighting and nearest bots every tick, the rest every few")
 
 	var t := GSBotThinkTier.new()
-	t.native = false  # this script's own answers; gs-sim's selftest compares the native tier with them
 	var eyes := PackedVector3Array([Vector3.ZERO])
 	var looks := PackedVector3Array([Vector3(0, 0, -1)])
 	var ids := PackedInt32Array([1, 2, 3, 4, 5])
@@ -491,7 +490,6 @@ func _test_think_tier_body(t: GSBotThinkTier, eyes: PackedVector3Array, looks: P
 	_check(thinks == 13 and tick == 53 and GSBotThinkTier.until_beat(7, 3, 1) == 1, "a period of 4 thinks on its beat from the first think on; 1 every tick")
 	t.body_far_every = 4
 	var u := GSBotThinkTier.new()
-	u.native = false
 	for key in [&"above", &"near_every", &"far_every", &"far_range", &"close_range", &"nearest", &"engaged_far_every", &"engaged_range", &"idle_view_every", &"load_scale", &"view_range", &"view_half_angle", &"body_near_every", &"body_far_every", &"body_above"]:
 		u.set(key, t.get(key))
 	t.begin(32, eyes, looks, ids, at)

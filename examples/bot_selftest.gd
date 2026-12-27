@@ -3,13 +3,13 @@ extends "res://examples/selftest/style_tests.gd"
 ## gs-bot's suite (`godot --headless --path . res://examples/bot_selftest.tscn`): presets, cvars, names, roster, and a bot's senses, aim and fights measured rather than read.
 ## The numbers a player feels are measured per preset (time to first shot, aim error, turn speed, K/D against one fixed opponent); the bands are what the presets promise.
 
-const CHECKS := 845
+const CHECKS := 826
 
 ## Of CHECKS, the ones that need GameSpice SQL and the SQLite extension linked into this project.
 const SQL_CHECKS := 0
 
 ## Of CHECKS, the ones that need gs_sim's native sight scan (contact rows) and crowd grid; a project without the library runs the rest.
-const NATIVE_CHECKS := 4
+const NATIVE_CHECKS := 3
 
 var _native_ran := false
 
@@ -132,7 +132,6 @@ func _report() -> void:
 func _test_spacing() -> void:
 	var Spacing: GDScript = load("res://addons/gs_bot/runtime/gs_bot_spacing.gd")
 	var s: RefCounted = Spacing.new()
-	s.native = false
 	var ids := PackedInt64Array([1, 2, 3, 4, 5])
 	var at := PackedVector3Array([Vector3.ZERO, Vector3(0.4, 0, 0), Vector3(0.2, 0, 0.1), Vector3(5, 0, 5), Vector3(5, 0, 5)])
 	var groups := PackedInt32Array([0, 0, 1, 0, 0])
@@ -143,13 +142,6 @@ func _test_spacing() -> void:
 	_check(s.nudge(Vector2(0, 1), 0.0, Vector3(1, 0, 0)).x > 0.3, "a push to the world's +x is a right strafe at yaw 0")
 	_check(s.nudge(Vector2.ZERO, 90.0, Vector3(-1, 0, 0)).y > 0.3, "and forward at yaw 90")
 	_check(s.nudge(Vector2(0, 1), 0.0, p[1]).length() <= 1.001, "never more than a full input")
-	if ClassDB.class_exists(&"GSSimCrowdGrid"):
-		var n: RefCounted = Spacing.new()
-		var q: PackedVector3Array = n.pushes(ids, at, groups)
-		var same := true
-		for i in q.size():
-			same = same and q[i].distance_to(p[i]) < 0.001
-		_check(same, "gs-sim's grid gives the script's pushes")
 	s.radius = 0.0
 	_check(s.pushes(ids, at, groups)[0] == Vector3.ZERO, "radius 0 is off")
 
@@ -221,7 +213,7 @@ func _test_contact_rows() -> void:
 		"rows_of keeps only bodies, in order, with id, team and alive columns", str(rows))
 	_check(rows[2][1] == b.aim_point() and rows[5][0] == a.eye() and rows[6][1] == b.position, "and aim point, eye and position columns")
 
-	if not GSBotWorld.native_available():
+	if not ClassDB.class_exists(GSBotWorld.SENSES_CLASS):
 		print("  (no native sight scan loaded: set_rows not exercised)")
 		_done()
 		return
@@ -237,12 +229,6 @@ func _test_contact_rows() -> void:
 	world.contacts_version = 6
 	world.senses(all)
 	_check(not is_same(world.sensed(), handed[0]) and world.sensed() == [a, b], "a table from an older version is not: the scan builds its own")
-	GSBotWorld.rows_enabled = false
-	world.set_rows(7, handed[0], handed[1], handed[2], handed[3], handed[4], handed[5], handed[6])
-	world.contacts_version = 7
-	world.senses(all)
-	GSBotWorld.rows_enabled = true
-	_check(not is_same(world.sensed(), handed[0]), "with rows_enabled off (cvar bot_native_think 0) the handed table is ignored")
 	_done()
 
 
@@ -355,12 +341,8 @@ func _test_contact_table() -> void:
 	_check(w.table() == u and w.contact_of([], 3) == views[2], "the world hands the table for its version and finds contacts by id in it")
 	w.contacts_version = 8
 	_check(w.table() == null, "and not for a newer tick")
-	w.contacts_version = 7
-	GSBotWorld.table_enabled = false
-	_check(w.table() == null, "nor with table_enabled off")
-	GSBotWorld.table_enabled = true
-	var objects := _crowd_intents(true, false)
-	var packed := _crowd_intents(true, true)
+	var objects := _crowd_intents()
+	var packed := _crowd_intents(true)
 	var differs := -1
 	for i in range(mini(objects.size(), packed.size())):
 		if objects[i] != packed[i]:
@@ -371,19 +353,10 @@ func _test_contact_table() -> void:
 	_done()
 
 
-## The same crowd thought through with and without [member GSBotBrain.target_first].
+## The crowd fights, and changes whom it fights.
 func _test_target_first() -> void:
-	_section("target first: testing the held target alone changes no intent")
-	var fast := _crowd_intents(true)
-	var full := _crowd_intents(false)
-	GSBotBrain.target_first = true
-	var differs := -1
-	for i in range(mini(fast.size(), full.size())):
-		if fast[i] != full[i]:
-			differs = i
-			break
-	_check(fast.size() == full.size() and differs < 0, "six bots among eight bodies press the same with and without it, every think",
-		"first difference at think %d of %d" % [differs, fast.size()])
+	_section("crowd: bots among moving bodies fight, and find new targets")
+	var fast := _crowd_intents()
 	var fights := 0
 	var targets := {}
 	for row: Array in fast:
@@ -397,14 +370,12 @@ func _test_target_first() -> void:
 
 func _test_scan_stride() -> void:
 	_section("perception stride: idle brains scan every scan_every-th think, fights stay")
-	var every := _crowd_intents(true, false, 1)
+	var every := _crowd_intents(false, 1)
 	var every_rays := _crowd_rays
-	GSBotBrain.target_first = true
-	var base := _crowd_intents(true)
+	var base := _crowd_intents()
 	_check(every == base, "scan_every 1 presses exactly what the default does", "%d vs %d thinks" % [every.size(), base.size()])
-	var strided := _crowd_intents(true, false, 3)
+	var strided := _crowd_intents(false, 3)
 	var strided_rays := _crowd_rays
-	GSBotBrain.target_first = true
 	var fights := 0
 	for row: Array in strided:
 		if row[13] == &"fight":
@@ -415,8 +386,7 @@ func _test_scan_stride() -> void:
 
 
 ## Every intent of six bots over 20 s among eight bodies that circle a wall, die, come back and fire; smoke for a while.
-func _crowd_intents(target_first: bool, table := false, scan_every := 1) -> Array:
-	GSBotBrain.target_first = target_first
+func _crowd_intents(table := false, scan_every := 1) -> Array:
 	_crowd_rays = 0
 	const PRESETS: Array[String] = ["easy", "medium", "hard", "nightmare", "hard", "medium"]
 	var bodies: Array = []

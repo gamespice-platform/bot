@@ -149,7 +149,7 @@ func _test_style_play() -> void:
 
 
 func _test_intent_table() -> void:
-	_section("intent table: intents as packed columns, the command columns in script as GSBotIntent writes them")
+	_section("intent table: intents as packed columns, the command columns as GSBotIntent writes them")
 	var a := GSBotIntent.new()
 	a.yaw = 12.5
 	a.move = Vector2(3.0, 4.0)
@@ -167,13 +167,9 @@ func _test_intent_table() -> void:
 	_check(t.state[1] == -1 and t.state_names[t.state[0]] == &"fight" and t.state_names[t.state[2]] == &"roam", "states index a name table; a missing row is -1")
 	var move_map := PackedInt32Array([0, 2, 1, 8, 32, 0, 0, 0])
 	var fire_map := PackedInt32Array([1, 0, 0, 0, 0, 0, 8, 0])
-	t.finish(move_map, fire_map, false)
+	t.finish(move_map, fire_map)
 	_check(t.cmd_move[0] == Vector2(3.0, 4.0).limit_length(1.0) and t.cmd_move[2] == Vector2(0.3, 0.0), "the stick is limited to length 1", str(t.cmd_move))
 	_check(t.move_buttons == PackedInt32Array([8, 0, 1]) and t.fire_buttons == PackedInt32Array([1, 0, 8]), "the command buttons follow the maps", "%s %s" % [t.move_buttons, t.fire_buttons])
-	var n := GSBotIntentTable.new()
-	n.pack([a, null, b])
-	n.finish(move_map, fire_map)
-	_check(n.digest() == t.digest(), "the native finish (%s) digests as the script one" % ("on" if GSBotIntentTable.native_available() else "absent, script both ways"))
 	_done()
 
 
@@ -186,23 +182,19 @@ func _test_schedule_columns() -> void:
 	c.set_row(2, 3, 11, Vector2(0.0, 0.0), Vector2(90.0, 30.0))
 	c.set_row(3, 5, 10, Vector2(0.0, 0.0), Vector2(1.0, 1.0))
 	c.clear_row(3)
-	var got := c.gate(12, false)
+	var got := c.gate(12)
 	_check(got.size() == 6 and int(got[0]) == 0 and int(got[3]) == 2, "rows inside their think's ticks coast; every 1 and a blank row do not", str(got))
 	_check(is_equal_approx(got[1], 365.0) and is_equal_approx(got[2], -2.5), "the view turns the short way, (step + 1) / every of it", str(got))
-	_check(c.gate(14, false).size() == 0 and c.gate(10, false).size() == 0, "no row coasts on its think tick or once its ticks run out")
-	var s := c.gate(12, false).duplicate()
-	var n := c.gate(12)
-	_check(n == s, "the native gate (%s) answers as the script one" % ("on" if GSBotScheduleColumns.native_available() else "absent, script both ways"), "%s %s" % [n, s])
-	var sp := c.gate_split(12, PackedInt32Array([2]), false)
+	_check(c.gate(14).size() == 0 and c.gate(10).size() == 0, "no row coasts on its think tick or once its ticks run out")
+	var sp := c.gate_split(12, PackedInt32Array([2]))
 	_check(sp == PackedFloat64Array([1, 0, 365.0, -2.5, 1, 2, 3]), "the split gate: a skipped row thinks, the rest follow the coasting triples in order", str(sp))
-	_check(_split_parity(), "the native split gate (%s) answers as the script one over seeded bot counts and ticks" % ("on" if GSBotScheduleColumns.split_available() else "absent, script both ways"))
+	_check(_split_covers(), "over seeded bot counts and ticks the split coasts what gate does less the skipped rows, and every row lands on one side")
 	_done()
 
 
-## Seeded random columns over several bot counts and 60 ticks each: the split gate, native and script, digests the
-## same, its coasting triples are what [method GSBotScheduleColumns.gate] answers less the skipped rows, and every row
-## lands on exactly one side.
-func _split_parity() -> bool:
+## Seeded random columns over several bot counts and 60 ticks each: the split's coasting triples are what
+## [method GSBotScheduleColumns.gate] answers less the skipped rows, and every row lands on exactly one side.
+func _split_covers() -> bool:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 0x5eed
 	var ok := true
@@ -218,13 +210,9 @@ func _split_parity() -> bool:
 					c.clear_row(i)
 				if rng.randi_range(0, 4) == 0:
 					skip.append(i)
-			var slow := c.gate_split(tick, skip, false).duplicate()
+			var slow := c.gate_split(tick, skip).duplicate()
 			var slow_count := c.coast_count
-			var fast := c.gate_split(tick, skip)
-			if fast != slow or c.coast_count != slow_count:
-				_check(false, "native and script split gates agree", "bots %d tick %d: %s %s" % [bots, tick, fast, slow])
-				ok = false
-			var whole := c.gate(tick, false)
+			var whole := c.gate(tick)
 			var kept := PackedFloat64Array()
 			for k in range(0, whole.size(), 3):
 				if not skip.has(int(whole[k])):

@@ -215,7 +215,6 @@ func _test_aim_solver() -> void:
 	var va := plain.track(eye, far, Vector3.ZERO, 5.0, 0.1)
 	var vb := solved.track(eye, far, Vector3.ZERO, 5.0, 0.1)
 	_check(vb.y != va.y or vb.x != va.x, "an assigned solver changes where track aims")
-	_check(solved.is_native() == GSBotAim.solver_available(), "and the aim stays native where the mind can ask the solver")
 	_done()
 
 
@@ -502,58 +501,27 @@ func _test_utility_grenades() -> void:
 
 func _test_sight_lod() -> void:
 	_section("sight LOD: a far unseen body keeps its answer longer, a seen one or the target never")
-	# The same checks on the script cache and, with gs_sim installed, on the native mind's cache.
-	var got := _sight_lod_case(false)
-	var probe := GSBotBrain.new(1, GSBotSettings.new())
-	var native := probe._mind != null and GSBotBrain._sight_lod_available()
-	if native:
-		var n := _sight_lod_case(true)
-		for i in got.size():
-			got[i] = got[i] and n[i]
-	var on := " (script and native)" if native else " (script)"
-	_check(got[0], "off by default: a far hidden body is traced again after SIGHT_REUSE" + on)
-	_check(got[1], "on: a far hidden body is not traced again within sight_far_reuse" + on)
-	_check(got[2], "and is traced again once it ends" + on)
-	_check(got[3], "a near hidden body is traced as before" + on)
-	_check(got[4], "the bot's own target is traced as before" + on)
-	_check(got[5], "a far body in the open is seen" + on)
-	_check(got[6], "a seen far body is traced again after SIGHT_REUSE, never held as seen" + on)
+	var plain := _sight_lod_rays(-30.0, false, true)
+	var held := _sight_lod_rays(-30.0, true, true)
+	_check(plain > 0 and held < plain * 0.7, "on: a far hidden body is traced less often", "%d rays, %d without" % [held, plain])
+	_check(_sight_lod_rays(-8.0, true, true) == _sight_lod_rays(-8.0, false, true), "a near hidden body is traced as before")
+	_check(_sight_lod_rays(-30.0, true, false) == _sight_lod_rays(-30.0, false, false), "a far body in the open is traced as before")
 	_done()
 
 
-## The sight LOD checks of [method _test_sight_lod] on one brain, script cache or native mind's.
-func _sight_lod_case(native: bool) -> Array[bool]:
-	var me := GSBotContact.make(1, Vector3.ZERO)
-	var far := GSBotContact.make(2, Vector3(0, 0, -30))
-	var near := GSBotContact.make(3, Vector3(0, 0, -8))
-	var world := GSBotWorld.new()
-	var state := {"wall": true, "rays": 0}
+## Sight rays one bot asks in two seconds for a body [param z] metres along its view, with the far reuse on or off.
+func _sight_lod_rays(z: float, lod: bool, wall: bool) -> int:
+	var sc := _scene(Vector3(0, 0, z), wall)
+	var world: GSBotWorld = sc[2]
+	var rays := [0]
 	world.line_of_sight_fn = func(_a: Vector3, _b: Vector3) -> bool:
-		state["rays"] += 1
-		return not state["wall"]
-	var brain := GSBotBrain.new(1, GSBotSettings.new())
-	if not native:
-		brain.leave_native()
-	var eye := me.eye()
-	var rays_at := func(c: GSBotContact, t: float) -> int:
-		var before: int = state["rays"]
-		var _s := brain._sees(world, eye, c, t)
-		return state["rays"] - before
-	var out: Array[bool] = []
-	out.append(rays_at.call(far, 0.0) == 2 and rays_at.call(far, 0.06) == 2)
-	world.sight_far = 20.0
-	world.sight_far_reuse = 0.15
-	out.append(rays_at.call(far, 0.3) == 2 and rays_at.call(far, 0.36) == 0 and rays_at.call(far, 0.44) == 0)
-	out.append(rays_at.call(far, 0.46) == 2)
-	out.append(rays_at.call(near, 0.5) == 2 and rays_at.call(near, 0.56) == 2)
-	brain.target_id = 2
-	out.append(rays_at.call(far, 0.52) == 2)
-	brain.target_id = -1
-	state["wall"] = false
-	out.append(brain._sees(world, eye, far, 0.7))
-	state["wall"] = true
-	out.append(rays_at.call(far, 0.76) == 2 and not brain._sees(world, eye, far, 0.77))
-	return out
+		rays[0] += 1
+		return not wall
+	if lod:
+		world.sight_far = 20.0
+		world.sight_far_reuse = 0.15
+	var _ran := _run_bot(GSBotBrain.new(1, GSBotSettings.new()), sc[0], world, 2.0)
+	return rays[0]
 
 
 func _pickup_scene(drop_at: Vector3, drop_value: float, held: Dictionary, with_enemy: bool = false) -> Array:

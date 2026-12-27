@@ -1,20 +1,20 @@
 extends "res://examples/selftest/nav_tests.gd"
-## The join-prep section of the bot suite (API level 38): the islands, polygon grid and sides per edge
-## the join's searches read, built a slice at a time, natively or not, against the one-go builders.
+## The join-prep section of the bot suite: the islands and sides per edge the join's searches read, built a slice at
+## a time, against the one-go answers.
 
 const NavPrep := preload("res://addons/gs_bot/runtime/gs_bot_nav_prep.gd")
 
 
 ## Steps a prep of [param nav]'s bake to the end with a one-microsecond deadline per call; returns the calls.
-static func _prep_sliced(nav: GSBotNav, native: bool) -> Array:
-	var prep := NavPrep.new(nav.mesh, nav._generation, native)
+static func _prep_sliced(nav: GSBotNav) -> Array:
+	var prep := NavPrep.new(nav.mesh, nav._generation)
 	var calls := 1
 	while not prep.step(nav, Time.get_ticks_usec() + 1) and calls < 100000:
 		calls += 1
 	return [prep, calls]
 
 
-## Sides per corner slot the way the join counted them before (string keys of centimetre vertices).
+## Sides per corner slot, counted with string keys of centimetre vertices.
 static func _uses_by_strings(mesh: NavigationMesh) -> PackedInt32Array:
 	var vertices := mesh.get_vertices()
 	var count := {}
@@ -22,8 +22,8 @@ static func _uses_by_strings(mesh: NavigationMesh) -> PackedInt32Array:
 	for i in mesh.get_polygon_count():
 		var polygon := mesh.get_polygon(i)
 		for k in polygon.size():
-			var a := str(GSBotNavGeometry.vertex_key(vertices[polygon[k]]))
-			var b := str(GSBotNavGeometry.vertex_key(vertices[polygon[(k + 1) % polygon.size()]]))
+			var a := str(Vector3i((vertices[polygon[k]] * 100.0).round()))
+			var b := str(Vector3i((vertices[polygon[(k + 1) % polygon.size()]] * 100.0).round()))
 			var key := a + "|" + b if a < b else b + "|" + a
 			count[key] = int(count.get(key, 0)) + 1
 			keys.append(key)
@@ -33,88 +33,8 @@ static func _uses_by_strings(mesh: NavigationMesh) -> PackedInt32Array:
 	return uses
 
 
-## A lattice of points on, beside, above and below [param nav]'s floors, and points on their very edges.
-static func _query_points(nav: GSBotNav) -> Array[Vector3]:
-	var points: Array[Vector3] = []
-	for x in range(-8, 50):
-		for z in range(-20, 18):
-			for y: float in [-4.0, -3.02, -2.5, -0.9, -0.3, 0.0, 0.31, 0.95, 1.4]:
-				points.append(Vector3(x * 0.97 + 0.013, y, z * 0.93 - 0.021))
-	var vertices := nav.mesh.get_vertices()
-	for i in nav.mesh.get_polygon_count():
-		for index in nav.mesh.get_polygon(i):
-			points.append(vertices[index])
-			points.append(vertices[index] + Vector3(0.002, 0.5, -0.002))
-	return points
-
-
-static func _query_answers(nav: GSBotNav, points: Array[Vector3]) -> Array:
-	var out: Array = []
-	for at in points:
-		out.append([nav.polygon_at(at, 1.0), nav.polygon_at(at, 0.25), nav.snap_within_metre(at)])
-	return out
-
-
-class OwnQueries extends GSBotNav:
-	func polygon_at(at: Vector3, reach: float = 1.0) -> int:
-		return super(at, reach)
-
-
-## The native index, filed by the prep in slices or in one go, answers as the script grid does; a subclass with its
-## own query stays on the script grid.
-func _check_native_queries(nav: GSBotNav) -> void:
-	if not ClassDB.class_exists(GSBotNav.POLY_CLASS):
-		_check(true, "native queries: GSSimNavPoly not loaded here (gs-sim's selftest compares it)", "")
-		_check(true, "native queries: an override has nothing to keep off here", "")
-		return
-	nav.native_queries = false
-	nav._build_poly_grid(nav.mesh.get_vertices())
-	var points := _query_points(nav)
-	var script := _query_answers(nav, points)
-	var on_script := nav._poly_index == null and not nav._poly_grid.is_empty()
-	nav.native_queries = true
-	nav._build_poly_grid(nav.mesh.get_vertices())
-	var whole := nav._poly_index != null and nav._poly_grid.is_empty() and _query_answers(nav, points) == script
-	nav._poly_drop()
-	var prep := NavPrep.new(nav.mesh, nav._generation, false, true)
-	while not prep.step(nav, Time.get_ticks_usec() + 1):
-		pass
-	var sliced := nav._poly_index != null and nav._poly_grid.is_empty() and _query_answers(nav, points) == script
-	_check(on_script and whole and sliced, "native queries: the script grid's polygon and nearest point, filed whole or in slices",
-		"script %s, whole %s, sliced %s over %d points" % [on_script, whole, sliced, points.size()])
-	var own := OwnQueries.new()
-	own.mesh = nav.mesh
-	own._build_poly_grid(nav.mesh.get_vertices())
-	_check(own._poly_index == null and not own._poly_grid.is_empty(), "native queries: a subclass with its own polygon_at stays on script", "")
-
-
-## polygon_at and snap_within_metre answer the same with the grid's bounds reject as testing every polygon of the
-## bucket: over a lattice of points on, beside, above and below the floors, and points on their very edges.
-func _check_bounds_reject(nav: GSBotNav) -> void:
-	var points := _query_points(nav)
-	var box := nav._poly_box
-	var bounded := _query_answers(nav, points)
-	nav._poly_box = PackedVector3Array()
-	var differ := 0
-	var hits := 0
-	var first := ""
-	for k in points.size():
-		var at := points[k]
-		var plain := [nav.polygon_at(at, 1.0), nav.polygon_at(at, 0.25), nav.snap_within_metre(at)]
-		if plain[0] >= 0:
-			hits += 1
-		if plain != bounded[k]:
-			differ += 1
-			if first.is_empty():
-				first = "%s: %s vs %s" % [at, bounded[k], plain]
-	nav._poly_box = box
-	_check(differ == 0 and hits > 100, "bounds reject: polygon_at and snap_within_metre answer as without it",
-		"%d of %d points differ (%d on the mesh) %s" % [differ, points.size(), hits, first])
-
-
-## GSSimNavRoute's corners and rides are the navigation server's, islands joined by a ride included; a subclass that
-## links its own map stays on the server; the tick's count of searches says when an asker waits.
-func _check_native_routes(nav: GSBotNav) -> void:
+## A path and a route cross a ride between two islands; the tick's count of searches says when an asker waits.
+func _check_routes(nav: GSBotNav) -> void:
 	nav.searches_per_tick = 1
 	nav._search_tick = -1
 	var before := nav.route_waits()
@@ -122,32 +42,13 @@ func _check_native_routes(nav: GSBotNav) -> void:
 	_check(not before and (nav.route_waits() or nav._search_tick != Engine.get_physics_frames()),
 		"searches_per_tick: an asker waits once the tick's searches are spent", "")
 	nav.searches_per_tick = 0
-	if not ClassDB.class_has_method(GSBotNav.ROUTE_CLASS, &"way_from"):
-		_check(true, "native routes: GSSimNavRoute not loaded here, or before API 203 (gs-sim's selftest covers it)", "")
-		return
 	nav.add_ride(Vector3(4.0, 0.2, 0.0), Vector3(37.0, 0.2, 0.0), 7, 1.0)
 	await get_tree().physics_frame
 	await get_tree().physics_frame
-	var held := nav._route_search() != null
-	var points := _query_points(nav)
-	var differ := 0
-	var asked := 0
-	var first := ""
-	for k in range(0, points.size(), 7):
-		var from := points[k]
-		var to := points[(k * 31 + 11) % points.size()]
-		nav.native_routes = true
-		var native := [nav.path(from, to), nav.route(from, to)]
-		nav.native_routes = false
-		var server := [nav.path(from, to), nav.route(from, to)]
-		asked += 1
-		if native != server:
-			differ += 1
-			if first.is_empty():
-				first = "%s -> %s: %s vs %s" % [from, to, native, server]
-	nav.native_routes = true
-	_check(held and asked > 20 and differ == 0, "native routes: the navigation server's paths and rides",
-		"held %s, %d of %d differ %s" % [held, differ, asked, first])
+	var to := Vector3(40.0, 0.2, 0.0)
+	var way: PackedVector3Array = nav.route(Vector3(0.0, 0.2, 0.0), to)["points"]
+	_check(nav._route_search() != null and not way.is_empty() and way[way.size() - 1].distance_to(to) < 1.0,
+		"routes: gs-sim's search is held and crosses a ride to another island", str(way))
 	_check_keep_off(nav)
 
 
@@ -166,49 +67,29 @@ func _check_keep_off(nav: GSBotNav) -> void:
 
 
 func _test_join_prep() -> void:
-	_section("links: the join's islands, grid and edge sides, sliced and native, are the one-go builders' to the bit")
+	_section("links: the join's islands and edge sides, sliced, are the one-go answers")
 	var made := await _floors([Vector3.ZERO, Vector3(11.0, 0.0, 0.0), Vector3(0.0, -3.0, 10.0), Vector3(0.0, 0.0, -13.0),
 			Vector3(40.0, 0.0, 0.0)], Vector3(10.0, 0.0, 10.0))
 	var agent := {"radius": 0.35, "height": 1.0, "climb": 0.4}
 	var nav := GSBotNav.new()
-	nav.native_queries = false
 	var baked := nav.bake(made[0], agent, 0, [made[1]]).ok
-	var ran: Array = _prep_sliced(nav, false)
+	var ran: Array = _prep_sliced(nav)
 	var prep: RefCounted = ran[0]
 	var sliced_islands: Array[Dictionary] = nav._islands.duplicate(true)
 	var sliced_of: PackedInt32Array = nav._island_of
-	var sliced_grid: Dictionary = nav._poly_grid.duplicate(true)
-	var sliced_box: PackedVector3Array = nav._poly_box
-	var whole_islands := GSBotNavGeometry.islands(nav.mesh)
-	_check(baked and whole_islands.size() >= 3 and int(ran[1]) > 3 and not prep.get("ran_native"),
-		"the floors are several islands, the script prep took many calls", "%d islands, %d calls" % [whole_islands.size(), ran[1]])
-	_check(sliced_islands == whole_islands, "sliced islands: GSBotNavGeometry.islands' dictionaries in its order",
-		"%s vs %s" % [sliced_islands.map(func(d: Dictionary) -> float: return d["area"]), whole_islands.map(func(d: Dictionary) -> float: return d["area"])])
+	_check(baked and sliced_islands.size() >= 3 and int(ran[1]) > 3,
+		"the floors are several islands, the prep took many calls", "%d islands, %d calls" % [sliced_islands.size(), ran[1]])
 	nav._islands = []
-	var _again := nav.islands()
+	var whole_islands := nav.islands()
+	_check(sliced_islands == whole_islands, "sliced islands: islands() in its order", "%d vs %d" % [sliced_islands.size(), whole_islands.size()])
 	_check(sliced_of == nav._island_of, "sliced island_of: every polygon's island as islands() gives it", "%s vs %s" % [sliced_of, nav._island_of])
-	nav._build_poly_grid(nav.mesh.get_vertices())
-	_check(sliced_grid == nav._poly_grid, "sliced grid: the one-go polygon grid", "%d vs %d cells" % [sliced_grid.size(), nav._poly_grid.size()])
-	_check(sliced_box == nav._poly_box and sliced_box.size() == 2 * nav.mesh.get_polygon_count(),
-		"sliced bounds: the one-go polygon bounds", "%d vs %d" % [sliced_box.size(), nav._poly_box.size()])
-	_check_bounds_reject(nav)
-	_check(prep.get("uses") == _uses_by_strings(nav.mesh), "script edge sides: the string-keyed count per corner", str(prep.get("uses")))
-	if ClassDB.class_exists(NavPrep.NATIVE_CLASS):
-		var native_ran: Array = _prep_sliced(nav, true)
-		var native: RefCounted = native_ran[0]
-		_check(native.get("ran_native") and native.get("uses") == prep.get("uses") and native.get("roots") == prep.get("roots")
-			and nav._islands == whole_islands, "native: the script's edge sides, roots and islands", "%s vs %s" % [native.get("roots"), prep.get("roots")])
-	else:
-		_check(true, "native: GSSimNavJoin not loaded here (gs-sim's selftest and the games compare it)", "")
-	_check_native_queries(nav)
-	await _check_native_routes(nav)
-	# The budgeted join and the script-only join add the very edges the unbudgeted native-or-not join does.
+	_check(prep.get("uses") == _uses_by_strings(nav.mesh), "edge sides: the string-keyed count per corner", str(prep.get("uses")))
+	await _check_routes(nav)
+	# The budgeted join adds the very edges the unbudgeted one does.
 	var whole := GSBotNav.new()
 	var budgeted := GSBotNav.new()
 	var _b := whole.bake(made[0], agent, 0, [made[1]]).ok and budgeted.bake(made[0], agent, 0, [made[1]]).ok
 	var at_once := GSBotLinks.new().join(whole)
-	budgeted.native_join = false
-	budgeted.native_queries = false
 	var links := GSBotLinks.new()
 	links.slice_usec = 1
 	var calls := 1
@@ -257,7 +138,7 @@ func _test_edge_limit() -> void:
 	_done()
 
 
-## A way longer than the engine's own search limit is found, on the native search and on the navigation server.
+## A way longer than the engine's own search limit is found.
 func _test_long_route() -> void:
 	_section("routes: a way through more polygons than one search is capped at arrives")
 	var count := GSBotNav.SEARCH_MAX + 500
@@ -279,12 +160,10 @@ func _test_long_route() -> void:
 	await get_tree().physics_frame
 	var from := Vector3(step * 0.5, 0.0, step * 0.5)
 	var to := Vector3((count - 0.5) * step, 0.0, step * 0.5)
-	for native: bool in [true, false]:
-		nav.native_routes = native
-		var route: PackedVector3Array = nav.route(from, to)["points"]
-		var path := nav.path(from, to)
-		var short := INF if route.is_empty() or path.is_empty() else maxf(route[route.size() - 1].distance_to(to), path[path.size() - 1].distance_to(to))
-		_check(taken.ok and nav.is_ready() and short < 0.5, "%d polygons, native search %s: route and path arrive" % [count, native], "%.1f m short" % short)
+	var route: PackedVector3Array = nav.route(from, to)["points"]
+	var path := nav.path(from, to)
+	var short := INF if route.is_empty() or path.is_empty() else maxf(route[route.size() - 1].distance_to(to), path[path.size() - 1].distance_to(to))
+	_check(taken.ok and nav.is_ready() and short < 0.5, "%d polygons: route and path arrive" % count, "%.1f m short" % short)
 	nav.clear()
 	_done()
 

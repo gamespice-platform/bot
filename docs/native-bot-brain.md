@@ -85,7 +85,7 @@ The brain's answer is one row per bot, in the order of the bots handed in. It ho
 
 `GSSimBotMind.fight` already returns a flat row (r[0..14]), which is the precedent.
 
-`GSBotIntentTable` holds these columns: `pack(intents)` or `set_row(i, intent)` fill it, and `state_names` is the state name table. `finish(move_map, fire_map)` makes the command columns `cmd_move` (`move.limit_length(1.0)`), `move_buttons` and `fire_buttons`. The maps hold, per intent bit, the bit the game's command sets for it, so gs-bot names no command class. It runs in one native call (`GSSimBotFinish.write`) when the library has it and `GSBotIntentTable.native_enabled` is on, otherwise in script; `digest()` hashes every column and must agree. `examples/native_parity_finish.gd` holds the two to the bit. Fatal Contact's `think_finish` copies a row's columns into its commands instead of reading the `GSBotIntent`; recoil compensation and coast still read the mind and stay in script there.
+`GSBotIntentTable` holds these columns: `pack(intents)` or `set_row(i, intent)` fill it, and `state_names` is the state name table. `finish(move_map, fire_map)` makes the command columns `cmd_move` (`move.limit_length(1.0)`), `move_buttons` and `fire_buttons`. The maps hold, per intent bit, the bit the game's command sets for it, so gs-bot names no command class. It runs in one native call (`GSSimBotFinish.write`); there is no script version. `digest()` hashes every column. Fatal Contact's `think_finish` copies a row's columns into its commands instead of reading the `GSBotIntent`; recoil compensation and coast still read the mind and stay in script there.
 
 ## The threaded perceive pass (API 53)
 
@@ -130,13 +130,13 @@ Measurement: PH, `--headless`, the command above. Run before and after on the sa
 
 ## Parity
 
-`examples/native_parity.tscn` is the whole-intent harness. Each round gives the same seed and world to a native brain on the main thread, a script brain, and a native brain on a worker. It runs 12 rounds of 14 s at 30 Hz with 6 bystanders. Every tick it compares the intent and the aim's private state to the bit, per bot. From API 37, odd rounds hand one native side a contact table filled field by field, as a game does, and check it against `rows_of`. From API 55, rounds 2 and 3 of every four sight by pairs (`pair_sight`, round 3 with the bot holding the higher id) and even rounds use the native sight grid; the ok line counts the pair rounds, 0 on a library without them. With no gs_sim linked the suite skips, so link `addons/gs_sim` from a gs-sim checkout with an installed library (gitignored). Every slice above adds its side to this harness before it lands. A slice that cannot match to the bit does not ship.
+There is nothing left to compare: the script brain and its `native_parity` suite were removed once the native mind became the only one. What a bot does is held by `examples/bot_selftest.tscn`, and by the games' own bot suites.
 
 In a game, the suite with bots (Fatal Contact's `headless_bots`) runs with the cvar both ways.
 
 ## The cvar
 
-`bot_native_think` is 1 by default. It turns on what has been ported of the native think, which today is the contact table. At 0, or on a gs-bot or gs-sim without the slice, the script path runs as before. The web build never loads gs-sim, so it always takes the script path. Steps 3 and 6 put their native calls behind the same cvar.
+There is no switch any more: the script think was removed, so a game's `bot_native_think` cvar has nothing to turn off. A build without gs-sim has no bots that think.
 
 ## Coordination
 
