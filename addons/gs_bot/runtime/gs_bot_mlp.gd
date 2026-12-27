@@ -25,10 +25,8 @@ const ACT_TANH := 1
 const ACT_RELU := 2
 const _ACTIVATIONS := {"linear": ACT_LINEAR, "tanh": ACT_TANH, "relu": ACT_RELU}
 
-## GameSpice Sim's net, asked for by name; without it the script runs the pass.
+## GameSpice Sim's net, asked for by name; without it no net loads.
 const NATIVE_CLASS := &"GSSimBotMlp"
-## Whether nets run in GameSpice Sim when it has [constant NATIVE_CLASS]; may change at any time, the answers are the same.
-static var native := true
 
 var schema_id: String = ""
 var kind: String = ""
@@ -40,13 +38,8 @@ var metrics: Dictionary = {}
 var _activations: PackedInt32Array = PackedInt32Array()
 var _scales: PackedFloat32Array = PackedFloat32Array()
 var _weights: PackedFloat32Array = PackedFloat32Array()
-# Per layer: where its weights start in _weights; its biases follow them.
-var _offsets: PackedInt32Array = PackedInt32Array()
-# Two work rows end to end (a layer reads one and writes the other), each as wide as the widest layer.
-var _work: PackedFloat32Array = PackedFloat32Array()
-var _width: int = 0
 var _out: PackedFloat32Array = PackedFloat32Array()
-# The native net, holding a copy of the checked weights, or null.
+# The native net, holding a copy of the checked weights.
 var _net: Object = null
 
 
@@ -118,7 +111,6 @@ static func from_data(header: Variant, weight_bytes: PackedByteArray, schema: Va
 	var layers := m.sizes.size() - 1
 	var params := 0
 	for i in layers:
-		m._offsets.append(params)
 		params += m.sizes[i] * m.sizes[i + 1] + m.sizes[i + 1]
 		if params > MAX_PARAMS:
 			return _bad("more than %d weights." % MAX_PARAMS)
@@ -161,14 +153,12 @@ static func from_data(header: Variant, weight_bytes: PackedByteArray, schema: Va
 		if not is_finite(v):
 			return GSResult.fail(GSError.CODE_INTEGRITY, "The weights hold a value that is not finite.")
 
-	for w in m.sizes:
-		m._width = maxi(m._width, w)
-	m._work.resize(m._width * 2)
 	m._out.resize(m.output_size())
-	if ClassDB.class_exists(NATIVE_CLASS):
-		m._net = ClassDB.instantiate(NATIVE_CLASS)
-		if not m._net.load(m.sizes, m._activations, m._scales, m._weights):
-			m._net = null
+	if not ClassDB.class_exists(NATIVE_CLASS):
+		return GSResult.fail(GSError.CODE_INVALID, "GameSpice Sim's library, which runs the net, is not loaded.")
+	m._net = ClassDB.instantiate(NATIVE_CLASS)
+	if not m._net.load(m.sizes, m._activations, m._scales, m._weights):
+		return _bad("GameSpice Sim refused the layers.")
 	return GSResult.success(m)
 
 
@@ -197,35 +187,7 @@ func forward(obs: PackedFloat32Array) -> PackedFloat32Array:
 	if sizes.is_empty() or obs.size() != sizes[0]:
 		_out.fill(0.0)
 		return _out
-	if native and _net != null:
-		return _net.forward(obs)
-	var layers := sizes.size() - 1
-	var src := 0
-	var dst := _width
-	for i in sizes[0]:
-		_work[src + i] = obs[i] / _scales[i]
-	for l in layers:
-		var n_in := sizes[l]
-		var n_out := sizes[l + 1]
-		var w := _offsets[l]
-		var bias := w + n_in * n_out
-		var act := _activations[l]
-		for o in n_out:
-			var sum := _weights[bias + o]
-			var row := w + o * n_in
-			for i in n_in:
-				sum += _weights[row + i] * _work[src + i]
-			if act == ACT_TANH:
-				sum = tanh(sum)
-			elif act == ACT_RELU and sum < 0.0:
-				sum = 0.0
-			_work[dst + o] = sum
-		var t := src
-		src = dst
-		dst = t
-	for o in _out.size():
-		_out[o] = _work[src + o]
-	return _out
+	return _net.forward(obs)
 
 
 func describe() -> String:

@@ -99,9 +99,6 @@ static func _past(until_usec: int) -> bool:
 	return until_usec > 0 and Time.get_ticks_usec() >= until_usec
 
 
-## Whether the edge searches' mesh passes (islands, edge uses) may run in GameSpice Sim ([code]GSSimNavJoin[/code])
-## when its library is loaded; false keeps the script, which answers the same.
-var native_join: bool = true
 const GSBotNavPrep := preload("gs_bot_nav_prep.gd")
 var _prep: GSBotNavPrep = null
 
@@ -115,8 +112,14 @@ func _prep_step(until_usec: int) -> bool:
 	if mesh == null:
 		return true
 	if _prep == null or not _prep.is_of(mesh, _generation):
-		_prep = GSBotNavPrep.new(mesh, _generation, native_join, _native_polys())
+		_prep = GSBotNavPrep.new(mesh, _generation)
 	return _prep.is_done() or _prep.step(self, until_usec)
+
+
+func _prep_all() -> void:
+	if _prep != null and _prep.is_done():
+		_prep = null
+	var _ready := _prep_step(0)
 
 
 func _preparing() -> bool:
@@ -125,7 +128,7 @@ func _preparing() -> bool:
 
 ## The polygon sides on polygon [param polygon]'s edge from corner [param k]; 1 is an open border.
 func _edge_uses(polygon: int, k: int) -> int:
-	return _prep.uses[_prep.offsets[polygon] + k]
+	return _prep.uses[_prep.offsets[polygon] + k] if not _prep.uses.is_empty() else 0
 
 
 func _step_edges(job: Dictionary, until_usec: int) -> bool:
@@ -503,14 +506,12 @@ func spread_points(count: int, stream: GSRandomStream, min_gap: float = 6.0) -> 
 	return out
 
 
-## Builds now everything [method joined], [method route] and [method path] would build on first ask (islands, triangle grids, polygon grid, ride graph, synced flag), so worker threads can then ask at once without a lock. True when ready; false (ask under a lock) before the bake lands or while held.
+## Builds now everything [method joined], [method route] and [method path] would build on first ask (islands, polygon index, ride graph, synced flag), so worker threads can then ask at once without a lock. True when ready; false (ask under a lock) before the bake lands or while held.
 ## Call it on the main thread, again after any ride change ([method add_ride], [method clear_rides]).
 func warm_queries() -> bool:
 	if not is_ready():
 		return false
-	for island in islands():
-		if not island.has("grid"):
-			island["grid"] = GSBotNavGeometry.grid(mesh, island)
+	var _all := islands()
 	_poly_grid_ready(mesh.get_vertices())
 	var _graph := _rides_between_islands()
 	return true

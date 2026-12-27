@@ -8,10 +8,6 @@ const ROUTE_CLASS := &"GSSimNavRoute"
 ## Overriding any of these keeps the search on the navigation server: the override may link or build another map.
 const ROUTE_HOOKS: PackedStringArray = ["_link", "_unlink_all", "_sync_map", "_take_in", "_native_routes_build", "closest", "snap", "joined", "islands", "island_at"]
 
-## Whether [method GSBotNav.path] and [method GSBotNav.route] may ask GameSpice Sim when its library is loaded; false
-## asks the navigation server every time.
-## Only a nav baked with it on has the native search.
-var native_routes: bool = true
 ## Path searches a physics tick has room for before [method route_waits] answers true; 0 is no limit. Only the asker
 ## heeds it: [method GSBotNav.path] and [method GSBotNav.route] always answer.
 var searches_per_tick: int = 0
@@ -70,19 +66,17 @@ func _hand_kept(side: int, boxes: Array[AABB]) -> void:
 
 ## The native search when it holds the links the server's map does, else null.
 func _route_search() -> Object:
-	return _routes if native_routes and not _links_changed else null
+	return _routes if not _links_changed else null
 
 
 ## Takes the polygons [GSBotNavPrep] or the polygon grid listed, with the map's own cells, and the links made so far.
 func _native_routes_build(vertices: PackedVector3Array, polys: PackedInt32Array, offsets: PackedInt32Array) -> void:
 	_routes = null
-	if not native_routes or not _map.is_valid() or not ClassDB.class_exists(ROUTE_CLASS):
+	if not _map.is_valid() or not ClassDB.class_exists(ROUTE_CLASS):
 		return
 	if GSNativeHooks.overridden(self, _stock_script(), ROUTE_HOOKS, "the nav path search"):
 		return
 	var search: Object = ClassDB.instantiate(ROUTE_CLASS)
-	if not search.has_method(&"way_from"):
-		return  # a library before GameSpice Sim's API 203
 	var cell := NavigationServer3D.map_get_cell_size(_map)
 	var height := NavigationServer3D.map_get_cell_height(_map)
 	if search.begin(vertices, polys, offsets, cell, height, NavigationServer3D.map_get_merge_rasterizer_cell_scale(_map)):

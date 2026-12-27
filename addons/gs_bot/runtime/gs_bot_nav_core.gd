@@ -597,12 +597,7 @@ func route_as(from: Vector3, to: Vector3, side: int) -> Dictionary:  # perf-lint
 func islands() -> Array[Dictionary]:
 	if not _islands.is_empty() or mesh == null:
 		return _islands
-	_islands = GSBotNavGeometry.islands(mesh)
-	_island_of = PackedInt32Array()
-	_island_of.resize(mesh.get_polygon_count())
-	for island in _islands:
-		for i: int in island["polygons"]:
-			_island_of[i] = int(island["index"])
+	_prep_all()
 	return _islands
 
 
@@ -616,25 +611,12 @@ func island_at(at: Vector3, reach: float = 1.0) -> int:
 
 
 ## Whether [param at] is over island [param index] (inside one of its triangles seen from above, within [param reach] metres up or down).
-## Fast enough to ask every simulated tick: the island's triangles are bucketed on a grid of [constant GSBotNavGeometry.ISLAND_CELL] metres the first time.
+## Fast enough to ask every simulated tick: GameSpice Sim's polygon index answers.
 ## What a ride edge's course asks of its landing.
 func on_island(index: int, at: Vector3, reach: float = 0.5) -> bool:
-	var all := islands()
-	if index < 0 or index >= all.size():
+	if index < 0 or index >= islands().size():
 		return false
-	var island := all[index]
-	if not island.has("grid"):
-		island["grid"] = GSBotNavGeometry.grid(mesh, island)
-	var grid: Dictionary = island["grid"]
-	var cell := Vector2i(floori(at.x / GSBotNavGeometry.ISLAND_CELL), floori(at.z / GSBotNavGeometry.ISLAND_CELL))
-	var bucket: Variant = grid.get(cell)
-	if bucket == null:
-		return false
-	for tri: Array in bucket:
-		var height := GSBotNavGeometry.height_in(at, tri[0], tri[1], tri[2])
-		if not is_nan(height) and absf(at.y - height) <= reach:
-			return true
-	return false
+	return _poly_index != null and _poly_index.on_island(index, at, reach)
 
 
 ## Whether a walk (over ride edges too) from [param from] to [param to] can exist, answered from the islands without a path query (the server logs an error per query between islands). True before the bake.

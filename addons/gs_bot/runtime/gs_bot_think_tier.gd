@@ -56,7 +56,7 @@ var _on: bool = false
 var counts: Dictionary = {}
 ## Answers of [method body_period] above 1, by reason (near, far).
 var body_counts: Dictionary = {}
-## The native tier, when the library is loaded; [member _use] when the last [method begin] gave it the tick.
+## The native tier, when the library is loaded.
 var _native: Object = null
 var _native_pinned: int = 0
 var _people: int = 0
