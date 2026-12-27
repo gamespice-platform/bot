@@ -20,6 +20,7 @@ const O_AIR_JUMP := 512
 const O_BLIND := 1024
 const O_MARKS := 2048
 const O_PICKS := 4096
+const O_FREES := 8192
 const F_SKIP_SCAN := 8
 
 ## Thinks the batch call decided whole, and those it sensed for and script finished.

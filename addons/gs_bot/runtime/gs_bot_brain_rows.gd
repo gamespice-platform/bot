@@ -6,9 +6,6 @@ extends "gs_bot_brain_marks.gd"
 
 ## GSSimBotRows.think_rows' first value for a think the script has no part in.
 const PLAIN := 3
-## GSSimBotMind.row_settle's values, and where its memory begins.
-const SETTLED := 71
-const SETTLED_MEMORY := 41
 ## GSBotGoal's methods a native think answers for itself.
 const GOAL_HOOKS: PackedStringArray = ["strays", "presses_on"]
 
@@ -69,8 +66,9 @@ func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	if goal != _row_goal:
 		_row_goal = goal
 		_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
+	_row_does = _marks_ok(world, per_world[4])
 	_row_kept = ((_batch_looks or goal.urgent) and policy == null and _climb == null and _ride_reached < 0
-			and _unstick.level == 0 and not _stranded_logged and _hear_on() and _row_goal_plain)
+			and (_row_does & O_FREES or (_unstick.level == 0 and not _stranded_logged)) and _hear_on() and _row_goal_plain)
 	more[0] = _now
 	more[1] = MAX_STEP
 	more[2] = _scan_turn
@@ -79,9 +77,7 @@ func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	more[5] = goal.leash
 	more[6] = _fight_since
 	more[7] = _fight_last
-	_row_marks = _marks_ok(world, per_world[4])
-	if _row_marks:
-		row[31] = int(row[31]) | O_MARKS
+	row[31] = int(row[31]) | _row_does
 	if _mind.row_load(row, 0, more, goal.anchor, _fight_spot, _row_kept):
 		_row_job_begin(me, world, p, per_world)
 		return true
@@ -202,7 +198,7 @@ func row_take(me: GSBotContact, world: GSBotWorld, now: float, senses: Object, r
 	_row_plain = false
 	_row_out = null
 	_settle()
-	if not _row_marks or int(r[k]) != 2:
+	if not _row_does & O_MARKS or int(r[k]) != 2:
 		return batch_take(me, world, now, senses, r, k)
 	if int(r[k + 2]) & E_ENGAGED and style.active:
 		style._rng._counter = int(r[k + 17])  # the mind drew the engagement's rolls
@@ -315,92 +311,4 @@ func _settle() -> void:
 	_row_owed = false
 	if _row_plain and _row_out == null:
 		row_intent()  # for describe()
-	var r: PackedFloat64Array = _row_mind.row_settle()
-	if r.size() != SETTLED:
-		return
-	_now = r[0]
-	_batch_dt = r[1]
-	var options := int(r[2])
-	_batch_blind = options & O_BLIND != 0
-	_batch_looks = options & O_FETCH != 0
-	_batch_ways = options & O_WAYS != 0
-	if options & O_PICKS:
-		_waypoint = _row_mind.row_waypoint()
-	_scan_turn = int(r[3])
-	aim.yaw = r[4]
-	aim.pitch = r[5]
-	_rng._counter = int(r[6])
-	if int(r[7]) & 2:
-		_settle_marks(_row_mind)
-	if int(r[7]) & 1:
-		style.told(r[8], r[9], 0.0)
-	_scene = B_SCENES[int(r[10])]
-	_scene_up = r[11]
-	_last_seen_vel = Vector3(r[12], r[13], r[14])
-	_fight_spot = Vector3(r[15], r[16], r[17])
-	_fight_since = r[18]
-	_fight_last = r[19]
-	if r[20] != 0.0:
-		pickup.cancel()
-	_settle_road(int(r[21]), r[22] != 0.0)
-	_settle_counts(r)
-	_settle_memory(r)
-
-
-## The route asked for last ([param asked]) and the corners [param passed] on it since.
-func _settle_road(passed: int, asked: bool) -> void:
-	if asked:
-		var road: Array = _row_mind.row_road()  # perf-lint: allow untyped_array goal, corners and rides, from the mind
-		if road.size() == 3:
-			_route_goal = road[0]
-			_route = road[1]
-			_route_rides = road[2]
-			_road_mind = _row_mind
-			_road_goal = _route_goal
-			_road_dirty = false
-	if passed > 0:
-		_route = _route.slice(passed)
-		_route_rides = _route_rides.slice(passed)
-
-
-func _settle_counts(r: PackedFloat64Array) -> void:
-	var thinks := int(r[23])
-	senses_native += thinks
-	bodies_native += thinks
-	styles_native += int(r[24])
-	fights_native += int(r[25])
-	fights_going += int(r[26])
-	calms_native += int(r[27])
-	calms_acted += int(r[28])
-	recalls_native += int(r[29])
-	roams_native += int(r[30])
-	fetches_native += int(r[31])
-	looks_native += int(r[32])
-	routes_native += int(r[33])
-	corners_native += int(r[34])
-	tricks.count_all(r, 35)
-
-
-## [method _memory_row], the other way. The mind has these already, so they are not marked as script's writes.
-func _settle_memory(r: PackedFloat64Array) -> void:
-	var m := SETTLED_MEMORY
-	target_id = int(r[m])
-	_visible = r[m + 1] != 0.0
-	_blind_until = r[m + 2]
-	_hurt_pending_at = r[m + 3]
-	_hurt_pending_from = Vector3(r[m + 4], r[m + 5], r[m + 6])
-	_hurt_at = r[m + 7]
-	_hurt_from = Vector3(r[m + 8], r[m + 9], r[m + 10])
-	_heard_seq = int(r[m + 11])
-	_heard_at = r[m + 12]
-	_heard_pos = Vector3(r[m + 13], r[m + 14], r[m + 15])
-	_chase_sound = r[m + 16] != 0.0
-	_last_seen_at = r[m + 17]
-	_last_seen_pos = Vector3(r[m + 18], r[m + 19], r[m + 20])
-	_lost_at = r[m + 21]
-	_peeking = r[m + 22] != 0.0
-	_chase_lost = r[m + 23] != 0.0
-	_grenade_ready = r[m + 24] != 0.0
-	_known_enemy = Vector3(r[m + 25], r[m + 26], r[m + 27])
-	aim.target_id = int(r[m + 28])
-	aim.last_seen_at = r[m + 29]
+	_row_mind.row_settle_into(self)

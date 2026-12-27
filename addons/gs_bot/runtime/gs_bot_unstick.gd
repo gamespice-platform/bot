@@ -8,6 +8,8 @@ const WINDOW := 1.0
 const PROGRESS := 0.45
 ## From this level the bot is walked toward a standable point.
 const NUDGE_LEVEL := 3
+## In GSSimBotMind's answer: what it says is on the intent already.
+const APPLIED := 1 << 40
 
 ## Whether [method step] runs in GameSpice Sim (GSSimBotMind.unstick_step) when the caller hands a
 ## mind and the library has it; off, in script. The two answer the same to the bit; the nudge's
@@ -126,7 +128,8 @@ func _step_native(mind: Object, position: Vector3, pushing: bool, now: float, wo
 	return take(mind.unstick_step(position, pushing, now, world != null, after), position, world)
 
 
-## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level.
+## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level. With APPLIED the
+## side-step and the nudge are on the intent already.
 func take(r: int, position: Vector3, world: GSBotWorld) -> int:
 	jump = false
 	crouch = false
@@ -134,16 +137,16 @@ func take(r: int, position: Vector3, world: GSBotWorld) -> int:
 	replan = false
 	nudge_to = Vector3.INF
 	stranded = false
-	level = r >> 8
+	level = (r & ~APPLIED) >> 8
 	if r & 64:
 		total += 1
 	jump = (r & 1) != 0
 	crouch = (r & 2) != 0
 	replan = (r & 4) != 0
 	stranded = (r & 8) != 0
-	if r & 16:
+	if r & 16 and not r & APPLIED:
 		strafe = -1.0 if r & 32 else 1.0
-	if r & 128:
+	if r & 128 and not r & APPLIED:
 		_nudge(position, world)
 	return level
 

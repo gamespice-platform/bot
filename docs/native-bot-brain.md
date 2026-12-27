@@ -109,6 +109,10 @@ Routing and roaming (about 4 to 5 ms of `srv_bots` at 32 bots) stay in script on
 
 `GSBotBrain.batch_row` packs a brain's inputs into its row (`GSSimBotThinkAll.ROW` numbers) and refuses a brain that needs script first: dead or just respawned, a goal to plan, a policy, or a script that overrides one of the hooks in `GSBotBrainBatch.HOOKS` (`GSNativeHooks.overridden`, gs-core 68, which logs the override once). `row_take` (through `batch_take`) writes the answer back as `think` would have left the brain. When the native decision hands a bot back to script (an engaged or downed bot, a vantage), only its senses are taken and the script finishes the think. Without the library, a contact table or a native scan, every brain is left to `think`, and the reason is logged once on `gs.bot.think`.
 
+### A stuck bot (API 97)
+
+With gs_sim API 200 a row carries `O_FREES`: the mind asks `GSBotWorld.wall_ahead` for a wall run's wall and does the unstick by itself (keys, side-step, nudge toward `walkable_near`, giving up the road), so such a think stays plain. Script is told only of a stranded bot, whose `unstick_step` answer then has `GSBotUnstick.APPLIED`. `row_settle_into` writes everything the mind did (counts, memory, marks, the unstick, a given-up road) back to the brain's fields when script next joins; an older library runs the whole brain in script. A script that overrides `_free_if_stuck`, `_stuck_act`, `_side_floor`, a `GSBotUnstick` or a `GSBotTricks` method keeps the script half.
+
 ## Port order
 
 Cheapest win first. Each step lands alone with its parity gate and a PH bench.

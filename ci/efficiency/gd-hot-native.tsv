@@ -162,9 +162,6 @@ addons/gs_bot/runtime/gs_bot_brain_native.gd::think_mt_mind::hot_gdscript	1
 addons/gs_bot/runtime/gs_bot_brain_native.gd::think_mt_put::hot_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_native.gd::think_mt_row::hot_gdscript	17
 addons/gs_bot/runtime/gs_bot_brain_rows.gd::_row_end::hot_gdscript	3
-addons/gs_bot/runtime/gs_bot_brain_rows.gd::_settle_counts::hot_gdscript	15
-addons/gs_bot/runtime/gs_bot_brain_rows.gd::_settle_memory::hot_gdscript	21
-addons/gs_bot/runtime/gs_bot_brain_rows.gd::_settle_road::hot_gdscript	12
 addons/gs_bot/runtime/gs_bot_brain_state.gd::_climb_out::hot_gdscript	8
 addons/gs_bot/runtime/gs_bot_brain_state.gd::_climb_step::hot_gdscript	5
 addons/gs_bot/runtime/gs_bot_brain_state.gd::_drift::hot_gdscript	6
@@ -390,7 +387,6 @@ addons/gs_bot/runtime/gs_bot_tricks.gd::_step::hot_gdscript	50
 addons/gs_bot/runtime/gs_bot_tricks.gd::_unpack::hot_gdscript	11
 addons/gs_bot/runtime/gs_bot_tricks.gd::apply::hot_gdscript	9
 addons/gs_bot/runtime/gs_bot_tricks.gd::count::hot_gdscript	5
-addons/gs_bot/runtime/gs_bot_tricks.gd::count_all::hot_gdscript	3
 addons/gs_bot/runtime/gs_bot_tricks.gd::sync_out::hot_gdscript	2
 addons/gs_bot/runtime/gs_bot_tricks.gd::take::hot_gdscript	9
 addons/gs_bot/runtime/gs_bot_unstick.gd::_native_available::hot_gdscript	3
