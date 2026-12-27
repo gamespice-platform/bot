@@ -5,10 +5,6 @@ extends "gs_bot_brain_memory.gd"
 ## the game can: waypoints, walkable points, routes and rides. Split out of gs_bot_brain.gd for file size; nothing
 ## else names it.
 
-## Whether brains play their style natively when the mind senses and steers; off, in script. The same choices and draws.
-static var native_style := true
-static var _style_known := -1
-
 ## GSSimBotMind.style_lead's and style_after_fight's first value.
 const S_WALKED := 1
 const S_VANTAGE := 2
@@ -26,16 +22,9 @@ const STYLE_STATES: Array[StringName] = [&"", &"cover", &"peek", &"sneak", &"rep
 var styles_native := 0
 
 
-## Whether the gs_sim extension's GSSimBotMind plays styles (and [member native_style] lets it).
-static func _style_available() -> bool:
-	if _style_known < 0:
-		_style_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"style_lead") else 0
-	return native_style and _style_known == 1
-
-
 ## Gets the mind ready for this bot's style: its phase and row, and the route. False when script must play it.
 func _style_ready(me: GSBotContact, world: GSBotWorld) -> bool:
-	if not _style_available() or me.id != id or _rules_id != id or not _sense_can(world) or not _act_on():
+	if me.id != id or _rules_id != id or not _sense_can(world):
 		return false
 	if not style.home_to(_mind):
 		return false

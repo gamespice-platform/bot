@@ -22,7 +22,6 @@ static var _rows_world := PackedInt64Array([0, 0, 0, 0, 0, -1])
 static var _told := ""
 ## Values a plan in GSSimBotSeats.row_jobs.
 const JOB := 16
-static var _jobs_known := -1
 static var _job_facts := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _job_musters := PackedByteArray()
 static var _more := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
@@ -31,7 +30,6 @@ static var _tick := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _seats: Object = null
 static var _facts := PackedInt64Array([0, 0, 0, 0])
 static var _floor_rev := 0
-static var _floor_known := -1
 static var _floor_handed := -1
 static var _floor_packed: Variant = null  # perf-lint: allow untyped the drop table's own array, or null
 static var _floor_table: GSBotWorld.DropTable = null
@@ -189,14 +187,12 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 
 
 ## Hands the seats the objective, so that the minds plan the jobs that fall due this tick. Its roles stamp; -1 when the
-## jobs are script's: no objective, a game's own objective or muster, or a gs_sim without it.
+## jobs are script's: no objective, or a game's own objective or muster.
 static func _jobs_due(world: GSBotWorld) -> int:
 	var o := world.objective
-	if o == null or not GSBotBrain._goal_available():
+	if o == null:
 		return -1
-	if _jobs_known < 0:
-		_jobs_known = 1 if _seats.has_method(&"jobs_due") and ClassDB.class_has_method(&"GSSimBotMind", &"row_job") else 0
-	if _jobs_known == 0 or o.get_script() != GSBotObjective or o.muster.get_script() != GSBotMuster:
+	if o.get_script() != GSBotObjective or o.muster.get_script() != GSBotMuster:
 		return -1
 	var facts := _job_facts
 	facts[0] = 1.0 if o.active else 0.0
@@ -235,11 +231,8 @@ static func _floor_stamp(drops: GSBotWorld.DropTable) -> int:
 
 
 ## Hands the seats the drops under their [param stamp] when it moved, so that a bot whose drops alone changed is not due.
-## Without GSSimBotSeats.floor_due (or for columns it refuses) script hands them to each mind.
 static func _floor_due(drops: GSBotWorld.DropTable, stamp: int) -> void:
-	if _floor_known < 0:
-		_floor_known = 1 if _seats.has_method(&"floor_due") else 0
-	if _floor_known == 0 or stamp < 0 or stamp == _floor_handed:
+	if stamp < 0 or stamp == _floor_handed:
 		return
 	_floor_handed = stamp
 	_seats.call(&"floor_due", stamp, drops.ids, drops.at, drops.rows)  # perf-lint: allow dynamic_call an optional native class; only when the drops moved

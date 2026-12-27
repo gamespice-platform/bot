@@ -4,19 +4,6 @@ extends "gs_bot_brain_native.gd"
 ## same in one GSSimBotMind.sense call on the memory the mind keeps. The script fields stay current either way, so
 ## the script path can take over on any think. Split out of gs_bot_brain.gd for file size; nothing else names it.
 
-## Whether brains notice pain, perceive and hear in one native call (GSSimBotMind.sense) when they can; off, in
-## the separate calls or in script. The same choices and draws.
-static var native_sense := true
-static var _sense_known := -1
-## Whether brains with nobody in sight search, listen and pick waypoints in native calls on the mind's memory
-## (GSSimBotMind.recall, waypoint) when they can sense there; off, in script. The same choices and draws.
-static var native_recall := true
-static var _recall_known := -1
-## Whether roaming brains hold their goal's post or walk their route in one native call (GSSimBotMind.roam) when the
-## mind steers; off, route in script and steer natively. The same choices and draws.
-static var native_roam := true
-static var _roam_known := -1
-
 ## GSSimBotMind.recall's first value: what the bot does.
 const R_SEARCH := 1
 const R_LISTEN_WALK := 3
@@ -78,21 +65,9 @@ var _rules_team := -1
 var _rules_error := NAN
 
 
-## Whether the gs_sim extension's GSSimBotMind keeps the memory (and [member native_sense] lets it).
-static func _sense_available() -> bool:
-	if _sense_known < 0:
-		_sense_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"sense") else 0
-	return native_sense and _sense_known == 1
-
-
-## Whether the mind may hear now; GSBotBrain answers it ([member GSBotBrain.native_hear]).
-func _hear_on() -> bool:
-	return false
-
-
 ## Whether [method _sense] may be asked in [param world]: the mind owns the aim, and the library has the call.
 func _sense_can(world: GSBotWorld) -> bool:
-	return _mind != null and world != null and aim._n == _mind and aim.settings == settings and _sense_available()
+	return _mind != null and world != null and aim._n == _mind and aim.settings == settings
 
 
 ## _notice_hurt, _perceive and _hear in one call on the mind's memory, the target in [member _sensed]. False, with
@@ -117,8 +92,7 @@ func _sense(me: GSBotContact, senses: Object, world: GSBotWorld, p: GSBotProfile
 	var newest := world.last_sound()
 	var sounds := _no_sounds
 	if newest != _heard_seq:
-		if _hear_on():
-			sounds = world.sound_rows()
+		sounds = world.sound_rows()
 		if sounds.is_empty():
 			newest = _heard_seq
 	if not blind and not skip:
@@ -208,17 +182,10 @@ func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float
 	_known_enemy = c.position
 
 
-## Whether the gs_sim extension's GSSimBotMind can search, listen and pick waypoints (and [member native_recall] lets it).
-static func _recall_available() -> bool:
-	if _recall_known < 0:
-		_recall_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"recall") else 0
-	return native_recall and _recall_known == 1
-
-
 ## _search or _listen, whichever the memory calls for, in one call on the mind. False, with nothing changed, when it
 ## calls for neither or the mind cannot; script then chooses.
 func _recall(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
-	if not _recall_available() or not _sense_can(world):
+	if not _sense_can(world):
 		return false
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	if _mem_dirty:
@@ -262,13 +229,6 @@ func _recall_apply(me: GSBotContact, world: GSBotWorld, r: PackedFloat64Array, i
 		_set_move(out, _toward(me, world, Vector3(r[i + 6], r[i + 7], r[i + 8])))
 
 
-## Whether the gs_sim extension's GSSimBotMind can roam and find the nearest enemy (and [member native_roam] lets it).
-static func _roam_available() -> bool:
-	if _roam_known < 0:
-		_roam_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"roam") else 0
-	return native_roam and _roam_known == 1
-
-
 ## Holding the goal's post, or a step along the route to the goal or the waypoint, in one call on the mind. False,
 ## with nothing changed, when script must pick a waypoint, ask for a route or take a ride.
 func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
@@ -277,7 +237,7 @@ func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out:
 	# Script forgets a route by its goal alone, so the mind's is good only while the two agree.
 	if to == Vector3.INF or to != _route_goal or me.id != id or _rules_id != id:
 		return false
-	if _mind == null or aim._n != _mind or not _act_on() or not _roam_available():
+	if _mind == null or aim._n != _mind:
 		return false
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	if _mind != _glance_held:
@@ -326,7 +286,7 @@ func _corners_passed(passed: int) -> void:
 
 ## [method _nearest_enemy] among the bodies this think sensed natively, else in script.
 func _prey(me: GSBotContact, world: GSBotWorld) -> Vector3:
-	if _roam_available() and _bodies_at == _now and _rules_id == me.id:
+	if _bodies_at == _now and _rules_id == me.id:
 		var at: Vector3 = _mind.nearest_enemy(_bodies, me.position)
 		if not is_nan(at.x):
 			return at
@@ -335,8 +295,8 @@ func _prey(me: GSBotContact, world: GSBotWorld) -> Vector3:
 
 ## [method _pick_waypoint]'s choice among [param points] in the mind, with [method _prey] looked up for a hunt.
 func _waypoint_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, points: PackedVector3Array) -> Vector3:
-	if not _recall_available() or not _sense_can(world):
-		return SCRIPT_PICK
+	if not _sense_can(world):
+		return Vector3.INF
 	if _mem_dirty:
 		_memory_push()
 	var r: PackedFloat64Array = _mind.waypoint(points, me.position, p.map_knowledge, _rng._counter)

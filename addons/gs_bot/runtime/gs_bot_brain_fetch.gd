@@ -4,11 +4,6 @@ extends "gs_bot_brain_walk.gd"
 ## looks over the floor script loaded when it changed; the loadout and the sight are asked of [method GSBotPickup._asked] only
 ## when a weapon is chosen. Split out of gs_bot_brain.gd for file size; nothing else names it.
 
-## Whether a native think fetches weapons itself where the gs_sim extension has it; off, it stops and script does. The same
-## choices and steps.
-static var native_fetch := true
-static var _fetch_known := -1
-
 ## GSSimBotMind.think_act's flag to look the floor over, its event that it did, and its answer when a weapon is fetched.
 const B_FETCH := 2048
 const H_LOOKED := 256
@@ -32,16 +27,9 @@ var _floor_version := -1
 var _floor_looked := false
 
 
-## Whether the gs_sim extension's GSSimBotMind fetches weapons (and [member native_fetch] lets it).
-static func _fetch_available() -> bool:
-	if _fetch_known < 0:
-		_fetch_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"fetch_load") else 0
-	return native_fetch and _fetch_known == 1
-
-
 ## Whether the mind may look the floor over in this think, with the floor, the rules and the errand handed over.
 func _fetch_ready(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> bool:
-	if goal.urgent or not _fetch_available() or _pickup_mind() == null or not pickup.plain():
+	if goal.urgent or _mind == null or not pickup.plain():
 		return false
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	var table := world.drop_table()

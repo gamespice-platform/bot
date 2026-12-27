@@ -3,8 +3,6 @@ extends RefCounted
 ## [GSBotBrain]'s state and its movement: the fields every decision reads, and how a bot walks, roams, searches and climbs.
 ## Split out of gs_bot_brain.gd for file size; nothing outside the brain names this script.
 
-## A hunting bot heads for the place nearest its prey, or the prey itself if no place is this close.
-const HUNT_PLACE_NEAR := 6.0
 
 const CHANNEL := "gs.bot"
 
@@ -20,8 +18,6 @@ const STALE_MOVE := 3.0
 ## How close a pushing bot walks in, metres.
 const STALE_CLOSE := 3.0
 
-## [method _waypoint_native]'s answer when script must pick.
-const SCRIPT_PICK := Vector3(NAN, NAN, NAN)
 
 ## Seconds a bot that is not going after a sound or a lost target spends looking toward it.
 const GLANCE := 1.2
@@ -33,10 +29,6 @@ const SIGHT_REUSE := 0.045
 ## The route of a brain with no world: no corners.
 const NO_ROUTE: Dictionary = {}
 
-var _one: Array[GSBotContact] = [null]
-## [method _choose]'s candidates and their scores, reused across thinks (the scans clear them).
-var _cand: Array[GSBotContact] = []
-var _scores := PackedFloat32Array()
 
 ## Longest gap between thinks that is integrated as one step, seconds.
 const MAX_STEP := 0.25
@@ -88,8 +80,6 @@ var _scan_turn: int = 0
 ## The body this brain thinks for, as the last perceive was told (pair sight asks by id).
 var _me_id: int = 0
 
-## Per target id: [time asked, answer] of the last line-of-sight test, see [constant SIGHT_REUSE].
-var _sight_cache: Dictionary[int, Array] = {}
 var _roll_stop: bool = false
 var _roll_crouch: bool = false
 var _roll_cover: bool = false
@@ -136,10 +126,6 @@ var _heard_pos: Vector3 = Vector3.INF
 var _heard_at: float = -INF
 var _chase_sound: bool = false
 var _heard_seq: int = 0
-## The sounds of the last hearing, one array kept for every think.
-var _heard: Array[Dictionary] = []
-## [method _pick_waypoint]'s places over 3 m away, kept between thinks; only its first n slots are this pick's.
-var _far := PackedVector3Array()
 var _hurt_from: Vector3 = Vector3.INF
 var _hurt_at: float = -INF
 var _hurt_pending_at: float = INF
@@ -217,57 +203,6 @@ func _hold_time(p: GSBotProfile, committed: bool) -> float:
 	return p.memory if committed else minf(p.memory, GLANCE)
 
 
-func _search(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	out.state = &"search"
-	_scene = &"cover" if _peeking else &"chase"
-	var since := now - _lost_at
-	# Where it went, as far as the bot can guess: along the way it was moving, for a moment.
-	var guess := _last_seen_pos + _last_seen_vel * minf(since, 1.0) * p.prediction * 0.5
-	var flat := Vector2(guess.x - me.position.x, guess.z - me.position.z)
-	var dist := flat.length()
-
-	if _grenade_ready and since >= 0.4 and since <= 3.0 and dist >= 6.0 and dist <= 25.0:
-		# Lobbed: a little above the spot, so it carries.
-		var _v := aim.look_at_point(me.eye(), guess + Vector3.UP * (1.0 + dist * 0.15), dt)
-		out.throw = true
-		_grenade_ready = false
-		_mem_dirty = true
-		return
-
-	if dist < 1.5:
-		_last_seen_pos = Vector3.INF
-		_mem_dirty = true
-		return
-
-	var dir := flat / dist if dist > 0.01 else Vector2.ZERO
-	if _peeking:
-		# Pre-aimed at the corner, shuffling in and out of it.
-		var _v := aim.look_at_point(me.eye(), guess + Vector3.UP * 1.25, dt)
-		var side := 1.0 if fmod(since, 1.2) < 0.6 else -1.0
-		_set_move(out, dir * (0.6 if _chase_lost else 0.0) + Vector2(-dir.y, dir.x) * side * 0.8)
-	elif _chase_lost:
-		var _v := aim.look_at_point(me.eye(), me.eye() + Vector3(dir.x, 0.0, dir.y), dt)
-		_set_move(out, dir)
-	else:
-		var _v := aim.look_at_point(me.eye(), guess + Vector3.UP * 1.25, dt)
-
-
-func _listen(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	out.state = &"listen"
-	_scene = &"chase" if _chase_sound else &"cover"
-	var at := _hurt_from if _hurt_at >= _heard_at else _heard_pos
-	if at == Vector3.INF:
-		return
-	var _v := aim.look_at_point(me.eye(), at + Vector3.UP * 1.25, dt)
-	var flat := Vector2(at.x - me.position.x, at.z - me.position.z)
-	if (_chase_sound or _hurt_at >= _heard_at) and flat.length() > 2.0:
-		_set_move(out, _toward(me, world, at))
-	elif flat.length() <= 2.0:
-		_heard_at = -INF
-		_hurt_at = -INF
-		_mem_dirty = true
-
-
 func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
 	out.state = &"roam"
 	var here := Vector2(me.position.x, me.position.z)
@@ -295,7 +230,7 @@ func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt:
 	_walk(me, world, p, _waypoint, now, dt, out)
 
 
-## [method _roam]'s hold or walk in Rust; GSBotBrain overrides this ([member GSBotBrain.native_roam]). False, nothing changed: roam in script.
+## [method _roam]'s hold or walk on the mind (gs_bot_brain_memory.gd's). False, nothing changed: step by step.
 func _roam_native(_me: GSBotContact, _p: GSBotProfile, _now_: float, _dt: float, _out: GSBotIntent) -> bool:
 	return false
 
@@ -305,80 +240,34 @@ func roam_target() -> Vector3:
 	return _waypoint
 
 
-## A roaming steer in Rust; GSBotBrain overrides this ([member GSBotBrain.native_act]). False: steer in script.
-func _steer_native(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _rate: float, _now: float, _dt: float, _out: GSBotIntent) -> bool:
-	return false
+## A roaming steer on the mind (gs_bot_brain_native.gd's).
+func _steer(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _rate: float, _now: float, _dt: float, _out: GSBotIntent) -> void:
+	pass
 
 
 ## Walks toward [param dest], looking where it goes.
 func _walk(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, dest: Vector3, now: float, dt: float, out: GSBotIntent) -> void:
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	var dir := _toward(me, world, dest)
-	if _steer_native(STEER_WALK, me, p, Vector3(dir.x, dir.y, 0.0), 0.0, now, dt, out):
-		if t:
-			GSBotClock.add(_clock, GSBotClock.A_WALK, t)
-		return
-	# Looking where it walks, with the glance to either side a person checking corners has.
-	var look := GSBotAim.angles_to(me.eye(), me.eye() + Vector3(dir.x, 0.0, dir.y))
-	look.x += 25.0 * sin(now * 0.8 + float(id % 97))
-	look.y = 0.0
-	if p.glance > 0.0:
-		if now >= _glance_next and now >= _glance_until:
-			# Turn the head to one side, hold the look, then carry on: a person checking a doorway.
-			_glance_off = (1.0 if _rng.next_unit() < 0.5 else -1.0) * (35.0 + 70.0 * _rng.next_unit())
-			_glance_until = now + 0.35 + 0.6 * _rng.next_unit()
-			_glance_next = _glance_until + (1.5 + 4.0 * _rng.next_unit()) / (0.3 + p.glance)
-		if now < _glance_until:
-			look.x += _glance_off
-	aim.turn_to(look, dt)
-	_set_move(out, dir)
+	_steer(STEER_WALK, me, p, Vector3(dir.x, dir.y, 0.0), 0.0, now, dt, out)
 	if t:
 		GSBotClock.add(_clock, GSBotClock.A_WALK, t)
 
 
-## Turns the view [param rate] deg/s on for [param dt] seconds. A thinned bot thinks every few ticks, and the
-## smoothing in [method GSBotAim.turn_to] is quadratic in dt, so a long dt runs as steps of at most 1/60 s:
-## the turn per elapsed second is the same however often the bot thinks (one step, as before, up to 1/60 s).
+## Turns the view [param rate] deg/s on for [param dt] seconds, the same turn per elapsed second however often the bot thinks.
 func _drift(rate: float, dt: float) -> void:
-	if _steer_native(STEER_DRIFT, null, null, Vector3.ZERO, rate, 0.0, dt, null):
-		return
-	var n := maxi(1, ceili(dt * 60.0 - 0.01))
-	var sub := dt / float(n)
-	for _i in n:
-		aim.turn_to(Vector2(aim.yaw + rate * sub, 0.0), sub)
+	_steer(STEER_DRIFT, null, null, Vector3.ZERO, rate, 0.0, dt, null)
 
 
 ## At its post: stands, watching the way an enemy would come, glancing to either side.
 func _hold(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	if _steer_native(STEER_HOLD, me, p, goal.face, 0.0, now, dt, out):
-		return
-	var look := Vector2(aim.yaw, 0.0)
-	if goal.face == Vector3.INF:
-		_drift(30.0, dt)
-		_set_move(out, Vector2.ZERO)
-		return
-	if goal.face != Vector3.INF:
-		look = GSBotAim.angles_to(me.eye(), Vector3(goal.face.x, me.eye().y, goal.face.z))
-		look.y = 0.0
-		look.x += 50.0 * sin(now * 0.5 + float(id % 89)) * (0.3 + p.glance)
-	aim.turn_to(look, dt)
-	_set_move(out, Vector2.ZERO)
-
-
-## The native mind that chooses a weapon off the floor, or null (script); GSBotBrain answers it ([member GSBotBrain.native_pickup]).
-func _pickup_mind() -> Object:
-	return null
-
-
-## The native mind that keeps the unstick state: [member _mind], else the aim's, null for the script (GSBotUnstick checks the library and [member GSBotUnstick.native_enabled]).
-func _unstick_mind() -> Object:
-	return _mind if _mind != null else (aim._n if aim != null else null)
+	_steer(STEER_HOLD, me, p, goal.face, 0.0, now, dt, out)
 
 
 ## True when a weapon on the floor has this tick: walk to it, look at it, press use near it.
 func _fetch(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var plan := pickup.step(me, world, p, now, true, _pickup_mind())
+	var plan := pickup.step(me, world, p, now, true, _mind)
 	if t:
 		GSBotClock.add(_clock, GSBotClock.A_PICKUP, t)
 	if plan.is_empty():
@@ -402,9 +291,9 @@ func _quiet(now: float, p: GSBotProfile) -> bool:
 	return not (last_noise > -INF and now - last_noise <= _hold_time(p, _chase_sound or _hurt_at >= _heard_at))
 
 
-## [method _pick_waypoint]'s choice in Rust; GSBotBrain overrides this ([member GSBotBrain.native_recall]). [constant SCRIPT_PICK]: pick in script.
+## [method _pick_waypoint]'s choice on the mind (gs_bot_brain_memory.gd's); INF for nowhere to go.
 func _waypoint_native(_me: GSBotContact, _world: GSBotWorld, _p: GSBotProfile, _points: PackedVector3Array) -> Vector3:
-	return SCRIPT_PICK
+	return Vector3.INF
 
 
 func _pick_waypoint(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> Vector3:
@@ -412,38 +301,7 @@ func _pick_waypoint(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> Vec
 	var points := world.waypoints() if world != null else PackedVector3Array()
 	if t_way:
 		GSBotClock.add(_clock, GSBotClock.Q_WAYPOINTS, t_way)
-	var picked := _waypoint_native(me, world, p, points)
-	if not is_nan(picked.x):
-		return picked
-	# The places over 3 m away, in _far's first n slots: it only grows, so a pick allocates nothing.
-	if _far.size() < points.size():
-		_far.resize(points.size())
-	var n := 0
-	for point in points:
-		if point.distance_to(me.position) > 3.0:
-			_far[n] = point
-			n += 1
-	if n == 0:
-		return Vector3.INF
-	if _known_enemy != Vector3.INF and _rng.next_unit() < p.map_knowledge:
-		var best := _far[0]
-		for i in n:
-			if _far[i].distance_to(_known_enemy) < best.distance_to(_known_enemy):
-				best = _far[i]
-		_known_enemy = Vector3.INF
-		_mem_dirty = true
-		return best
-	# Hunting: no lead, but a body somewhere on the map; head for the place nearest the closest one.
-	if _rng.next_unit() < p.map_knowledge * 0.4:
-		var prey := _nearest_enemy(me, world)
-		if prey != Vector3.INF:
-			var near := _far[0]
-			for i in n:
-				if _far[i].distance_to(prey) < near.distance_to(prey):
-					near = _far[i]
-			# A sparse mesh leaves the nearest place far from the prey; walk at the prey then.
-			return near if near.distance_to(prey) <= HUNT_PLACE_NEAR else prey
-	return _far[_rng.next_range_i(0, n - 1)]
+	return _waypoint_native(me, world, p, points)
 
 
 func _nearest_enemy(me: GSBotContact, world: GSBotWorld) -> Vector3:
@@ -526,7 +384,7 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 func _free_if_stuck(me: GSBotContact, world: GSBotWorld, now: float, out: GSBotIntent) -> void:
 	# A duel strafes on the spot by design; only travelling can be stuck.
 	var pushing := GSBotUnstick.travelling(out.move, out.state)
-	if _unstick.step(me.position, pushing, now, world, settings.profile.stranded_sec, _unstick_mind()) == 0:
+	if _unstick.step(me.position, pushing, now, world, settings.profile.stranded_sec, _mind) == 0:
 		_stranded_logged = false
 		return
 	_stuck_act(me, world, out)
@@ -565,13 +423,9 @@ func _side_floor(me: GSBotContact, world: GSBotWorld) -> bool:
 	return absf(floor_at.y - to.y) < SIDE_RISE and Vector2(floor_at.x - to.x, floor_at.z - to.z).length() < SIDE_SLACK
 
 
-## Overrides this tick's legs while a ladder is climbed; the view and trigger stay the brain's.
-func _climb_step(me: GSBotContact, now: float, out: GSBotIntent) -> void:
-	var r := _climb.step(me.position, now)
-	if r["done"]:
-		_end_climb()
-		return
-	_climb_out(r["yaw"], r["move"], r["jump"], out)
+## Overrides this tick's legs while a ladder is climbed (gs_bot_brain_goal.gd's); the view and trigger stay the brain's.
+func _climb_step(_me: GSBotContact, _now_: float, _out: GSBotIntent) -> void:
+	pass
 
 
 ## One step of a ride as this tick's intent; [param yaw] NAN keeps the view.

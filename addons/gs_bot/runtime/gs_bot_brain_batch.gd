@@ -5,7 +5,7 @@ extends "gs_bot_brain_body.gd"
 
 ## What the batch call answers without asking a brain; a subclass that defines one of these keeps its own think.
 const HOOKS: PackedStringArray = ["think", "_act", "_sense", "_perceive", "_hear", "_notice_hurt", "_think_native", "_fight", "_roam",
-	"_search", "_listen", "_calm_native", "_sense_can", "_scan_waits", "_quiet"]
+	"_calm_native", "_sense_can", "_scan_waits", "_quiet"]
 ## A row's option bits.
 const O_URGENT := 1
 const O_PRESSES := 2
@@ -35,9 +35,6 @@ var _batch_ways := false
 ## What a subclass may replace of picking a waypoint and walking to it.
 const PICK_HOOKS: PackedStringArray = ["_pick_waypoint", "_waypoint_native", "_nearest_enemy", "_prey", "_walk",
 		"_toward_route", "_roam_native"]
-## Whether a batched think picks its next waypoint in the mind (GSSimBotMind.set_places) where gs_sim has it.
-static var native_picks := true
-static var _picks_known := -1
 var _pick_hooked := -1
 var _picks_mind: Object = null
 var _picks_world := 0
@@ -86,7 +83,7 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 		_hooked = 1 if GSNativeHooks.overridden(self, _stock_script(), HOOKS, "the batched bot think") else 0
 	if _hooked == 1 or not _sense_can(world) or (world.objective != null and goal.due(now) and not _job_rides(per_world)):
 		return false
-	if world.last_sound() != _heard_seq and (per_world[2] == 0 or not _hear_on()):
+	if world.last_sound() != _heard_seq and per_world[2] == 0:
 		return false
 	var p := settings.profile
 	aim.view_from(me.view_yaw, me.view_pitch)
@@ -183,10 +180,6 @@ func _row_options(me: GSBotContact) -> int:
 # hot-script: part of writing a row anew, only when GSSimBotSeats.rows_due says it may have changed
 ## Whether the mind picks this bot's next waypoint; hands it the world's places where they changed.
 func _picks_ready(world: GSBotWorld, p: GSBotProfile) -> bool:
-	if _picks_known < 0:
-		_picks_known = 1 if ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"set_places") else 0
-	if not native_picks or _picks_known != 1 or not _recall_available() or not _roam_available():
-		return false
 	if _pick_hooked < 0:
 		_pick_hooked = 1 if GSNativeHooks.overridden(self, _stock_script(), PICK_HOOKS, "the native waypoint pick") else 0
 	if _pick_hooked == 1:

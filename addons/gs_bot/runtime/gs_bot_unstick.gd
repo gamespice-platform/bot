@@ -3,19 +3,11 @@ extends RefCounted
 
 ## Notices a bot that pushes to move and gets nowhere, and escalates: re-plan and hop, then crouch-hop and side-step, then a nudge toward the nearest standable point.
 
-## Seconds of no progress that raise the level one step, and the distance that counts as progress.
-const WINDOW := 1.0
-const PROGRESS := 0.45
 ## From this level the bot is walked toward a standable point.
 const NUDGE_LEVEL := 3
 ## In GSSimBotMind's answer: what it says is on the intent already.
 const APPLIED := 1 << 40
 
-## Whether [method step] runs in GameSpice Sim (GSSimBotMind.unstick_step) when the caller hands a
-## mind and the library has it; off, in script. The two answer the same to the bit; the nudge's
-## world query and its random fallback stay here either way.
-static var native_enabled := true
-static var _native_known := -1
 
 ## Whether a bot with this [param move] and [param state] is travelling, so no progress means stuck. A duel strafes on the spot by
 ## design, but a retreat runs away and a bot jammed in a wall while retreating is as stuck as one walking to a goal.
@@ -53,6 +45,8 @@ var _held: Object = null:
 			_held = value
 			if row_seat != null:
 				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+## The mind of a walker that hands none to [method step], made at its first step.
+var _own: Object = null
 ## The owning brain's profile clock ([GSBotClock]); null in one made without a brain.
 var clock: GSBotClock = null
 
@@ -63,52 +57,13 @@ func _init(p_rng: GSRandomStream = null) -> void:
 
 ## [param pushing] is whether the intent walks this tick. [param after] is `bot_stranded_sec` (0 never): stuck that long past the nudge level sets [member stranded] for one step. [param mind] is the brain's GSSimBotMind, or null for the script. Returns the level, 0 when free.
 func step(position: Vector3, pushing: bool, now: float, world: GSBotWorld, after: float = 0.0, mind: Object = null) -> int:
-	jump = false
-	crouch = false
-	strafe = 0.0
-	replan = false
-	nudge_to = Vector3.INF
-	stranded = false
-	if mind != null and _native_available():
-		if mind != _held:
-			_hand_to(mind)
-		return _step_native(mind, position, pushing, now, world, after)
-	if _held != null:
-		_unpack(_held.unstick_state())
-		_held = null
-	if _anchor == Vector3.INF:
-		reset(position, now)
-	_seen += 1.0
-	_pushed += 1.0 if pushing else 0.0
-	if now - _anchor_at >= WINDOW:
-		var moved := position.distance_to(_anchor)
-		if _pushed / maxf(_seen, 1.0) > 0.6 and moved < PROGRESS:
-			if level == 0:
-				_stuck_since = _anchor_at
-			level += 1
-			total += 1
-			_side = -_side
-		elif moved >= PROGRESS * 2.0:
-			level = 0
-			_stuck_since = INF
-		_anchor = position
-		_anchor_at = now
-		_pushed = 0.0
-		_seen = 0.0
-	if level == 0 or not pushing:
-		return level
-	if after > 0.0 and level >= NUDGE_LEVEL and now - _stuck_since >= after:
-		# Every step has been tried for [param after] seconds: report once, then wait another interval in case the game does nothing.
-		stranded = true
-		_stuck_since = now
-	replan = true
-	jump = true
-	if level >= 2:
-		crouch = int(now * 4.0) % 2 == 0
-		strafe = _side
-	if level >= NUDGE_LEVEL and world != null:
-		_nudge(position, world)
-	return level
+	if mind == null:
+		if _own == null:
+			_own = ClassDB.instantiate(&"GSSimBotMind")
+		mind = _own
+	if mind != _held:
+		_hand_to(mind)
+	return take(mind.unstick_step(position, pushing, now, world != null, after), position, world)
 
 
 ## Walks toward the nearest standable point, or a random one 3 m off when the world has none near.
@@ -122,10 +77,6 @@ func _nudge(position: Vector3, world: GSBotWorld) -> void:
 	elif _rng != null:
 		var a := _rng.next_range_f(0.0, TAU)
 		nudge_to = position + Vector3(cos(a), 0.0, sin(a)) * 3.0
-
-
-func _step_native(mind: Object, position: Vector3, pushing: bool, now: float, world: GSBotWorld, after: float) -> int:
-	return take(mind.unstick_step(position, pushing, now, world != null, after), position, world)
 
 
 ## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level. With APPLIED the
@@ -149,12 +100,6 @@ func take(r: int, position: Vector3, world: GSBotWorld) -> int:
 	if r & 128 and not r & APPLIED:
 		_nudge(position, world)
 	return level
-
-
-static func _native_available() -> bool:
-	if _native_known < 0:
-		_native_known = 1 if ClassDB.class_exists(&"GSSimBotMind") and ClassDB.class_has_method(&"GSSimBotMind", &"unstick_step") else 0
-	return native_enabled and _native_known == 1
 
 
 ## Moves the state into [param mind] (from the script vars, or from the mind that held it).

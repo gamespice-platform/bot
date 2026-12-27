@@ -68,7 +68,7 @@ func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 		_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
 	_row_does = _marks_ok(world, per_world[4])
 	_row_kept = ((_batch_looks or goal.urgent) and policy == null and _climb == null and _ride_reached < 0
-			and (_row_does & O_FREES or (_unstick.level == 0 and not _stranded_logged)) and _hear_on() and _row_goal_plain)
+			and (_row_does & O_FREES or (_unstick.level == 0 and not _stranded_logged)) and _row_goal_plain)
 	more[0] = _now
 	more[1] = MAX_STEP
 	more[2] = _scan_turn

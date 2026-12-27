@@ -38,15 +38,6 @@ extends "gs_bot_brain_rows.gd"
 ## intent.write_fire(fire_command)
 ## [/codeblock]
 
-## Whether a bot that sees its target tests that body alone before scanning every body (the same
-## choice either way); a suite turns it off to compare.
-static var target_first: bool = true
-
-## Whether brains perceive natively (GSSimBotMind.perceive over the world's native sight scan)
-## when they can; off, they perceive in script. The two choose the same to the bit.
-static var native_perceive := true
-static var _perceive_known := -1
-
 ## Per-phase microseconds of [method think] while [member phase_timers] is on: [constant PHASES] (bb_*), then the world queries asked (bq_*); [member phase_calls] counts laps and queries.
 ## Each brain times into its own [GSBotClock], so worker-thread brains time too; the caller of threaded thinks calls [method merge_phases] on the main thread after the join.
 ## Off by default (each lap is two clock reads). A profile tool turns it on, reads, then clears [member phase_us].
@@ -63,20 +54,6 @@ static var phase_calls := _zeros()
 static var _held_known := -1
 ## [method par_ready]'s list for [method GSBotWorld.senses] when a contact table answers it (the list is not read).
 const _NO_CONTACTS: Array = []
-## Whether brains hear natively (GSSimBotMind.hear over [method GSBotWorld.sound_rows]) when they
-## can; off, they hear in script. The two hear the same sounds and draw the same numbers, to the bit.
-static var native_hear := true
-static var _hear_known := -1
-## Whether brains steer natively (GSSimBotMind.steer: the walking or standing look, the glance, the turn and the
-## legs of [method _walk], [method _hold] and [method _drift]) when they can; off, in script. The same, to the bit.
-static var native_act := true
-static var _act_known := -1
-## Whether a quiet bot chooses a weapon off the floor natively (GSSimBotMind.pickup_choose over
-## [method GSBotWorld.drop_table]) when it can; off, in script. The same drop, to the bit.
-static var native_pickup := true
-static var _pickup_known := -1
-
-
 static func _zeros() -> PackedInt64Array:
 	var a := PackedInt64Array()
 	a.resize(GSBotClock.SLOTS)
@@ -89,8 +66,7 @@ func _init(p_id: int = 0, p_settings: GSBotSettings = null) -> void:
 	aim = GSBotAim.new(p_id, settings)
 	_rng = GSRandomStream.new(p_id).stream(&"gs_bot")  # a seed key, not a name: renaming it reshuffles every bot
 	aim._set_brain_key(_rng._key)
-	if aim._n != null and _perceive_available():
-		_mind = aim._n
+	_mind = aim._n
 	_unstick = GSBotUnstick.new(_rng)
 	style = GSBotStyle.new(p_id)
 	goal = GSBotGoal.new(p_id)
@@ -102,28 +78,15 @@ func _init(p_id: int = 0, p_settings: GSBotSettings = null) -> void:
 	aim.clock = _clock
 
 
-## Moves this brain wholly into script (aim, glance; no native perceive or sight cache from here on). [method par_ready] does this when gs_sim cannot think on workers.
-func leave_native() -> void:
-	_row_end()
-	_body_out()
-	aim._demote()
-	_glance_back()
-	_mind = null
-	_held_version = -1
-
-
 ## Gets this brain ready to think on a worker thread this tick; call it on the main thread after the world's contacts are in
 ## ([member GSBotWorld.contacts_version] bumped) and before [method think]. The native mind takes a handle on the world's packed sight scan
-## (a worker must not bind it while others do); a gs_sim library without that handle (GSSimBotMind.hold_senses) falls back to script, as [method leave_native].
+## (a worker must not bind it while others do). Where native objects may not leave the main thread (the web) none is taken: think there.
 func par_ready(world: GSBotWorld) -> void:
 	_held_version = -1
 	_mt_key = PackedFloat64Array()
 	if phase_timers:
 		_clock.fold(phase_us, phase_calls)
-	if not _held_available():
-		leave_native()
-		return
-	if _mind == null or world == null:
+	if world == null or not _held_available():
 		return
 	# With a contact table the senses load from its rows and never read the list: asking contacts() here wrote every
 	# row's view object each tick (the table's lazy sync) for nobody. A reader that wants a view still syncs its own.
@@ -215,16 +178,6 @@ func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfi
 		pass
 	elif not tethered and not quiet and _recall(me, world, p, now, dt, out):
 		pass
-	elif not tethered and _last_seen_pos != Vector3.INF and now - _last_seen_at <= _hold_time(p, _peeking or _chase_lost):
-		t = Time.get_ticks_usec() if t else 0
-		_search(me, p, now, dt, out)
-		if t:
-			GSBotClock.add(_clock, GSBotClock.A_SEARCH, t)
-	elif not tethered and maxf(_heard_at, _hurt_at) > -INF and now - maxf(_heard_at, _hurt_at) <= _hold_time(p, _chase_sound or _hurt_at >= _heard_at):
-		t = Time.get_ticks_usec() if t else 0
-		_listen(me, world, p, now, dt, out)
-		if t:
-			GSBotClock.add(_clock, GSBotClock.A_LISTEN, t)
 	else:
 		t = Time.get_ticks_usec() if t else 0
 		_roam(me, world, p, now, dt, out)
@@ -346,13 +299,11 @@ func _perceive(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile,
 	var eye := me.eye()
 	var half := p.fov * 0.5
 	var through := p.through_walls >= 0.5 or world == null
-	# The native mind scans, keeps or picks and asks sight in one call when the world packed this
-	# tick's bodies for the native scan (main thread only); else the script does it all.
+	# The native mind scans, keeps or picks and asks sight in one call over the world's packed bodies.
 	# On a worker the world hands out no scan; the mind then reads the one [method par_ready] held.
-	var senses := world.senses(all) if world != null and _mind != null else null
-	var held := senses == null and _mind != null and world != null and _held_version >= 0 and _held_version == world.contacts_version
+	var senses := world.senses(all) if world != null else null
+	var held := senses == null and world != null and _held_version >= 0 and _held_version == world.contacts_version
 	var chosen: GSBotContact = null
-	var picked := false
 	if senses != null or held:
 		var los := world.sight_callable()
 		_lod_sync(world)
@@ -363,13 +314,10 @@ func _perceive(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile,
 		else:
 			r = _mind.perceive(senses, me.id, me.team, eye, aim.yaw, aim.pitch, half, p.sight, target_id, flags, now, world.sight_stamp(), los)
 		if r.size() == 2:
-			picked = true
 			if r[1] != 0:
 				_target_down()
 			if r[0] >= 0:
 				chosen = world.sensed_at(r[0])
-	if not picked:
-		chosen = _choose(me, all, world, p, eye, half, through, now)
 
 	if chosen == null:
 		if _visible:
@@ -396,12 +344,9 @@ func _perceive(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile,
 	return chosen
 
 
-## [method _hear]'s loop in the native mind: the same sounds heard, the same guesses and the same draws
-## on [member _rng] as the script. False when it cannot (no hear in the library, [member native_hear]
-## off, no packed bodies for the sources' teams, or sound rows out of step); the script then hears.
+## [method _hear]'s loop in the native mind. False when it cannot (no packed bodies for the sources'
+## teams, or sound rows out of step): the sounds wait for the next think.
 func _hear_native(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float, newest: int) -> bool:
-	if not _hear_available():
-		return false
 	var senses := world.senses(all)
 	if senses == null and not (_held_version >= 0 and _held_version == world.contacts_version):
 		return false
@@ -437,51 +382,6 @@ func _hear_native(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfi
 	return true
 
 
-## Whether the gs_sim extension's GSSimBotMind steers (and [member native_act] lets it).
-static func _act_available() -> bool:
-	if _act_known < 0:
-		_act_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"steer_step") else 0
-	return native_act and _act_known == 1
-
-
-## Whether the gs_sim extension's GSSimBotMind chooses pickups (and [member native_pickup] lets it).
-static func _pickup_available() -> bool:
-	if _pickup_known < 0:
-		_pickup_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"pickup_choose") else 0
-	return native_pickup and _pickup_known == 1
-
-
-## [method _fetch]'s mind: this brain's when [method _pickup_available].
-func _pickup_mind() -> Object:
-	if not _pickup_available():
-		return null
-	return _mind if _mind != null else aim._n
-
-
-## [method _steer_native]'s switch: [method _act_available].
-func _act_on() -> bool:
-	return _act_available()
-
-
-## [method _sense]'s switch for sounds: [method _hear_available].
-func _hear_on() -> bool:
-	return _hear_available()
-
-
-## Whether the gs_sim extension's GSSimBotMind hears (and [member native_hear] lets it).
-static func _hear_available() -> bool:
-	if _hear_known < 0:
-		_hear_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"hear") else 0
-	return native_hear and _hear_known == 1
-
-
-## Whether the gs_sim extension's GSSimBotMind perceives (and [member native_perceive] lets it).
-static func _perceive_available() -> bool:
-	if _perceive_known < 0:
-		_perceive_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"perceive") else 0
-	return native_perceive and _perceive_known == 1
-
-
 ## Whether the gs_sim extension's GSSimBotMind can perceive on a worker over a held scan (hold_senses,
 ## perceive_held) and its objects may be called off the main thread at all (worker_safe: not on the web).
 static func _held_available() -> bool:
@@ -494,167 +394,6 @@ static func _held_available() -> bool:
 	return _held_known == 1
 
 
-## [method _perceive]'s choice in script: the current target while it is in sight, else the best
-## score that is.
-func _choose(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, eye: Vector3, half: float, through: bool, now: float) -> GSBotContact:
-	var forward := GSBotAim.direction(aim.yaw, aim.pitch)
-	var current: GSBotContact = null
-	var best: GSBotContact = null
-	var best_score := INF
-	# Candidates inside range and cone come first; the sight test is the dear part, so it is
-	# asked of the current target and then of the best score only until one is seen.
-	_scores.clear()
-	# A bot that still sees its target keeps it whoever else is in view, so the target alone is
-	# tested first and the scan over every body runs only when that fails (most thinks of a fight).
-	if target_first and _visible:
-		var held := _contact(world, all, target_id)
-		if held != null and held.alive:
-			_one[0] = held
-			if not _candidates(me, _one, p, eye, forward, half, _scores).is_empty() and (through or _sees(world, eye, held, now)):
-				current = held
-			_one[0] = null
-			_scores.clear()
-	# The scans refill the brain's reused buffer, which is read only when one ran.
-	var cand := _cand
-	if current == null:
-		var senses := world.senses(all) if world != null else null  # packed once per contacts_version
-		cand = _candidates_native(senses, world, me, p, eye, forward, half, _scores) if senses != null else _candidates(me, _every(world, all), p, eye, forward, half, _scores)
-		if _visible:
-			for i in cand.size():
-				if cand[i].id == target_id:
-					if through or _sees(world, eye, cand[i], now):
-						current = cand[i]
-					_scores[i] = INF
-					break
-	if current == null:
-		while true:
-			var bi := -1
-			best_score = INF
-			for i in cand.size():
-				if _scores[i] < best_score:
-					best_score = _scores[i]
-					bi = i
-			if bi < 0:
-				break
-			if through or _sees(world, eye, cand[bi], now):
-				best = cand[bi]
-				break
-			_scores[bi] = INF
-
-	return current if current != null else best
-
-
-## Enemies inside range and cone (or already being fought), appended to the result with their closeness score in [param scores].
-func _candidates(me: GSBotContact, all: Array, p: GSBotProfile, eye: Vector3, forward: Vector3, half: float, scores: PackedFloat32Array) -> Array[GSBotContact]:
-	var cand := _cand
-	cand.clear()
-	for item in all:
-		if not (item is GSBotContact):
-			continue
-		var c := item as GSBotContact
-		if not c.alive and c.id == target_id and _visible:
-			# Killed, by this bot or somebody else, in plain view: a person moves on, and does
-			# not stand pre-aiming the body for the next four seconds.
-			_target_down()
-			continue
-		if not c.alive or not me.is_enemy(c):
-			continue
-		var to := c.aim_point() - eye
-		var d := to.length()
-		if d > p.sight:
-			continue
-		var off := rad_to_deg(forward.angle_to(to)) if d > 0.01 else 0.0
-		# Somebody the bot is already fighting stays seen while it turns after them; anybody
-		# else has to be inside the cone, or close enough to be felt.
-		var tracking := _visible and c.id == target_id and off < 90.0
-		if off > half and d > CLOSE_NOTICE and not tracking:
-			continue
-		cand.append(c)
-		scores.append(d * (1.0 + off / 60.0))
-	return cand
-
-
-## The body with [param id]: the world's table row when it has one, else [method GSBotWorld.contact_of] over [param all].
-static func _contact(world: GSBotWorld, all: Array, id: int) -> GSBotContact:
-	if world == null:
-		return GSBotWorld.find(all, id)
-	var t := world.table()
-	return t.contact_by_id(id) if t != null else world.contact_of(all, id)
-
-
-## Every body as objects for the script scan: [param all], or the table's views when the world handed one.
-static func _every(world: GSBotWorld, all: Array) -> Array:
-	var t := world.table() if world != null else null
-	return t.contacts() if t != null else all
-
-
-## [method _candidates] by GameSpice Sim's native scan over the tick's packed bodies: the same list, scores and forgetting.
-func _candidates_native(senses: Object, world: GSBotWorld, me: GSBotContact, p: GSBotProfile, eye: Vector3, forward: Vector3, half: float, scores: PackedFloat32Array) -> Array[GSBotContact]:
-	var cand := _cand
-	cand.clear()
-	# Called on a Variant: one method lookup per call, where Object.call adds a second.
-	var scan: Variant = senses
-	var idx: PackedInt32Array = scan.candidates(me.id, me.team, eye, forward, half, p.sight, CLOSE_NOTICE, target_id, _visible)
-	if scan.target_dead():
-		_target_down()
-	if idx.is_empty():
-		return cand
-	for i in idx:
-		cand.append(world.sensed_at(i))
-	scores.append_array(scan.scores())
-	return cand
-
-
-## Whether [param c] is in line of sight from [param eye] ([method GSBotWorld.sees_body]: the chest or the head, or the pair's one ray), reused for [constant SIGHT_REUSE].
-func _sees(world: GSBotWorld, eye: Vector3, c: GSBotContact, now: float) -> bool:
-	var stamp := world.sight_stamp()
-	if _mind != null:
-		# The cache lives in the mind, which may perceive natively next tick.
-		var h: int
-		if _sight_lod_available():
-			# The same sight LOD as the script cache below, decided here so the distance is the script's.
-			var reuse := 0.0
-			if world.sight_far > 0.0 and c.id != target_id and eye.distance_squared_to(c.position) > world.sight_far * world.sight_far:
-				reuse = world.sight_far_reuse
-			h = _mind.sight_cached_far(c.id, now, stamp, reuse)
-		else:
-			h = _mind.sight_cached(c.id, now, stamp)
-		if h >= 0:
-			return h == 1
-		var t_sight1 := Time.get_ticks_usec() if GSBotClock.on else 0
-		var seen_n := world.sees_body(_me_id, eye, c)
-		if t_sight1:
-			GSBotClock.add(_clock, GSBotClock.Q_SIGHT, t_sight1)
-		_mind.sight_put(c.id, now, seen_n, stamp)
-		return seen_n
-	var held: Variant = _sight_cache.get(c.id)
-	if not (held is Array):
-		var t_sight2 := Time.get_ticks_usec() if GSBotClock.on else 0
-		var first := world.sees_body(_me_id, eye, c)
-		if t_sight2:
-			GSBotClock.add(_clock, GSBotClock.Q_SIGHT, t_sight2)
-		_sight_cache[c.id] = [now, first, stamp]  # perf-lint: allow alloc once per body, then the row is written in place
-		return first
-	var row := held as Array
-	var at: float = row[0]
-	if row[2] == stamp and now >= at:
-		if now - at < SIGHT_REUSE:
-			return row[1]
-		# Sight LOD: a far body behind a wall stays unseen a little longer; never the target, never a "seen".
-		if not row[1] and world.sight_far > 0.0 and now - at < world.sight_far_reuse and c.id != target_id \
-				and eye.distance_squared_to(c.position) > world.sight_far * world.sight_far:
-			return false
-	var t_sight3 := Time.get_ticks_usec() if GSBotClock.on else 0
-	var seen := world.sees_body(_me_id, eye, c)
-	if t_sight3:
-		GSBotClock.add(_clock, GSBotClock.Q_SIGHT, t_sight3)
-	# The row is this brain's own: written in place, a sight test allocates nothing after the first.
-	row[0] = now
-	row[1] = seen
-	row[2] = stamp
-	return seen
-
-
 # --- Hearing --------------------------------------------------------------------
 
 func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float) -> void:
@@ -662,111 +401,10 @@ func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now
 	if newest == _heard_seq:
 		return
 	_mem_dirty = true
-	if _mind != null and _hear_native(me, all, world, p, now, newest):
-		return
-	var t_sounds := Time.get_ticks_usec() if GSBotClock.on else 0
-	world.sounds_into(_heard_seq, now, _heard)
-	if t_sounds:
-		GSBotClock.add(_clock, GSBotClock.Q_SOUNDS, t_sounds)
-	_heard_seq = newest
-	var my_id := me.id
-	var here := me.position
-	var reach := p.hearing
-	for s: Dictionary in _heard:
-		var source := int(s.get("source", 0))
-		if source == my_id:
-			continue
-		var at: Vector3 = s.get("position", Vector3.INF)
-		if at == Vector3.INF:
-			continue
-		var d := here.distance_to(at)
-		if d > reach * float(s.get("loudness", 1.0)):
-			continue
-		# Asked last: most sounds are out of earshot, and whose they are is the dear question.
-		var who := _contact(world, all, source)
-		if who != null and not me.is_enemy(who):
-			continue
-		# A sound says roughly where, never exactly: the further, the vaguer.
-		var spread := d * 0.08
-		_heard_pos = at + Vector3((_rng.next_unit() - 0.5) * 2.0 * spread, 0.0, (_rng.next_unit() - 0.5) * 2.0 * spread)
-		_heard_at = now
-		_chase_sound = _rng.next_unit() < p.aggression + style.aggression_b
-		_known_enemy = _heard_pos
+	_hear_native(me, all, world, p, now, newest)
 
 
 # --- Doing ----------------------------------------------------------------------
 
 func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	if _fight_act(me, c, world, p, now, dt, out):
-		return
-	var eye := me.eye()
-	var speed := _shot_speed(me, world)
-	var flat := Vector2(c.position.x - me.position.x, c.position.z - me.position.z)
-	var dist := flat.length()
-	var retreat := _roll_cover and me.health < RETREAT_HEALTH
-	_standoff(me.position, now)
-	# A standoff nobody wins, one target or several: the bot walks in instead of trading misses from one spot.
-	var push := not retreat and dist > STALE_CLOSE and now - _fight_since > STALE_FIGHT
-	var carrying := goal.urgent and goal.dest != Vector3.INF
-	var pressing := not carrying and not retreat and goal.presses_on()  # the older native step has no answer for these
-	if aim._n != null and not carrying and not pressing and aim._solver_ready() and _fight_native(me, c, eye, speed, p, now, dt, push, out):
-		return
-	var _view := aim.track(eye, c.aim_point(), c.velocity, now, dt, speed)
-
-	var trigger := aim.trigger(now, dist)
-	out.fire = trigger
-	if trigger:
-		aim.note_shot(eye, c.aim_point(), now)
-
-	# Distance and strafing.
-	var dir := flat / dist if dist > 0.01 else Vector2(0.0, -1.0)
-	var forward := 0.0
-	var keep := p.range * style.range_k
-	if dist > keep * 1.3:
-		forward = 1.0
-	elif dist < keep * 0.7:
-		forward = -0.7
-
-	if push:
-		forward = 1.0
-	if retreat:
-		forward = -1.0
-	out.state = &"retreat" if retreat else &"fight"
-	_scene = &"flee" if retreat else (&"close" if dist > keep * 1.3 else &"fight")
-	_scene_up = c.position.y - me.position.y
-
-	if now >= _strafe_until:
-		_strafe = (1.0 if _rng.next_unit() < 0.5 else -1.0) if _rng.next_unit() < p.strafe * style.strafe_k else 0.0
-		if p.strafe_jitter > 0.0:
-			# Uneven lengths (many short, a few long) and now and then a stop to aim.
-			var u := _rng.next_unit()
-			_strafe_until = now + p.strafe_time * lerpf(0.5 + _rng.next_unit(), 0.2 + 2.0 * u * u, p.strafe_jitter)
-			if _strafe != 0.0 and _rng.next_unit() < 0.25 * p.strafe_jitter:
-				_strafe = 0.0
-		else:
-			_strafe_until = now + p.strafe_time * (0.5 + _rng.next_unit())
-	var side := _strafe
-	if p.strafe_jitter > 0.0:
-		# A body does not reverse at once: it brakes through zero.
-		_strafe_eased = move_toward(_strafe_eased, _strafe, dt * 5.0)
-		side = _strafe_eased
-	if now < _hesitate_until:
-		forward = 0.0
-		side = 0.0
-
-	var long_burst := trigger and dist > p.burst_range * 0.6
-	if long_burst and _roll_stop and not retreat and not push:
-		forward = 0.0
-		side = 0.0
-	out.crouch = trigger and _roll_crouch and dist > p.burst_range and not retreat
-	if out.crouch:
-		side = 0.0
-	if not out.crouch and dist < p.burst_range and dt > 0.0 and _rng.next_unit() < p.jump * dt:
-		out.jump = true
-
-	if carrying or pressing:
-		# A flag carrier shoots on the move and keeps running home; an attacker keeps going for the flag.
-		out.crouch = false
-		_set_move(out, _toward(me, world, goal.dest) + Vector2(-dir.y, dir.x) * side * 0.35)
-		return
-	_set_move(out, dir * forward + Vector2(-dir.y, dir.x) * side)
+	_fight_act(me, c, world, p, now, dt, out)

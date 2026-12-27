@@ -5,10 +5,6 @@ extends "gs_bot_brain_fetch.gd"
 ## game can (waypoints, walls; routes and rides where gs_sim cannot ask for them) where the call says it stopped. Split out of gs_bot_brain.gd for file size;
 ## nothing else names it.
 
-## Whether brains act a whole think in one native call, when every step of it is native; off, one call each in script's
-## order. The same intent and draws.
-static var native_body := true
-static var _body_known := -1
 const _NO_ROW: PackedFloat64Array = []
 
 ## How much of a think [method _think_native] did: nothing, the choice, the tricks as well, or all of it.
@@ -80,13 +76,6 @@ var _think_row := PackedFloat64Array()
 var _aim_style := -1
 
 
-## Whether the gs_sim extension's GSSimBotMind acts whole thinks (and [member native_body] lets it).
-static func _body_available() -> bool:
-	if _body_known < 0:
-		_body_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"think_act") else 0
-	return native_body and _body_known == 1
-
-
 ## The style's own aim factors into the aim, once per change of style.
 func _aim_styled() -> void:
 	if style.rev == _aim_style:
@@ -133,14 +122,16 @@ func _body_out() -> void:
 
 ## Whether the mind can act this whole think, with everything it reads handed over.
 func _body_ready(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> bool:
-	if not _body_available() or world == null or _mind == null or aim._n != _mind:
+	if world == null or _mind == null or aim._n != _mind:
 		return false
 	if policy != null and policy.active(p, id):
 		return false
-	if not GSBotTricks._native_available() or not GSBotUnstick._native_available() or not _calm_ready(me, world, p):
+	if not _calm_ready(me, world, p):
 		return false
-	if seen != null and (not _fight_available() or not aim._solver_ready() or not _fight_sync(p)):
-		return false
+	if seen != null:
+		aim._solver_ready()
+		if not _fight_sync(p):
+			return false
 	if tricks._held != _mind:
 		tricks._hand_to(_mind)
 	if _unstick._held != _mind:
@@ -241,7 +232,6 @@ func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBo
 			r = _mind.think_act(flags, mode, me.eye(), me.position, me.velocity, to, a, b, c, io)
 		if r.size() != B_ROW:
 			_body_io = io
-			aim._demote()
 			return T_SCRIPT
 		if flags & C_STYLE:
 			style.told(r[8], r[9], r[10])

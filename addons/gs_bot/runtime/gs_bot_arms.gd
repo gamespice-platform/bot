@@ -84,8 +84,7 @@ static func drops_of(drops: Object, arsenal: Object, rater: Callable = Callable(
 ## [param arsenal_source] any arsenal whose catalogue knows the weapons.
 static func wire(world: GSBotWorld, drops_source: Callable, arsenal_source: Callable, rater: Callable = Callable()) -> void:
 	world.drops_fn = func() -> Array: return drops_of(drops_source.call(), arsenal_source.call(), rater)
-	# A lambda holds the packer: a bound method Callable would not keep the RefCounted alive, and the world would
-	# silently fall back to the script pack.
+	# A lambda holds the packer: a bound method Callable would not keep the RefCounted alive, and the world would have no table.
 	var packer := DropPacker.new(drops_source, arsenal_source, rater)
 	world.drop_table_fn = func() -> Variant: return packer.table()
 
@@ -174,18 +173,12 @@ class DropPacker:
 
 ## gs-sim's native drop pack, reached by name (GSSimBotDrops.pack).
 const DROPS_CLASS := &"GSSimBotDrops"
-## 1 when the library has the pack, 0 not, -1 not asked yet.
-static var _drops_known := -1
 
 
 ## [method drops_of] as [GSBotWorld]'s drop table columns ([code][ids, at, rows][/code]) in one native call
 ## (GSSimBotDrops.pack): the same columns to the bit, each weapon read once per pack rather than once per drop.
-## null when the library has no pack or refuses an entry; the world then packs [method drops_of] in script.
+## null when it refuses an entry.
 static func pack_drops(drops: Object, arsenal: Object, rater: Callable = Callable(), seen: DropPacker = null) -> Variant:
-	if _drops_known < 0:
-		_drops_known = 1 if ClassDB.class_exists(DROPS_CLASS) and ClassDB.class_has_method(DROPS_CLASS, &"pack") else 0
-	if _drops_known == 0:
-		return null
 	var catalogue: Object = arsenal.get("catalogue") if arsenal != null else null  # perf-lint: allow dynamic_call duck typed: GameSpice Bot names no weapon addon
 	if drops == null or catalogue == null:
 		return [PackedInt64Array(), PackedVector3Array(), PackedFloat64Array()]

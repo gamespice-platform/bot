@@ -4,10 +4,6 @@ extends "gs_bot_brain_fight.gd"
 ## Script still answers the world's waypoints and walkable points, asked only when a plan needs them. Split out of
 ## gs_bot_brain.gd for file size; nothing else names it.
 
-## Whether brains plan their goal and climb ladders in GSSimBotMind; off, script. The same jobs, draws and legs.
-static var native_goal := true
-static var _goal_known := -1
-
 ## GSSimBotMind.goal_plan's roles and jobs, by number.
 const GOAL_ROLES: Array[StringName] = [GSBotObjective.ROAM, GSBotObjective.DEFEND, GSBotObjective.ATTACK, GSBotObjective.SUPPORT]
 const GOAL_KINDS: Array[StringName] = [&"", &"return", &"capture", &"grab", &"intercept", &"escort", &"hold", &"defend"]
@@ -28,17 +24,10 @@ var _goal_io := PackedFloat64Array()
 var _climb_mind: Object = null
 
 
-## Whether the gs_sim extension's GSSimBotMind plans goals and climbs (and [member native_goal] lets it).
-static func _goal_available() -> bool:
-	if _goal_known < 0:
-		_goal_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"goal_plan") else 0
-	return native_goal and _goal_known == 1
-
-
 ## Plans the job that is due, on the mind when it can.
 func _plan_goal(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float) -> void:
 	goal.threat_at = now if _visible else maxf(_hurt_at, _last_seen_at)
-	if not world.objective.active or not _goal_available() or not _goal_stock() or not _goal_native(me, world, p, now):
+	if not world.objective.active or not _goal_stock() or not _goal_native(me, world, p, now):
 		goal.plan(me, world.objective, world, p, _rng, now)
 
 
@@ -112,16 +101,13 @@ func _goal_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: flo
 func _climb_begun() -> void:
 	_climb_mind = null
 	var mind := _mind if _mind != null else aim._n
-	if mind != null and _goal_available():
+	if mind != null:
 		mind.climb_begin(_climb.box, _climb.to, _climb.since)
 		_climb_mind = mind
 		climbs_native += 1
 
 
 func _climb_step(me: GSBotContact, now: float, out: GSBotIntent) -> void:
-	if _climb_mind == null:
-		super(me, now, out)
-		return
 	var r: PackedFloat64Array = _climb_mind.climb_step(me.position, now)
 	if r.is_empty():
 		_end_climb()

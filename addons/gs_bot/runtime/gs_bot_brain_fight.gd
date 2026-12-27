@@ -4,11 +4,6 @@ extends "gs_bot_brain_calm.gd"
 ## Script still asks how fast the shot flies, and which way a carrier or an attacker is headed. Split out of
 ## gs_bot_brain.gd for file size; nothing else names it.
 
-## Whether brains fight in GSSimBotMind.fight_act, a carrier's and an attacker's fight included; off, the older native
-## step where it can, else script. The same choices and draws.
-static var native_fight := true
-static var _fight_known := -1
-
 ## GSSimBotMind.fight_act's flags.
 const F_STOP := 1
 const F_CROUCH := 2
@@ -27,13 +22,6 @@ var _fight_rev := -1
 var _fight_style := -1
 var _fight_engaged := NAN
 var _fight_row := PackedFloat64Array()
-
-
-## Whether the gs_sim extension's GSSimBotMind fights with its own profile (and [member native_fight] lets it).
-static func _fight_available() -> bool:
-	if _fight_known < 0:
-		_fight_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"fight_act") else 0
-	return native_fight and _fight_known == 1
 
 
 ## Metres a second [param me]'s shot flies, 0 for one that lands at once.
@@ -82,7 +70,8 @@ func _standoff(at: Vector3, now: float) -> void:
 
 ## GSBotBrain._fight on the mind. False, with nothing changed, when script must fight.
 func _fight_act(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
-	if aim._n == null or not _fight_available() or not aim._solver_ready() or not _fight_sync(p):
+	aim._solver_ready()
+	if not _fight_sync(p):
 		return false
 	var speed := _shot_speed(me, world)
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
@@ -111,7 +100,6 @@ func _fight_act(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotPr
 	if t:
 		GSBotClock.add(_clock, GSBotClock.A_FIGHT_IO, t)
 	if r.size() < F_ROW:
-		aim._demote()
 		return false
 	fights_native += 1
 	_standoff(me.position, now)

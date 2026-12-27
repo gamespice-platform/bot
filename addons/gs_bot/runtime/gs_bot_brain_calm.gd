@@ -4,11 +4,6 @@ extends "gs_bot_brain_style.gd"
 ## search or listen, else its roam. Script still walks the roads, rides and pickups the mind cannot ask for. Split out of
 ## gs_bot_brain.gd for file size; nothing else names it.
 
-## Whether brains with nobody in sight choose and act in one native call, when their style, recall and roam are all
-## native; off, one call each in script's order. The same choices and draws.
-static var native_calm := true
-static var _calm_known := -1
-
 ## GSSimBotMind.act_calm's first value past style_lead's own.
 const C_ROAM := 0
 const C_RECALLED := 5
@@ -32,20 +27,11 @@ var _calm_smooth := NAN
 var _calm_rate := NAN
 
 
-## Whether the gs_sim extension's GSSimBotMind acts calm bots (and [member native_calm] lets it).
-static func _calm_available() -> bool:
-	if _calm_known < 0:
-		_calm_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"act_calm") else 0
-	return native_calm and _calm_known == 1
-
-
 ## Whether the mind can act this calm think, with everything it reads handed over.
 func _calm_ready(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> bool:
-	if not _calm_available() or me.id != id or _rules_id != id or not _sense_can(world) or not _act_on():
+	if me.id != id or _rules_id != id or not _sense_can(world):
 		return false
-	if not _recall_available() or not _roam_available():
-		return false
-	if style.active and not (_style_available() and style.home_to(_mind)):
+	if style.active and not style.home_to(_mind):
 		return false
 	if _mem_dirty:
 		_memory_push()

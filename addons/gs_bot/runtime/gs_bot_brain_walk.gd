@@ -5,10 +5,6 @@ extends "gs_bot_brain_goal.gd"
 ## ride for the game to read. The profiler's route and ladder query parts are counted for script walks only. Split out of
 ## gs_bot_brain.gd for file size; nothing else names it.
 
-## Whether brains walk natively where the gs_sim extension has it. The same corners and rides.
-static var native_walk := true
-static var _walk_known := -1
-
 ## What GSSimBotMind.walk_to and think_act say happened: a new route, a ride reached.
 const W_ROUTE := 64
 const W_RIDE := 128
@@ -24,16 +20,9 @@ var _ways_world := 0
 var _ways_team := 0
 
 
-## Whether the gs_sim extension's GSSimBotMind asks for routes itself (and [member native_walk] lets it).
-static func _walk_available() -> bool:
-	if _walk_known < 0:
-		_walk_known = 1 if ClassDB.class_exists(GSBotAim.MIND_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"walk_to") else 0
-	return native_walk and _walk_known == 1
-
-
 ## Whether the mind may walk by [param world], with its answers for [param team] and the route handed over.
 func _walk_ready(world: GSBotWorld, team: int) -> bool:
-	if world == null or _mind == null or not _walk_available():
+	if world == null or _mind == null:
 		return false
 	if _mind != _ways_mind or world.get_instance_id() != _ways_world or team != _ways_team:
 		_mind.set_ways(Callable(world, &"route_detail_as").bind(team), Callable(world, &"ladder"))  # perf-lint: allow dynamic_call once per world and team; the mind asks through these
@@ -80,6 +69,5 @@ func _ride_walked(r: PackedFloat64Array, now: float) -> void:
 	var box := AABB(Vector3(r[1], r[2], r[3]), Vector3(r[4], r[5], r[6]))
 	_climb = GSBotClimb.begin({"box": box, "to": Vector3(r[7], r[8], r[9])}, now)  # perf-lint: allow alloc once per ladder ride
 	# The mind began the same ride as it got there.
-	_climb_mind = _mind if _goal_available() else null
-	if _climb_mind != null:
-		climbs_native += 1
+	_climb_mind = _mind
+	climbs_native += 1
