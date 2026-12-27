@@ -6,7 +6,7 @@ extends "gs_bot_nav_polys.gd"
 
 const ROUTE_CLASS := &"GSSimNavRoute"
 ## Overriding any of these keeps the search on the navigation server: the override may link or build another map.
-const ROUTE_HOOKS: PackedStringArray = ["_link", "_unlink_all", "_sync_map", "_take_in", "_native_routes_build"]
+const ROUTE_HOOKS: PackedStringArray = ["_link", "_unlink_all", "_sync_map", "_take_in", "_native_routes_build", "closest", "snap", "joined", "islands", "island_at"]
 
 ## Whether [method GSBotNav.path] and [method GSBotNav.route] may ask GameSpice Sim when its library is loaded; false
 ## asks the navigation server every time.
@@ -57,14 +57,14 @@ func keeps_off(side: int) -> bool:
 
 # hot-script: once a side and bake
 func _hand_kept(side: int, boxes: Array[AABB]) -> void:
-	if _routes == null or not _routes.has_method(&"avoid"):
+	if _routes == null:
 		return
 	var lows := PackedVector3Array()
 	var highs := PackedVector3Array()
 	for box in boxes:
 		var _l := lows.append(box.position)
 		var _h := highs.append(box.end)
-	if int(_routes.call(&"avoid", side, lows, highs)) < 0:
+	if int(_routes.avoid(side, lows, highs)) < 0:
 		GSLog.warn("gs.bot.nav", "the path search took no ground to keep off", {"side": side, "boxes": boxes.size()})
 
 
@@ -81,6 +81,8 @@ func _native_routes_build(vertices: PackedVector3Array, polys: PackedInt32Array,
 	if GSNativeHooks.overridden(self, _stock_script(), ROUTE_HOOKS, "the nav path search"):
 		return
 	var search: Object = ClassDB.instantiate(ROUTE_CLASS)
+	if not search.has_method(&"way_from"):
+		return  # a library before GameSpice Sim's API 203
 	var cell := NavigationServer3D.map_get_cell_size(_map)
 	var height := NavigationServer3D.map_get_cell_height(_map)
 	if search.begin(vertices, polys, offsets, cell, height, NavigationServer3D.map_get_merge_rasterizer_cell_scale(_map)):

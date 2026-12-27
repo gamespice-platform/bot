@@ -347,7 +347,7 @@ func _test_nav_settle() -> void:
 	_check(nav.is_ready() and waited < 2000, "the second release settles without the give-up's wait", "%d ms, %d frames" % [waited, frames])
 	_check(nav.rides().size() == 301 and nav._rides.all(func(r: Dictionary) -> bool: return (r["rid"] as RID).is_valid()),
 		"and both releases' rides are linked", "%d rides" % nav.rides().size())
-	_check(nav._route_search() != null or not ClassDB.class_exists(GSBotNav.ROUTE_CLASS), "and the native path search has them, so routes are its own again",
+	_check(nav._route_search() != null or not ClassDB.class_has_method(GSBotNav.ROUTE_CLASS, &"way_from"), "and the native path search has them, so routes are its own again",
 		"links still to hand on: %s" % nav._links_changed)
 	started = Time.get_ticks_msec()
 	nav.clear_rides()
@@ -386,7 +386,7 @@ func _test_nav_late_land() -> void:
 	nav._settling = true
 	_check(baked.ok and nav.settled() and NavigationServer3D.map_get_iteration_id(nav._map) == id,
 		"precondition: the update has landed and the map had nothing to build", "iteration %d" % id)
-	_check(nav._route_search() != null or not ClassDB.class_exists(GSBotNav.ROUTE_CLASS), "the native path search has the links and is in use",
+	_check(nav._route_search() != null or not ClassDB.class_has_method(GSBotNav.ROUTE_CLASS, &"way_from"), "the native path search has the links and is in use",
 		"links still to hand on: %s" % nav._links_changed)
 	nav.clear()
 	root.queue_free()

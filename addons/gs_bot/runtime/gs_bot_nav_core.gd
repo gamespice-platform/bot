@@ -420,19 +420,9 @@ func path(from: Vector3, to: Vector3) -> PackedVector3Array:
 	var search := _route_search()
 	if search != null:
 		var points: PackedVector3Array = search.path(from, to)
-		if not points.is_empty() and not _cut_short(points, from, to):
+		if not points.is_empty():
 			return points
 	return _ask_server(from, to, NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_NONE).path
-
-
-## Whether a search answered [param points] because it gave up after [constant SEARCH_MAX] polygons: it ends away from
-## a [param to] that [method joined] says can be reached.
-# hot-script: a length check per answer on a mesh past the cap; goes when GSSimNavRoute can search without one
-func _cut_short(points: PackedVector3Array, from: Vector3, to: Vector3) -> bool:
-	if mesh == null or mesh.get_polygon_count() <= SEARCH_MAX:
-		return false
-	var end := points[points.size() - 1]
-	return end.distance_to(to) > 1.0 and end.distance_to(closest(to)) > 1.0 and joined(from, to)
 
 
 ## The navigation server's answer, searching every polygon when [param to] can be reached and no more than
@@ -547,6 +537,9 @@ func _index_areas() -> void:
 	_total_area = GSBotNavGeometry.add_areas(mesh, _areas)
 
 
+## The side that keeps off nothing.
+const NOBODY := -0x80000000
+
 ## How far a ride edge's ends may be from the mesh and still join it, metres.
 const LINK_RADIUS := 1.5
 
@@ -558,15 +551,13 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 	if not is_ready():
 		return {"points": PackedVector3Array(), "rides": PackedInt32Array()}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
 	_count_search()
-	# a body a little off the mesh (island -1) gets a one-point stub unless snapped
-	var start := closest(from)
 	var search := _route_search()
 	if search != null:
-		var way: Dictionary = search.route(start, to)  # perf-lint: allow untyped_array the caller owns the answer, as below
+		var way: Dictionary = search.way_from(from, to, NOBODY)  # perf-lint: allow untyped_array the caller owns the answer, as below
 		if not way.is_empty():
-			var found: PackedVector3Array = way["points"]
-			if found.is_empty() or not _cut_short(found, start, to):
-				return way
+			return way
+	# a body a little off the mesh (island -1) gets a one-point stub unless snapped
+	var start := closest(from)
 	var result := _ask_server(start, to, NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_TYPES | NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_RIDS)
 	var points := result.path
 	var types := result.path_types
@@ -588,13 +579,13 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 
 ## [method route] for a body of [param side], round the ground it keeps off ([method keep_off]). An answer with [code]"short": true[/code]
 ## ends as near [param to] as that side may go: it stands there rather than walk on.
-# native-twin: GSSimNavRoute.route_for
+# native-twin: GSSimNavRoute.way_from
 func route_as(from: Vector3, to: Vector3, side: int) -> Dictionary:  # perf-lint: allow untyped_array the caller owns the answer, as [method route]'s
 	var search := _route_search() if _kept.has(side) and is_ready() else null
-	if search == null or not search.has_method(&"route_for"):  # perf-lint: allow dynamic_call a library without it, once per goal change
+	if search == null:
 		return route(from, to)
 	_count_search()
-	var way := search.call(&"route_for", closest(from), to, side) as Dictionary  # perf-lint: allow dynamic_call one search per goal change
+	var way: Dictionary = search.way_from(from, to, side)  # perf-lint: allow untyped_array the caller owns the answer, as in [method route]
 	return way if not way.is_empty() else route(from, to)
 
 
@@ -648,6 +639,7 @@ func on_island(index: int, at: Vector3, reach: float = 0.5) -> bool:
 
 ## Whether a walk (over ride edges too) from [param from] to [param to] can exist, answered from the islands without a path query (the server logs an error per query between islands). True before the bake.
 ## A game with its own idea of "reachable" passes a Callable to [method GSBotHiding.choose] instead.
+# native-twin: GSSimNavRoute.joined
 func joined(from: Vector3, to: Vector3) -> bool:
 	if mesh == null:
 		return true
@@ -655,6 +647,9 @@ func joined(from: Vector3, to: Vector3) -> bool:
 	# took one tick 100 ms on a 50k-polygon map (the nav is held then, so no path answers anyway)
 	if _preparing():
 		return false
+	var search := _route_search()
+	if search != null and is_ready():
+		return search.joined(from, to)
 	var a := _island_near(from)
 	var b := _island_near(to)
 	if a < 0 or b < 0:

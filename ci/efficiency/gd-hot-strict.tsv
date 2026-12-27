@@ -46,7 +46,6 @@ addons/gs_bot/runtime/gs_bot_muster.gd::before_stage::unported_gdscript	5
 addons/gs_bot/runtime/gs_bot_muster.gd::stage_of::unported_gdscript	6
 addons/gs_bot/runtime/gs_bot_muster.gd::update::unported_gdscript	33
 addons/gs_bot/runtime/gs_bot_nav_core.gd::_ask_server::unported_gdscript	10
-addons/gs_bot/runtime/gs_bot_nav_core.gd::_cut_short::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_nav_geometry.gd::_find::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_nav_geometry.gd::_polygon_area::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_nav_geometry.gd::_union::unported_gdscript	4

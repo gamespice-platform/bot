@@ -255,12 +255,11 @@ addons/gs_bot/runtime/gs_bot_nav_core.gd::is_baking::hot_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::is_ready::hot_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::island_at::hot_gdscript	5
 addons/gs_bot/runtime/gs_bot_nav_core.gd::islands::hot_gdscript	9
-addons/gs_bot/runtime/gs_bot_nav_core.gd::joined::hot_gdscript	15
 addons/gs_bot/runtime/gs_bot_nav_core.gd::path::hot_gdscript	9
 addons/gs_bot/runtime/gs_bot_nav_core.gd::path_length::hot_gdscript	9
 addons/gs_bot/runtime/gs_bot_nav_core.gd::random_point::hot_gdscript	23
 addons/gs_bot/runtime/gs_bot_nav_core.gd::resolve_rides::hot_gdscript	16
-addons/gs_bot/runtime/gs_bot_nav_core.gd::route::hot_gdscript	25
+addons/gs_bot/runtime/gs_bot_nav_core.gd::route::hot_gdscript	23
 addons/gs_bot/runtime/gs_bot_nav_parse.gd::_chunk::hot_gdscript	19
 addons/gs_bot/runtime/gs_bot_nav_parse.gd::_past::hot_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_parse.gd::_walk::hot_gdscript	23
