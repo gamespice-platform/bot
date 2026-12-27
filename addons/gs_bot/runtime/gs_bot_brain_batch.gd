@@ -73,12 +73,11 @@ func _job_rides(per_world: PackedInt64Array) -> bool:
 	return per_world.size() > 5 and per_world[5] >= 0 and _goal_stock()
 
 
-## Writes this think's row (GSSimBotThinkAll.ROW values) into [param rows] from [param k] on, with everything the mind
-## reads handed over. False when this think needs script first (dead, respawned, a goal to plan, a policy); nothing is
+## Writes this think's row (GSSimBotThinkAll.ROW values) into [param row], with everything the mind reads handed over.
+## False when this think needs script first (dead, respawned, a goal to plan, a policy); nothing is
 ## lost by it: [method think] then does the same steps again. Main thread, after the world's contacts are in;
-## [param per_world] is the driver's: sense flags, sight stamp, 1 when sounds are packed. [param shots] false leaves the
-## shot speed out, for a call that asks for it itself.
-func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, rows: PackedFloat64Array, k: int, shots := true) -> bool:
+## [param per_world] is the driver's: sense flags, sight stamp, 1 when sounds are packed.
+func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, row: PackedFloat64Array) -> bool:
 	_settle()
 	if me == null or not me.alive or not _was_alive:
 		return false
@@ -114,49 +113,49 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	var here := me.position
 	var speed := me.velocity
 	var dest := goal.dest
-	rows[k] = me.id
-	rows[k + 1] = me.team
-	rows[k + 2] = eye.x
-	rows[k + 3] = eye.y
-	rows[k + 4] = eye.z
-	rows[k + 5] = aim.yaw
-	rows[k + 6] = aim.pitch
-	rows[k + 7] = p.fov * 0.5
-	rows[k + 8] = p.sight
-	rows[k + 9] = target_id
-	rows[k + 10] = flags | (1 if _visible else 0)
-	rows[k + 11] = now
-	rows[k + 12] = per_world[1]
-	rows[k + 13] = flags | (F_SKIP_SCAN if skip else 0)
-	rows[k + 14] = _batch_dt
-	rows[k + 15] = _rng._counter
-	rows[k + 16] = style._rng._counter
-	rows[k + 17] = me.magazine
-	rows[k + 18] = _shot_speed(me, world) if shots else 0.0
-	rows[k + 19] = dest.x
-	rows[k + 20] = dest.y
-	rows[k + 21] = dest.z
-	rows[k + 22] = goal.face.x
-	rows[k + 23] = goal.face.y
-	rows[k + 24] = goal.face.z
-	rows[k + 25] = _waypoint.x
-	rows[k + 26] = _waypoint.y
-	rows[k + 27] = _waypoint.z
-	rows[k + 28] = _last_seen_vel.x
-	rows[k + 29] = _last_seen_vel.y
-	rows[k + 30] = _last_seen_vel.z
-	rows[k + 31] = _row_options(me)
+	row[0] = me.id
+	row[1] = me.team
+	row[2] = eye.x
+	row[3] = eye.y
+	row[4] = eye.z
+	row[5] = aim.yaw
+	row[6] = aim.pitch
+	row[7] = p.fov * 0.5
+	row[8] = p.sight
+	row[9] = target_id
+	row[10] = flags | (1 if _visible else 0)
+	row[11] = now
+	row[12] = per_world[1]
+	row[13] = flags | (F_SKIP_SCAN if skip else 0)
+	row[14] = _batch_dt
+	row[15] = _rng._counter
+	row[16] = style._rng._counter
+	row[17] = me.magazine
+	row[18] = 0.0  # the call asks the world for the shot speed itself
+	row[19] = dest.x
+	row[20] = dest.y
+	row[21] = dest.z
+	row[22] = goal.face.x
+	row[23] = goal.face.y
+	row[24] = goal.face.z
+	row[25] = _waypoint.x
+	row[26] = _waypoint.y
+	row[27] = _waypoint.z
+	row[28] = _last_seen_vel.x
+	row[29] = _last_seen_vel.y
+	row[30] = _last_seen_vel.z
+	row[31] = _row_options(me)
 	var to := _waypoint if dest == Vector3.INF else dest
 	if _batch_picks and to == Vector3.INF:
 		to = me.position  # the mind picks one
-	rows[k + 32] = _calm_mode(to, p, now, _batch_looks)
-	rows[k + 33] = me.health
-	rows[k + 34] = here.x
-	rows[k + 35] = here.y
-	rows[k + 36] = here.z
-	rows[k + 37] = speed.x
-	rows[k + 38] = speed.y
-	rows[k + 39] = speed.z
+	row[32] = _calm_mode(to, p, now, _batch_looks)
+	row[33] = me.health
+	row[34] = here.x
+	row[35] = here.y
+	row[36] = here.z
+	row[37] = speed.x
+	row[38] = speed.y
+	row[39] = speed.z
 	return true
 
 
@@ -198,11 +197,6 @@ func _picks_ready(world: GSBotWorld, p: GSBotProfile) -> bool:
 		_picks_world = at
 		_picks_knowledge = p.map_knowledge
 	return true
-
-
-## The native mind [method batch_row]'s row is for.
-func batch_mind() -> Object:
-	return _mind
 
 
 ## The rest of a think the call answered from [param k] on in [param r]: what it sensed and decided into the script's

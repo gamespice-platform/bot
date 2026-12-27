@@ -110,5 +110,6 @@ extends RefCounted
 # 93: GSBotLinks.read leaves out a kill volume that rides a mover (skipped "carried"; its rest pose says nothing) and one with a filter ("filtered": it kills one side, and cut for all it walls that side in). GSBotLinks.jumped: a brain jumps as it starts a hop or stitch edge. An unstick side-step is taken only onto floor walkable_near knows.
 # 94: GSBotSurfPilot rides in one gs-sim call a tick (GSSimSurfPilot) where the simulator has `native_pilot`; `native_drive` turns it off.
 # 95: ground one side keeps off: GSBotLinks.guarded (options guard and body) lists the filtered hurt volumes, GSBotNav.keep_off, keeps_off and route_as route a side round them (GSSimNavRoute.avoid, where gs_sim has it), GSBotWorld.route_detail_as is what the brain asks, and "short" in its answer ends the road there.
-const LEVEL := 95
+# 96: GSBotThinkAll thinks through gs-sim's seats alone (GSSimBotSeats.think_due and GSSimBotMind.row_told); its think_all and think_rows tiers for older libraries are gone, and with them GSBotBrain.batch_mind; batch_row takes no offset or shots.
+const LEVEL := 96
 const OLDEST := 1

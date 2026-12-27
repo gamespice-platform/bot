@@ -54,7 +54,7 @@ func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	_row_out = null
 	if _row_kept and me != null and _row_holds(me, world, now, per_world, drops):
 		return true
-	if not batch_row(me, world, now, per_world, row, 0, false):
+	if not batch_row(me, world, now, per_world, row):
 		return false
 	var p := settings.profile
 	_me_id = me.id

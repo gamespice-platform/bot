@@ -1,31 +1,25 @@
 class_name GSBotThinkAll
 extends RefCounted
 
-## Every brain's think of one tick in one native call (GameSpice Sim's [code]GSSimBotThinkAll[/code]): the senses on its
-## thread pool, then each bot's senses and decision on its own mind. The answers are [method GSBotBrain.think]'s to the
-## bit. A brain that needs script first (dead, just respawned, a goal to plan, a policy, a subclass with a think of its
-## own) is left out and its caller asks [method GSBotBrain.think] as before.
+## Every brain's think of one tick in GameSpice Sim ([code]GSSimBotSeats[/code]): the senses on its thread pool, then each
+## bot's senses and decision on its own mind, whose row stays there between thinks. Script sees only the bots whose row
+## must be checked and the thinks it has a part in. The answers are [method GSBotBrain.think]'s to the bit. A brain that
+## needs script first (just respawned, a policy, a subclass with a think of its own) is left to its caller.
 
 const CHANNEL := "gs.bot.think"
-const CLASS := &"GSSimBotThinkAll"
+const ROW_CLASS := &"GSSimBotThinkAll"
 const ROWS_CLASS := &"GSSimBotRows"
 const SEATS_CLASS := &"GSSimBotSeats"
 
-## Whether [method run] uses the native call where gs_sim has it; off, every brain is left to [method GSBotBrain.think].
+## Whether the native call is used; off, every brain is left to [method GSBotBrain.think].
 static var native := true
 static var _known := -1
-static var _call: Object = null
 static var _row := 0
-static var _answer := 0
+static var _rows_answer := 0
 # Reused call to call (main thread).
 static var _rows := PackedFloat64Array()
-static var _per_world := PackedInt64Array([0, 0, 0])
-static var _told := ""
-# What [method run_rows] adds.
-static var _rows_known := -1
-static var _rows_call: Object = null
-static var _rows_answer := 0
 static var _rows_world := PackedInt64Array([0, 0, 0, 0, 0, -1])
+static var _told := ""
 ## Values a plan in GSSimBotSeats.row_jobs.
 const JOB := 16
 static var _jobs_known := -1
@@ -33,7 +27,7 @@ static var _job_facts := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _job_musters := PackedByteArray()
 static var _more := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _tick := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-# GSSimBotSeats, where gs_sim has it: the bots whose rows need no look by script.
+# GSSimBotSeats: the bots whose rows need no look by script.
 static var _seats: Object = null
 static var _facts := PackedInt64Array([0, 0, 0, 0])
 static var _floor_rev := 0
@@ -57,91 +51,48 @@ const TOLD := 1
 const PLAIN := 2
 
 
-## Whether the gs_sim extension has the call (and [member native] lets it).
+## Whether the gs_sim extension has the seats (and [member native] lets it).
 static func available() -> bool:
 	if _known < 0:
-		_known = 1 if ClassDB.class_exists(CLASS) and ClassDB.class_has_method(CLASS, &"think_all") else 0
+		_known = 1 if (ClassDB.class_exists(SEATS_CLASS) and ClassDB.class_has_method(SEATS_CLASS, &"think_due")
+				and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"row_told")) else 0
 		if _known == 1:
-			_call = ClassDB.instantiate(CLASS)
-			_row = ClassDB.class_get_integer_constant(CLASS, &"ROW")
-			_answer = ClassDB.class_get_integer_constant(CLASS, &"ANSWER")
+			_row = ClassDB.class_get_integer_constant(ROW_CLASS, &"ROW")
+			_rows_answer = ClassDB.class_get_integer_constant(ROWS_CLASS, &"ANSWER")
+			_seats = ClassDB.instantiate(SEATS_CLASS)
 	return native and _known == 1
 
 
-## One think at [param now] of every brain in [param brains], whose body [param mes] holds row for row, in the one
-## [param world] they share, on up to [param threads] threads for the scans. The intent per brain, null for each that is
-## the caller's to think. Main thread, after the world's contacts (a [GSBotContactTable]) are in, before anything else thinks.
+## [method available], under the name it had while a gs_sim could have the one call and not the other.
+static func rows_available() -> bool:
+	return available()
+
+
+## [method run_rows] for a caller that reads every intent at once: the intent per brain, null for each that is the
+## caller's to think.
 static func run(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, threads: int) -> Array[GSBotIntent]:
 	var out: Array[GSBotIntent] = []
-	out.resize(brains.size())
-	if not available():
-		_say("gs_sim has no %s" % CLASS if native else "switched off")
-		return out
-	var table := world.table() if world != null else null
-	if table == null:
-		_say("the world has no contact table")
-		return out
-	world.prune_sight_blockers(now)
-	var senses := world.senses([])
-	if senses == null:
-		_say("the world has no native scan")
-		return out
-	var sounds := world.sound_rows()
-	var per_world := _per_world
-	per_world[0] = 4 if world.pair_sight_on() else 0
-	per_world[1] = world.sight_stamp()
-	per_world[2] = 0 if sounds.is_empty() else 1
-	var rows := _rows
-	_rows = PackedFloat64Array()  # one owner, so the writes below do not copy
-	rows.resize(brains.size() * _row)
-	var asked := PackedInt32Array()
-	var minds: Array = []  # perf-lint: allow untyped_array think_all takes a plain VarArray; a typed array fails the call
-	for i in brains.size():
-		if brains[i].batch_row(mes[i], world, now, per_world, rows, minds.size() * _row):
-			asked.append(i)
-			minds.append(brains[i].batch_mind())
-	rows.resize(minds.size() * _row)
-	if not minds.is_empty():
-		var r: PackedFloat64Array = _call.think_all(senses, minds, rows, table.velocities, world.sight_callable(), sounds,
-				world.last_sound(), threads)
-		if r.size() == minds.size() * _answer:
-			for j in asked.size():
-				var i := asked[j]
-				out[i] = brains[i].batch_take(mes[i], world, now, senses, r, j * _answer)
-	_rows = rows
+	var words := run_rows(brains, mes, world, now, threads, out)
+	var i := words.find(PLAIN)
+	while i >= 0:
+		out[i] = brains[i].row_intent()
+		i = words.find(PLAIN, i + 1)
 	return out
 
 
-## Whether gs_sim keeps the bots' rows in their minds (and [member native] lets it).
-static func rows_available() -> bool:
-	if _rows_known < 0:
-		_rows_known = 1 if (available() and ClassDB.class_exists(ROWS_CLASS) and ClassDB.class_has_method(ROWS_CLASS, &"think_rows")
-				and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"row_load")) else 0
-		if _rows_known == 1:
-			_rows_call = ClassDB.instantiate(ROWS_CLASS)
-			_rows_answer = ClassDB.class_get_integer_constant(ROWS_CLASS, &"ANSWER")
-			if ClassDB.class_exists(SEATS_CLASS) and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"row_told"):
-				_seats = ClassDB.instantiate(SEATS_CLASS)
-	return native and _rows_known == 1
-
-
-## [method run] with each brain's row left in its mind between thinks; [param mes] must be the world's table's contacts.
-## Answers a word per brain ([constant LEFT], [constant TOLD], [constant PLAIN]); the told ones' intents are in
-## [param out], which it sizes.
+## One think at [param now] of every brain, whose body [param mes] (the world's table's contacts) holds row for row. A word
+## per brain ([constant LEFT], [constant TOLD], [constant PLAIN]); [param out] gets the told ones' intents. Main thread,
+## after the world's contacts are in and before anything else thinks.
 static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, threads: int,
 		out: Array[GSBotIntent]) -> PackedByteArray:
-	var n := brains.size()
 	var words := PackedByteArray()
-	words.resize(n)
-	if not rows_available():
-		out.assign(run(brains, mes, world, now, threads))
-		for i in n:
-			words[i] = TOLD if out[i] != null else LEFT
-		return words
+	words.resize(brains.size())
 	out.clear()
-	out.resize(n)
-	var table := world.table() if world != null else null
-	if table == null:
+	out.resize(brains.size())
+	if not available():
+		_say("gs_sim has no %s" % SEATS_CLASS if native else "switched off")
+		return words
+	if world == null or world.table() == null:
 		_say("the world has no contact table")
 		return words
 	world.prune_sight_blockers(now)
@@ -150,7 +101,6 @@ static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world:
 		_say("the world has no native scan")
 		return words
 	var sounds := world.sound_rows()
-	var drops := world.drop_table()
 	var per_world := _rows_world
 	per_world[0] = 4 if world.pair_sight_on() else 0
 	per_world[1] = world.sight_stamp()
@@ -158,45 +108,14 @@ static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world:
 	per_world[4] = world.get_instance_id()
 	per_world[5] = -1
 	var row := _rows
-	_rows = PackedFloat64Array()
+	_rows = PackedFloat64Array()  # one owner, so the writes below do not copy
 	if row.size() < _row:
 		row.resize(_row)
 	var more := _more
 	_more = PackedFloat64Array()
-	if _seats != null:
-		_run_seats(brains, mes, world, now, senses, sounds, drops, threads, row, more, words, out)
-		_rows = row
-		_more = more
-		return words
-	var asked := PackedInt32Array()
-	var magazines := PackedFloat64Array()
-	var minds: Array = []  # perf-lint: allow untyped_array think_rows takes a plain VarArray; a typed array fails the call
-	var bodies: Array = []  # perf-lint: allow untyped_array as minds
-	for i in n:
-		var brain := brains[i]
-		var me := mes[i]
-		if brain.row_ready(me, world, now, per_world, drops, row, more):
-			asked.append(i)
-			minds.append(brain.batch_mind())
-			bodies.append(me)
-			magazines.append(me.magazine)
+	_run_seats(brains, mes, world, now, senses, sounds, world.drop_table(), threads, row, more, words, out)
 	_rows = row
 	_more = more
-	if minds.is_empty():
-		return words
-	var tick := _tick_of(world, now, threads)
-	var r: PackedFloat64Array = _rows_call.think_rows(senses, minds, bodies, magazines, table.floats, table.flags, table.velocities,
-			world.sight_callable(), world.projectile_speed, sounds, tick)
-	if r.size() != minds.size() * _rows_answer:
-		return words
-	for j in asked.size():
-		var i := asked[j]
-		var intent := brains[i].row_take(mes[i], world, now, senses, r, j * _rows_answer)
-		if intent != null:
-			out[i] = intent
-			words[i] = TOLD
-		elif brains[i].row_plain():
-			words[i] = PLAIN
 	return words
 
 
@@ -209,7 +128,7 @@ static func _say(why: String) -> void:
 
 
 # hot-script: packs the arguments of GSSimBotSeats.think_due once a tick
-## [method GSSimBotRows.think_rows]' tick, from what [method run_rows] put in [member _rows_world].
+## GSSimBotSeats.think_due's tick, from what [method run_rows] put in [member _rows_world].
 static func _tick_of(world: GSBotWorld, now: float, threads: int) -> PackedFloat64Array:
 	_tick[0] = now
 	_tick[1] = _rows_world[1]
@@ -220,7 +139,7 @@ static func _tick_of(world: GSBotWorld, now: float, threads: int) -> PackedFloat
 	return _tick
 
 
-## [method run_rows] on GSSimBotSeats: script sees only the bots whose row must be checked and the thinks it has a part in.
+## The seats' part of [method run_rows].
 static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, senses: Object,
 		sounds: PackedFloat64Array, drops: GSBotWorld.DropTable, threads: int, row: PackedFloat64Array, more: PackedFloat64Array,
 		words: PackedByteArray, out: Array[GSBotIntent]) -> void:

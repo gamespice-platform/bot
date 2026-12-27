@@ -61,7 +61,7 @@ addons/gs_bot/runtime/gs_bot_nav_parse.gd::source::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_prep.gd::is_of::unported_gdscript	2
 addons/gs_bot/runtime/gs_bot_nav_rides.gd::begin_batch::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_rides.gd::rides::unported_gdscript	4
-addons/gs_bot/runtime/gs_bot_nav_rides.gd::settled::unported_gdscript	23
+addons/gs_bot/runtime/gs_bot_nav_rides.gd::settled::unported_gdscript	20
 addons/gs_bot/runtime/gs_bot_nav_routes.gd::_count_search::unported_gdscript	5
 addons/gs_bot/runtime/gs_bot_nav_routes.gd::_route_search::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_objective.gd::assign::unported_gdscript	37
