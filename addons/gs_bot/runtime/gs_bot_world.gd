@@ -60,8 +60,8 @@ var sounds: Array[Dictionary] = []
 ## and a bot with its back to a shooter at that moment died without turning round.
 var _seq: int = 0
 ## [member sounds] packed for the native hearing (GSSimBotMind.hear), row for row: seq, source, x, y, z,
-## loudness, at ([constant SOUND_STRIDE] each). [method emit_sound] and the pruning keep it; [method sound_rows]
-## hands it out only while it still matches [member sounds] (a list written by hand is packed anew).
+## loudness, at ([constant SOUND_STRIDE] each). [method emit_sound] and the pruning keep it: never write
+## [member sounds] by hand.
 var _sound_rows := PackedFloat64Array()
 const SOUND_STRIDE := 7
 
@@ -508,20 +508,8 @@ func _prune(now: float) -> void:
 		_sound_rows = _sound_rows.slice(gone * SOUND_STRIDE)
 
 
-## [member sounds] as packed rows for GSSimBotMind.hear ([member _sound_rows]), packed anew when they no longer match
-## [member sounds] row for row (somebody wrote the list by hand).
-## Reads only, so a brain on a worker thread may call it.
+## [member sounds] as packed rows for GSSimBotMind.hear, kept by [method emit_sound] and the pruning (never write the list by hand).
 func sound_rows() -> PackedFloat64Array:
-	var n := sounds.size()
-	if n == 0:
-		return PackedFloat64Array()
-	if _sound_rows.size() != n * SOUND_STRIDE or int(_sound_rows[0]) != int(sounds[0]["seq"]) \
-			or int(_sound_rows[(n - 1) * SOUND_STRIDE]) != int(sounds[n - 1]["seq"]):
-		_sound_rows.clear()
-		for s in sounds:
-			var at: Vector3 = s["position"]
-			_sound_rows.append_array(PackedFloat64Array([float(int(s["seq"])), float(int(s["source"])), at.x, at.y, at.z,
-					float(s["loudness"]), float(s["at"])]))
 	return _sound_rows
 
 

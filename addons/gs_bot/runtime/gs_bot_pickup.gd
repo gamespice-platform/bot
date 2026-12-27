@@ -81,8 +81,7 @@ func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quie
 			at = table.at[i]
 	else:
 		var d := _find(drops, _goal)
-		if not d.is_empty():
-			at = d["position"]
+		at = null if d.is_empty() else d["position"]
 	if _goal != -1 and at == null:
 		cancel()
 		return NONE
@@ -99,8 +98,7 @@ func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quie
 			at = d["position"]
 		else:
 			if mind == null:
-				if _own == null:
-					_own = ClassDB.instantiate(&"GSSimBotMind")
+				_own = _own if _own != null else ClassDB.instantiate(&"GSSimBotMind")
 				mind = _own
 			var i := _choose_native(me, world, p, table, now, mind)
 			if i < 0:

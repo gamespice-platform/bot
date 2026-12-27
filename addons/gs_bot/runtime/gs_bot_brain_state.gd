@@ -241,7 +241,7 @@ func roam_target() -> Vector3:
 
 
 ## A roaming steer on the mind (gs_bot_brain_native.gd's).
-func _steer(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _rate: float, _now: float, _dt: float, _out: GSBotIntent) -> void:
+func _steer_native(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _rate: float, _now: float, _dt: float, _out: GSBotIntent) -> void:
 	pass
 
 
@@ -249,19 +249,19 @@ func _steer(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _
 func _walk(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, dest: Vector3, now: float, dt: float, out: GSBotIntent) -> void:
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0
 	var dir := _toward(me, world, dest)
-	_steer(STEER_WALK, me, p, Vector3(dir.x, dir.y, 0.0), 0.0, now, dt, out)
+	_steer_native(STEER_WALK, me, p, Vector3(dir.x, dir.y, 0.0), 0.0, now, dt, out)
 	if t:
 		GSBotClock.add(_clock, GSBotClock.A_WALK, t)
 
 
 ## Turns the view [param rate] deg/s on for [param dt] seconds, the same turn per elapsed second however often the bot thinks.
 func _drift(rate: float, dt: float) -> void:
-	_steer(STEER_DRIFT, null, null, Vector3.ZERO, rate, 0.0, dt, null)
+	_steer_native(STEER_DRIFT, null, null, Vector3.ZERO, rate, 0.0, dt, null)
 
 
 ## At its post: stands, watching the way an enemy would come, glancing to either side.
 func _hold(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	_steer(STEER_HOLD, me, p, goal.face, 0.0, now, dt, out)
+	_steer_native(STEER_HOLD, me, p, goal.face, 0.0, now, dt, out)
 
 
 ## True when a weapon on the floor has this tick: walk to it, look at it, press use near it.

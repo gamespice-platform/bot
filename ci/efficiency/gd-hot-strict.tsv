@@ -6,7 +6,7 @@ addons/gs_bot/core/gs_bot_settings.gd::_style_script::unported_gdscript	3
 addons/gs_bot/core/gs_bot_settings.gd::style_stamp::unported_gdscript	1
 addons/gs_bot/core/gs_bot_settings.gd::style_table::unported_gdscript	3
 addons/gs_bot/runtime/gs_bot_brain_batch.gd::_job_rides::unported_gdscript	1
-addons/gs_bot/runtime/gs_bot_brain_batch.gd::_picks_ready::unported_gdscript	15
+addons/gs_bot/runtime/gs_bot_brain_batch.gd::_picks_ready::unported_gdscript	11
 addons/gs_bot/runtime/gs_bot_brain_batch.gd::_ride_out::unported_gdscript	3
 addons/gs_bot/runtime/gs_bot_brain_batch.gd::_row_options::unported_gdscript	6
 addons/gs_bot/runtime/gs_bot_brain_batch.gd::_think_sensed::unported_gdscript	4
@@ -38,7 +38,6 @@ addons/gs_bot/runtime/gs_bot_demo_heatmap.gd::_top::unported_gdscript	13
 addons/gs_bot/runtime/gs_bot_demo_heatmap.gd::waypoints_fn::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_demo_heatmap.gd::weight_at::unported_gdscript	2
 addons/gs_bot/runtime/gs_bot_demo_heatmap.gd::weighted::unported_gdscript	9
-addons/gs_bot/runtime/gs_bot_links.gd::_scores::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_links.gd::_skip::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_links.gd::jumped::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_muster.gd::_flat::unported_gdscript	1
@@ -46,15 +45,7 @@ addons/gs_bot/runtime/gs_bot_muster.gd::before_stage::unported_gdscript	5
 addons/gs_bot/runtime/gs_bot_muster.gd::stage_of::unported_gdscript	6
 addons/gs_bot/runtime/gs_bot_muster.gd::update::unported_gdscript	33
 addons/gs_bot/runtime/gs_bot_nav_core.gd::_ask_server::unported_gdscript	10
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::_find::unported_gdscript	4
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::_polygon_area::unported_gdscript	4
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::_union::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_nav_geometry.gd::add_areas::unported_gdscript	10
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::closest_on_triangle::unported_gdscript	30
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::grid::unported_gdscript	15
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::grid_polygon::unported_gdscript	9
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::height_in::unported_gdscript	16
-addons/gs_bot/runtime/gs_bot_nav_geometry.gd::vertex_key::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_parse.gd::source::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_nav_prep.gd::is_of::unported_gdscript	2
 addons/gs_bot/runtime/gs_bot_nav_rides.gd::begin_batch::unported_gdscript	1
@@ -64,9 +55,7 @@ addons/gs_bot/runtime/gs_bot_nav_routes.gd::_count_search::unported_gdscript	5
 addons/gs_bot/runtime/gs_bot_nav_routes.gd::_route_search::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_objective.gd::assign::unported_gdscript	37
 addons/gs_bot/runtime/gs_bot_objective.gd::release::unported_gdscript	4
-addons/gs_bot/runtime/gs_bot_persona_pool.gd::candidates::unported_gdscript	7
 addons/gs_bot/runtime/gs_bot_persona_pool.gd::given::unported_gdscript	1
-addons/gs_bot/runtime/gs_bot_persona_pool.gd::weight_of::unported_gdscript	3
 addons/gs_bot/runtime/gs_bot_roster.gd::keep::unported_gdscript	14
 addons/gs_bot/runtime/gs_bot_roster.gd::next_name::unported_gdscript	2
 addons/gs_bot/runtime/gs_bot_think_all.gd::_tick_of::unported_gdscript	7

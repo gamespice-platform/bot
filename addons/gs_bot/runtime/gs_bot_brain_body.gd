@@ -124,9 +124,7 @@ func _body_out() -> void:
 func _body_ready(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> bool:
 	if world == null or _mind == null or aim._n != _mind:
 		return false
-	if policy != null and policy.active(p, id):
-		return false
-	if not _calm_ready(me, world, p):
+	if (policy != null and policy.active(p, id)) or not _calm_ready(me, world, p):
 		return false
 	if seen != null:
 		aim._solver_ready()

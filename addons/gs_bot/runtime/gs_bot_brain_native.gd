@@ -120,7 +120,7 @@ var _glance_held: Object = null:
 
 ## One roaming steer on the aim's native mind (GSSimBotMind.steer_step, or steer_drift): [param mode] STEER_WALK along the flat direction in [param aim_at] (x, y), STEER_HOLD facing it (INF: none), or STEER_DRIFT at [param rate] deg/s (no legs, [param out] unused).
 ## The glance stays in the mind between steers.
-func _steer(mode: int, me: GSBotContact, p: GSBotProfile, aim_at: Vector3, rate: float, now: float, dt: float, out: GSBotIntent) -> void:
+func _steer_native(mode: int, me: GSBotContact, p: GSBotProfile, aim_at: Vector3, rate: float, now: float, dt: float, out: GSBotIntent) -> void:
 	var n: Object = aim._n
 	var turn := aim.settings.profile
 	var t := Time.get_ticks_usec() if GSBotClock.on else 0

@@ -18,10 +18,6 @@ addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::alloc	3
 addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::dynamic_call	1
 addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::untyped_array	1
 addons/gs_bot/runtime/gs_bot_arms.gd::wire::dynamic_call	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_candidates::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_choose::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_contact::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_every::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_hear::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_hear_native::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::_perceive::untyped_array	1
@@ -35,12 +31,8 @@ addons/gs_bot/runtime/gs_bot_mlp.gd::<members>::untyped_array	1
 addons/gs_bot/runtime/gs_bot_mlp.gd::_bad::string_build	1
 addons/gs_bot/runtime/gs_bot_mlp.gd::encode::untyped_array	2
 addons/gs_bot/runtime/gs_bot_mlp.gd::from_data::untyped_array	1
-addons/gs_bot/runtime/gs_bot_nav.gd::_drop_landing::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav.gd::_run_edges::untyped_array	1
-addons/gs_bot/runtime/gs_bot_nav.gd::_step_edges::untyped_array	3
-addons/gs_bot/runtime/gs_bot_nav.gd::_step_stitches::untyped_array	1
-addons/gs_bot/runtime/gs_bot_nav.gd::_stitch_best::untyped_array	1
-addons/gs_bot/runtime/gs_bot_nav.gd::_stitch_rim::untyped_array	1
+addons/gs_bot/runtime/gs_bot_nav.gd::_step_edges::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav.gd::begin_edges::untyped_array	2
 addons/gs_bot/runtime/gs_bot_nav.gd::step_edges::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::_on_tile::untyped_array	1
@@ -53,7 +45,6 @@ addons/gs_bot/runtime/gs_bot_nav_core.gd::_ungroup::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::bake::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::bake_in_background::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::describe::untyped_array	1
-addons/gs_bot/runtime/gs_bot_nav_core.gd::on_island::untyped_array	1
 addons/gs_bot/runtime/gs_bot_nav_core.gd::route::untyped_array	1
 addons/gs_bot/runtime/gs_bot_objective.gd::<members>::untyped_array	2
 addons/gs_bot/runtime/gs_bot_objective.gd::roles_in::alloc	1
@@ -109,12 +100,8 @@ addons/gs_bot/runtime/surf/gs_bot_surf_course.gd::score::dynamic_call	1
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::describe::untyped_array	1
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::future::untyped_array	1
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::ride::untyped_array	2
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::<members>::untyped_array	5
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::_rings_of::untyped_array	3
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::_shells_of::untyped_array	3
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::entries_to_rows::untyped_array	2
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::load_stage::untyped_array	2
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::nearest::untyped_array	2
 addons/gs_bot/runtime/surf/gs_bot_surf_ride.gd::<members>::untyped_array	2
 addons/gs_bot/runtime/surf/gs_bot_surf_ride.gd::begin_picked::untyped_array	1
 addons/gs_bot/runtime/surf/gs_bot_surf_ride.gd::describe::untyped_array	1

@@ -597,7 +597,7 @@ func route_as(from: Vector3, to: Vector3, side: int) -> Dictionary:  # perf-lint
 func islands() -> Array[Dictionary]:
 	if not _islands.is_empty() or mesh == null:
 		return _islands
-	_prep_all()
+	var _ready := _prep_step(0, true)
 	return _islands
 
 

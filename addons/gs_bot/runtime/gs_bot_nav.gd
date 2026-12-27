@@ -81,7 +81,7 @@ func step_edges(job: Dictionary, until_usec: int = 0) -> bool:
 		return true
 	var was := _batching
 	_batching = true
-	var finished: bool = _step_search(job, until_usec)
+	var finished: bool = _step_edges(job, until_usec)
 	_batching = was
 	if finished:
 		job["done"] = true
@@ -104,19 +104,13 @@ func _stock_script() -> Script:
 	return GSBotNav
 
 
-## This bake's edge uses, islands and polygon grid, worked out from where the last call stopped; true when all are.
-func _prep_step(until_usec: int) -> bool:
+## This bake's edge uses, islands and polygon grid, worked out from where the last call stopped ([param afresh]: from the start when they were done); true when all are.
+func _prep_step(until_usec: int, afresh: bool = false) -> bool:
 	if mesh == null:
 		return true
-	if _prep == null or not _prep.is_of(mesh, _generation):
+	if _prep == null or (afresh and _prep.is_done()) or not _prep.is_of(mesh, _generation):
 		_prep = GSBotNavPrep.new(mesh, _generation)
 	return _prep.is_done() or _prep.step(self, until_usec)
-
-
-func _prep_all() -> void:
-	if _prep != null and _prep.is_done():
-		_prep = null
-	var _ready := _prep_step(0)
 
 
 func _preparing() -> bool:
@@ -127,23 +121,15 @@ func _preparing() -> bool:
 const NATIVE_EDGES := &"GSSimBotNavEdges"
 
 
-## GameSpice Sim's search over this bake (its prep done), or null without the library.
-func _edge_search() -> Object:
-	if not ClassDB.class_exists(NATIVE_EDGES):
-		return null
-	var search: Object = ClassDB.instantiate(NATIVE_EDGES)
-	search.over(_map, _poly_index, mesh.get_vertices(), _prep.polys, _prep.offsets, _prep.uses, _island_of)
-	return search
-
-
 ## One slice of [param job]: the prep, then the search, whose new edges become rides here.
-func _step_search(job: Dictionary, until_usec: int) -> bool:
+func _step_edges(job: Dictionary, until_usec: int) -> bool:
 	if not job.has("search"):
 		if not _prep_step(until_usec):
 			return false
-		var made := _edge_search()
-		if made == null:
+		if not ClassDB.class_exists(NATIVE_EDGES):
 			return true
+		var made: Object = ClassDB.instantiate(NATIVE_EDGES)
+		made.over(_map, _poly_index, mesh.get_vertices(), _prep.polys, _prep.offsets, _prep.uses, _island_of)
 		if job["kind"] == &"stitches":
 			made.begin_stitches(job["max_gap"], job["max_rise"], mesh.cell_height, job["limit"])
 		else:

@@ -28,20 +28,16 @@ var _done := false
 func _init(of_mesh: NavigationMesh, of_generation: int) -> void:
 	mesh = of_mesh
 	generation = of_generation
-	_size = size_of(mesh)
+	_size = Vector2i(mesh.get_vertices().size(), mesh.get_polygon_count())
 	if ClassDB.class_exists(NATIVE_CLASS):
 		_prep = ClassDB.instantiate(NATIVE_CLASS)
 		_prep.begin(mesh)
 
 
-## A mesh's vertex and polygon counts.
-static func size_of(of_mesh: NavigationMesh) -> Vector2i:
-	return Vector2i(of_mesh.get_vertices().size(), of_mesh.get_polygon_count())
-
-
 ## Whether this is of [param of_mesh] as baked in [param of_generation] (a mesh edited since has other counts).
 func is_of(of_mesh: NavigationMesh, of_generation: int) -> bool:
-	return mesh == of_mesh and generation == of_generation and _size == size_of(of_mesh)
+	return mesh == of_mesh and generation == of_generation and _size.y == of_mesh.get_polygon_count() \
+			and _size.x == of_mesh.get_vertices().size()
 
 
 func is_done() -> bool:

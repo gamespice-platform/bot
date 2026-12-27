@@ -20,9 +20,9 @@ func _stock_script() -> Script:
 	return null  # GSBotNav's.
 
 
-## This bake's islands and polygon index, built in one go ([GSBotNav]'s, which has the slices).
-func _prep_all() -> void:
-	pass
+## This bake's islands and polygon index, a slice or (0) in one go ([GSBotNav]'s).
+func _prep_step(_until_usec: int, _afresh: bool = false) -> bool:
+	return true
 
 
 ## The native path search over the same list, when there is one (gs_bot_nav_routes.gd).
@@ -75,4 +75,4 @@ func _poly_grid_ready(vertices: PackedVector3Array) -> void:
 
 func _build_poly_grid(_vertices: PackedVector3Array) -> void:
 	_poly_drop()
-	_prep_all()
+	var _ready := _prep_step(0, true)
