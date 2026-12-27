@@ -586,6 +586,18 @@ func route(from: Vector3, to: Vector3) -> Dictionary:
 	return {"points": points, "rides": marks}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
 
 
+## [method route] for a body of [param side], round the ground it keeps off ([method keep_off]). An answer with [code]"short": true[/code]
+## ends as near [param to] as that side may go: it stands there rather than walk on.
+# native-twin: GSSimNavRoute.route_for
+func route_as(from: Vector3, to: Vector3, side: int) -> Dictionary:  # perf-lint: allow untyped_array the caller owns the answer, as [method route]'s
+	var search := _route_search() if _kept.has(side) and is_ready() else null
+	if search == null or not search.has_method(&"route_for"):  # perf-lint: allow dynamic_call a library without it, once per goal change
+		return route(from, to)
+	_count_search()
+	var way := search.call(&"route_for", closest(from), to, side) as Dictionary  # perf-lint: allow dynamic_call one search per goal change
+	return way if not way.is_empty() else route(from, to)
+
+
 # Islands.
 
 ## The mesh's islands: polygons joined by shared edges, biggest first, as `{"index", "area",

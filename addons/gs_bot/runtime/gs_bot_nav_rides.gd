@@ -99,20 +99,18 @@ func settled() -> bool:
 	NavigationServer3D.map_set_use_async_iterations(_map, true)
 	NavigationServer3D.map_force_update(_map)
 	var now := NavigationServer3D.map_get_iteration_id(_map)
-	if now == before:
-		if now == _settle_from and (settle_give_up_sec <= 0.0 or Time.get_ticks_msec() < _settle_until_msec):
+	if now == before and now == _settle_from:
+		if settle_give_up_sec <= 0.0 or Time.get_ticks_msec() < _settle_until_msec:
 			return false
-		if now == _settle_from:
-			GSLog.warn("gs.bot.nav", "map update never landed; going on without waiting", {"iteration": now})
-		_settling = false
-		_threads_on = true
-		return true
-	# The id moved in this sync, which collects a build only after the step that starts one: nothing is building now,
-	# so threads go off safely, and whatever was dirtied while the update ran is built here.
+		GSLog.warn("gs.bot.nav", "map update never landed; going on without waiting", {"iteration": now})
 	_settling = false
-	_threads_on = false
-	NavigationServer3D.map_set_use_async_iterations(_map, false)
-	NavigationServer3D.map_force_update(_map)
+	_threads_on = now == before
+	if not _threads_on:
+		# The id moved in this sync, which collects a build only after the step that starts one: nothing is building now,
+		# so threads go off safely, and whatever was dirtied while the update ran is built here.
+		NavigationServer3D.map_set_use_async_iterations(_map, false)
+		NavigationServer3D.map_force_update(_map)
+	# However the update landed: without this the native path search never gets the links and stays unused for good.
 	_links_landed()
 	return true
 

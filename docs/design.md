@@ -136,6 +136,9 @@ var links := GSBotLinks.read(map_world)
 links.carve(nav)                          # before the bake: kill volumes are cut out
 nav.bake_in_background(root, agent, 0, statics)
 # once nav.is_ready():
+for g in links.guarded:                    # read with {"guard": 1.0}: hurts that spare a side
+    ...                                   # ask the map whom g.node hurts; nav.keep_off(team, boxes), and answer
+                                          # GSBotWorld.route_detail_as with nav.route_as(from, to, team)
 links.join(nav)                           # teleports become one-way edges
 # every so often: links.refresh(nav)      # teleports a button has enabled since
 var g := links.next_gadget(nav, feet, done)  # a button or trigger to go and press first

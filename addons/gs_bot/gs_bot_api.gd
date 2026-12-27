@@ -109,5 +109,6 @@ extends RefCounted
 # 92: GSBotNav.see_through: bodies (a map's closed doors, GSBotLinks.swing_bodies) that the drop, hop and stitch searches look through, so a spawn room left by a floor hatch is linked.
 # 93: GSBotLinks.read leaves out a kill volume that rides a mover (skipped "carried"; its rest pose says nothing) and one with a filter ("filtered": it kills one side, and cut for all it walls that side in). GSBotLinks.jumped: a brain jumps as it starts a hop or stitch edge. An unstick side-step is taken only onto floor walkable_near knows.
 # 94: GSBotSurfPilot rides in one gs-sim call a tick (GSSimSurfPilot) where the simulator has `native_pilot`; `native_drive` turns it off.
-const LEVEL := 94
+# 95: ground one side keeps off: GSBotLinks.guarded (options guard and body) lists the filtered hurt volumes, GSBotNav.keep_off, keeps_off and route_as route a side round them (GSSimNavRoute.avoid, where gs_sim has it), GSBotWorld.route_detail_as is what the brain asks, and "short" in its answer ends the road there.
+const LEVEL := 95
 const OLDEST := 1

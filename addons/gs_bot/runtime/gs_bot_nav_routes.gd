@@ -18,6 +18,8 @@ var searches_per_tick: int = 0
 
 ## The native search over this mesh, or null: the navigation server answers.
 var _routes: Object = null
+# The ground a side keeps off: side -> Array[AABB] of where its feet may not be.
+var _kept := {}
 var _searches: int = 0
 var _search_tick: int = -1
 
@@ -34,6 +36,36 @@ func _count_search() -> void:
 		_search_tick = tick
 		_searches = 0
 	_searches += 1
+
+
+## Keeps the bodies of [param side] out of [param boxes] (where their feet may not be: [member GSBotLinks.guarded]) in
+## [method GSBotNav.route_as], for a hurt volume that spares the other side; none lets them go everywhere again. Every other route
+## is as it was. It outlasts a bake. Without GameSpice Sim's search nothing is kept off.
+# hot-script: once a map and side
+func keep_off(side: int, boxes: Array[AABB]) -> void:
+	if boxes.is_empty():
+		var _was := _kept.erase(side)
+	else:
+		_kept[side] = boxes.duplicate()
+	_hand_kept(side, boxes)
+
+
+## Whether [param side]'s routes go round ground of its own.
+func keeps_off(side: int) -> bool:
+	return _kept.has(side)
+
+
+# hot-script: once a side and bake
+func _hand_kept(side: int, boxes: Array[AABB]) -> void:
+	if _routes == null or not _routes.has_method(&"avoid"):
+		return
+	var lows := PackedVector3Array()
+	var highs := PackedVector3Array()
+	for box in boxes:
+		var _l := lows.append(box.position)
+		var _h := highs.append(box.end)
+	if int(_routes.call(&"avoid", side, lows, highs)) < 0:
+		GSLog.warn("gs.bot.nav", "the path search took no ground to keep off", {"side": side, "boxes": boxes.size()})
 
 
 ## The native search when it holds the links the server's map does, else null.
@@ -55,6 +87,8 @@ func _native_routes_build(vertices: PackedVector3Array, polys: PackedInt32Array,
 		_routes = search
 		_links_changed = true
 		_links_landed()
+		for side: int in _kept:
+			_hand_kept(side, _kept[side])
 
 
 ## The ride edges linked now, in the order the server holds them.

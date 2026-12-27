@@ -148,6 +148,26 @@ func _check_native_routes(nav: GSBotNav) -> void:
 	nav.native_routes = true
 	_check(held and asked > 20 and differ == 0, "native routes: the navigation server's paths and rides",
 		"held %s, %d of %d differ %s" % [held, differ, asked, first])
+	_check_keep_off(nav)
+
+
+## A side kept off a strip of the first floor ends short of the far side of it; everybody else crosses.
+func _check_keep_off(nav: GSBotNav) -> void:
+	var from := Vector3(-3.0, 0.2, 0.0)
+	var to := Vector3(3.0, 0.2, 0.0)
+	var open := nav.route(from, to)
+	nav.keep_off(2, [AABB(Vector3(-1.0, -1.0, -8.0), Vector3(2.0, 2.0, 16.0))] as Array[AABB])
+	_check(nav.keeps_off(2) and not nav.keeps_off(3) and nav.route_as(from, to, 3) == open, "keep_off: the other side's route is as it was")
+	if not nav._route_search().has_method(&"route_for"):
+		_check(nav.route_as(from, to, 2) == open, "keep_off: a gs_sim without it routes as before")
+		nav.keep_off(2, [] as Array[AABB])
+		_check(not nav.keeps_off(2), "keep_off: nothing gives the ground back")
+		return
+	var way := nav.route_as(from, to, 2)
+	var points: PackedVector3Array = way["points"]
+	_check(way.get("short", false) and not points.is_empty() and absf(points[points.size() - 1].x + 1.0) < 0.01, "keep_off: the side it hurts stops at the edge", str(way))
+	nav.keep_off(2, [] as Array[AABB])
+	_check(nav.route_as(from, to, 2) == open and not nav.keeps_off(2), "keep_off: nothing gives the ground back")
 
 
 func _test_join_prep() -> void:

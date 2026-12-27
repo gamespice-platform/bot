@@ -43,6 +43,9 @@ const FLAG_CLIENTS := 1
 var teleports: Array[Dictionary] = []
 ## Boxes that kill whoever stands in them (a body's column overlapping), grown by [member margin].
 var kills: Array[AABB] = []
+## `{"box": AABB, "node": Object, "filter": String}` per box of a hurt volume with a filter (it spares a side) that does [member guard]
+## damage a second or more: where a body's feet may not be, for [method GSBotNav.keep_off] of the sides it hurts.
+var guarded: Array[Dictionary] = []
 ## `{"index": int, "box": AABB}` per mover that opens by touch, at rest, in world space.
 var doors: Array[Dictionary] = []
 ## Teleport volumes that are disabled now: `{"node": volume node, "entity": int}`.
@@ -95,18 +98,24 @@ const SHOOT_REACH := 3.0
 ## Damage at or above which a hurt volume counts as a kill, and the metres a kill box is grown by.
 var lethal: float = 100.0
 var margin: float = 0.4
+## Damage a second from which a filtered hurt volume is listed in [member guarded]; INF lists none.
+var guard: float = INF
+## How tall a body is over its feet, for [member guarded].
+var body: float = 1.8
 
 
 ## Opt-in unlock hints from the map's own logic ([method apply_export]); empty until a game applies one.
 var unlock_doors: Array[Dictionary] = []
 
 
-## Reads [param world]'s teleports, kill volumes and touch doors. [param options]: `lethal`, `margin`, and `nav_export`
+## Reads [param world]'s teleports, kill volumes and touch doors. [param options]: `lethal`, `margin`, `guard`, `body`, and `nav_export`
 ## (GameSpice Map's `GSMapNavLinks.read(world)`, which [method apply_export] takes; a game that passes none is unchanged).
 static func read(world: Object, options: Dictionary = {}) -> GSBotLinks:
 	var links := GSBotLinks.new()
 	links.lethal = float(options.get("lethal", links.lethal))
 	links.margin = float(options.get("margin", links.margin))
+	links.guard = float(options.get("guard", links.guard))
+	links.body = float(options.get("body", links.body))
 	if world == null:
 		GSLog.debug(CHANNEL, "no world to read; bots get no teleports, kills or doors")
 		return links
@@ -539,7 +548,7 @@ func _join_platform(nav: GSBotNav, i: int) -> int:
 
 
 func describe() -> Dictionary:
-	return {"teleports": teleports.size(), "kills": kills.size(), "doors": doors.size(), "later": later.size(),
+	return {"teleports": teleports.size(), "kills": kills.size(), "guarded": guarded.size(), "doors": doors.size(), "later": later.size(),
 		"gadgets": gadgets.size(), "ladders": ladders.size(), "swings": swings.size(), "platforms": platforms.size(), "legs": platform_links.size(), "skipped": skipped.duplicate(), "joined": joined.duplicate()}
 
 
@@ -562,9 +571,14 @@ func _read_volume(node: Object, destinations: Dictionary) -> void:
 
 	if kind == "hurt":
 		var damage := float((volume.get("record") as Dictionary).get("damage", 0.0))
+		# A filter names one side (a base's own field); cut for everyone, it walls that side in.
+		var filter := str(volume.get("filter"))
+		var filtered := filter not in ["", "<null>"]
+		if filtered and damage >= guard and not _carried(node) and not _scores(volume):
+			for box in _boxes(volume):
+				guarded.append({"box": _feet(box), "node": node, "filter": filter})
 		if damage >= lethal and not _scores(volume):
-			# A filter names one side (a base's own field); cut for everyone, it walls that side in.
-			var left_out := "filtered" if str(volume.get("filter")) not in ["", "<null>"] else "carried" if _carried(node) else ""
+			var left_out := "filtered" if filtered else "carried" if _carried(node) else ""
 			if left_out != "":
 				_skip(left_out)
 				return
@@ -748,6 +762,12 @@ static func _boxes(volume: Object) -> Array[AABB]:
 	if out.is_empty():
 		out.append(volume.call("bounds"))
 	return out
+
+
+## Where a body's feet are when it touches [param box], grown by [member margin].
+func _feet(box: AABB) -> AABB:
+	var grown := _grown(box)
+	return AABB(grown.position - Vector3(0.0, body, 0.0), grown.size + Vector3(0.0, body, 0.0))
 
 
 func _grown(box: AABB) -> AABB:

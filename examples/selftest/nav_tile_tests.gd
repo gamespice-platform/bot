@@ -346,6 +346,8 @@ func _test_nav_settle() -> void:
 	_check(nav.is_ready() and waited < 2000, "the second release settles without the give-up's wait", "%d ms, %d frames" % [waited, frames])
 	_check(nav.rides().size() == 301 and nav._rides.all(func(r: Dictionary) -> bool: return (r["rid"] as RID).is_valid()),
 		"and both releases' rides are linked", "%d rides" % nav.rides().size())
+	_check(nav._routes == null or nav._route_search() != null, "and the native path search has them, so routes are its own again",
+		"links still to hand on: %s" % nav._links_changed)
 	started = Time.get_ticks_msec()
 	nav.clear_rides()
 	nav.clear_rides()

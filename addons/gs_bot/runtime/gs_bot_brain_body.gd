@@ -183,7 +183,7 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 	if not _body_ready(me, seen, world, p):
 		return T_SCRIPT
 	var looks := seen == null and _fetch_ready(me, world, p)
-	return _think_ask(me, seen, world, p, now, dt, out, looks, _walk_ready(world), _NO_ROW)
+	return _think_ask(me, seen, world, p, now, dt, out, looks, _walk_ready(world, me.team), _NO_ROW)
 
 
 ## [method _think_native] on a mind that has everything: [param looks] when it may look the floor over, [param ways] when

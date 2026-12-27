@@ -490,7 +490,7 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 		_route_goal = goal
 		_road_dirty = true
 		var t_route := Time.get_ticks_usec() if GSBotClock.on else 0
-		var detail: Dictionary = world.route_detail(me.position, goal) if world != null else NO_ROUTE  # perf-lint: allow untyped_array GSBotWorld.route_detail's public return is a bare Dictionary
+		var detail: Dictionary = world.route_detail_as(me.position, goal, me.team) if world != null else NO_ROUTE  # perf-lint: allow untyped_array GSBotWorld.route_detail's public return is a bare Dictionary
 		if t_route:
 			GSBotClock.add(_clock, GSBotClock.Q_ROUTE, t_route)
 		if detail.has("later"):

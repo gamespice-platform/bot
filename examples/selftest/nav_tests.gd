@@ -411,6 +411,12 @@ func _test_kill_avoidance() -> void:
 	_fake_volume(rail, "hurt", AABB(Vector3.ZERO, Vector3.ONE), {"damage": 1000.0})
 	rail.volumes.nodes[2].volume.filter = "red_only"
 	var riding := GSBotLinks.read(rail)
+	_check(riding.guarded.is_empty(), "a filtered hurt is not listed unless asked for")
+	var guards := GSBotLinks.read(rail, {"guard": 20.0, "body": 2.0}).guarded
+	var rest: AABB = rail.volumes.nodes[2].volume.bounds()
+	_check(guards.size() == 1 and guards[0]["filter"] == "red_only" and guards[0]["node"] == rail.volumes.nodes[2]
+		and (guards[0]["box"] as AABB).is_equal_approx(AABB(rest.position - Vector3(0.4, 2.0, 0.4), rest.size + Vector3(0.8, 2.0, 0.8))),
+		"guard: the filtered hurt, as the box its victims' feet stay out of", str(guards))
 	_check(riding.kills.size() == 1 and riding.skipped == {"carried": 1, "filtered": 1}, "a kill volume on a mover, or for one side, is left out", str(riding.describe()))
 
 	var plain := GSBotNav.new()

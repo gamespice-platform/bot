@@ -508,6 +508,13 @@ func route_detail(from: Vector3, to: Vector3) -> Dictionary:
 	return {"points": points, "rides": rides}  # perf-lint: allow alloc once per goal change; the brain keeps the route it is handed
 
 
+## [method route_detail] for a body of [param team], which a game answers with [method GSBotNav.route_as] where a map hurts one team only.
+## [code]"short": true[/code] says the way ends as near as that team may go. The brain asks this one.
+# hot-script: hook a game answers its map's routes here, once per goal change
+func route_detail_as(from: Vector3, to: Vector3, _team: int) -> Dictionary:  # perf-lint: allow untyped_array the brain keeps the answer
+	return route_detail(from, to)
+
+
 ## The ladder behind a ride id ([constant GSBotLinks.LADDER_ID] up): `{"box": AABB, "to": Vector3}`, or an empty dictionary. Assign [code]links.ladder_of[/code].
 var ladder_fn := Callable()
 

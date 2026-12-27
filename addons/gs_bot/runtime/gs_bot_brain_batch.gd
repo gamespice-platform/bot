@@ -104,7 +104,7 @@ func batch_row(me: GSBotContact, world: GSBotWorld, now: float, per_world: Packe
 	_batch_looks = _fetch_ready(me, world, p)
 	if world.objective != null and not _batch_looks and goal.due(now):
 		return false
-	_batch_ways = _walk_ready(world)
+	_batch_ways = _walk_ready(world, me.team)
 	_batch_picks = _batch_ways and goal.dest == Vector3.INF and _picks_ready(world, p)
 	var skip := not _batch_blind and _scan_waits(world)
 	if not _batch_blind and not skip:
