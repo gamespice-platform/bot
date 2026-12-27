@@ -325,6 +325,7 @@ func _test_nav_settle() -> void:
 	var nav := GSBotNav.new()
 	nav.settle_give_up_sec = 4.0
 	var baked := nav.bake(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [still])
+	nav._poly_grid_ready(nav.mesh.get_vertices()) # the native path search is made with the polygon list, on the first query
 	var rides := func(from: int, count: int) -> void:
 		nav.held = true
 		for k in count:
@@ -346,13 +347,47 @@ func _test_nav_settle() -> void:
 	_check(nav.is_ready() and waited < 2000, "the second release settles without the give-up's wait", "%d ms, %d frames" % [waited, frames])
 	_check(nav.rides().size() == 301 and nav._rides.all(func(r: Dictionary) -> bool: return (r["rid"] as RID).is_valid()),
 		"and both releases' rides are linked", "%d rides" % nav.rides().size())
-	_check(nav._routes == null or nav._route_search() != null, "and the native path search has them, so routes are its own again",
+	_check(nav._route_search() != null or not ClassDB.class_exists(GSBotNav.ROUTE_CLASS), "and the native path search has them, so routes are its own again",
 		"links still to hand on: %s" % nav._links_changed)
 	started = Time.get_ticks_msec()
 	nav.clear_rides()
 	nav.clear_rides()
 	_check(Time.get_ticks_msec() - started < 2000, "clearing rides twice (nothing left to unlink) never waits",
 		"%d ms" % (Time.get_ticks_msec() - started))
+	nav.clear()
+	root.queue_free()
+	_done()
+	await _test_nav_late_land()
+
+
+## An update whose map iteration is already past the one [code]release[/code] saw, with nothing left to build, still
+## hands the links to the native path search: it lands without the map's id moving in that sync.
+func _test_nav_late_land() -> void:
+	_section("walking: an update that landed before it was asked for still hands its links on")
+	var root := Node3D.new()
+	add_child(root)
+	var still := StaticBody3D.new()
+	root.add_child(still)
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(20.0, 0.2, 20.0)
+	shape.shape = box
+	still.add_child(shape)
+	await get_tree().physics_frame
+	var nav := GSBotNav.new()
+	var baked := nav.bake(root, {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [still])
+	nav._poly_grid_ready(nav.mesh.get_vertices())
+	nav.add_ride(Vector3(-5.0, 0.1, 0.0), Vector3(5.0, 0.1, 0.0), 1)
+	while not nav.settled():
+		await get_tree().process_frame
+	var id := NavigationServer3D.map_get_iteration_id(nav._map)
+	nav._settle_from = id - 1
+	nav._links_changed = true
+	nav._settling = true
+	_check(baked.ok and nav.settled() and NavigationServer3D.map_get_iteration_id(nav._map) == id,
+		"precondition: the update has landed and the map had nothing to build", "iteration %d" % id)
+	_check(nav._route_search() != null or not ClassDB.class_exists(GSBotNav.ROUTE_CLASS), "the native path search has the links and is in use",
+		"links still to hand on: %s" % nav._links_changed)
 	nav.clear()
 	root.queue_free()
 	_done()
