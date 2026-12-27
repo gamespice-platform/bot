@@ -85,3 +85,11 @@ static func pick(taken: Array, salt: int, pool: Array = [], prefix: String = "")
 				if not used.has(candidate):
 					return candidate
 	return prefix + "%s %d" % [String(pools[0][0]), salt]
+
+
+## [param count] different names at once, for a server that fills its bots in one go.
+static func batch(count: int) -> PackedStringArray:
+	var taken: Array = []
+	for i in count:
+		taken.append(pick(taken, i))
+	return PackedStringArray(taken)
