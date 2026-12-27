@@ -270,6 +270,7 @@ func _test_names() -> void:
 	_check(GSBotNames.pick([], 7) == GSBotNames.pick([], 7), "the same salt gives the same name")
 	_check(GSBotNames.pick([], 7, [], "[BOT] ").begins_with("[BOT] "), "a prefix when a game wants one")
 	_check(GSBotNames.pick(["Ann"], 3, ["Ann", "Bea"]) == "Bea", "a game's own pool")
+	_check(GSBotNames.POOL.has(GSBotNames.pick(["Ann"], 3, ["Ann"])), "a used-up theme falls back to the pool, not a number")
 	_done()
 
 
