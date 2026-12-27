@@ -341,9 +341,12 @@ func _test_drop_behind_wall() -> void:
 	var rim := Vector3(0.1, 1.2, 0.0)
 	var near_mesh := nav.closest(Vector3(1.0, 0.0, 0.0))
 	_check(baked.ok and Vector2(near_mesh.x - 1.0, near_mesh.z).length() < 0.6, "the mesh starts within 0.6 m of the column, behind the wall", str(near_mesh))
-	var landing := nav._drop_landing(rim, Vector3.RIGHT, 0.9, 24.0, [0.9])
+	var _islands := nav.islands()
+	var search := nav._edge_search()
+	var space := root.get_world_3d().direct_space_state
+	var landing: Vector3 = search.landing(space, nav.see_through, rim, Vector3.RIGHT, 0.9, 24.0, PackedFloat64Array([0.9]))
 	_check(landing == Vector3.INF, "so the drop finds no landing", str(landing))
-	_check(nav._buried(Vector3(1.175, 0.13, 0.0)) and not nav._buried(Vector3(-1.0, 0.0, 0.0)) and not nav._buried(Vector3(3.0, 0.0, 0.0)),
+	_check(search.buried(space, nav.see_through, Vector3(1.175, 0.13, 0.0)) and not search.buried(space, nav.see_through, Vector3(-1.0, 0.0, 0.0)) and not search.buried(space, nav.see_through, Vector3(3.0, 0.0, 0.0)),
 		"a point inside the wall is buried, one on either floor is not")
 	nav.clear()
 	root.queue_free()
