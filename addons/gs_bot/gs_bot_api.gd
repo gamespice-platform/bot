@@ -113,5 +113,6 @@ extends RefCounted
 # 96: GSBotThinkAll thinks through gs-sim's seats alone (GSSimBotSeats.think_due and GSSimBotMind.row_told); its think_all and think_rows tiers for older libraries are gone, and with them GSBotBrain.batch_mind; batch_row takes no offset or shots.
 # 97: with a gs_sim of API 200 (GSSimBotMind.set_wall, row_settle_into) the mind frees a stuck bot and finds walls to run along by itself; only a stranded bot is told (GSBotUnstick.APPLIED), and the mind writes the brain's fields back itself. GSBotWorld.wall_ahead and walkable_near are called from the mind; a game that overrides the unstick or the wall look keeps script.
 # 98: with a gs_sim of API 203 (GSSimNavRoute.way_from, joined) GSBotNav.route, route_as and joined are one call each, and the search goes past 4096 polygons by itself; an older library leaves them to the navigation server. A subclass that overrides closest, snap, joined, islands or island_at keeps the server too.
-const LEVEL := 98
+# 99: find_stitches gives a ride up a 48-unit crate (max_rise 0.95), and measures the floors themselves where the mesh rounded the rise over the limit.
+const LEVEL := 99
 const OLDEST := 1

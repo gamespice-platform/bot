@@ -98,13 +98,22 @@ func _test_stitches() -> void:
 		["wide gap", Vector3(13.0, 0.0, 0.0), false],
 		["tall rise", Vector3(11.0, 1.2, 0.0), false],
 		["low rise", Vector3(10.6, 0.5, 0.0), true],
+		["just too tall", Vector3(11.0, 1.0, 0.0), true],
 	]
+	# a 48-unit crate (0.914 m) the mesh rounds to 0.9 or 1.0, by where its foot lies: a ride up either way
+	for foot: float in [0.0, 0.03, 0.05, 0.08, -0.76]:
+		cases.append(["48-unit crate from %.2f" % foot, Vector3(11.0, foot + 0.9144, 0.0), true, foot])
 	for c: Array in cases:
-		var made := await _floors([Vector3.ZERO, c[1]], Vector3(10.0, 0.0, 10.0))
+		var foot: float = c[3] if c.size() > 3 else 0.0
+		var made := await _floors([Vector3(0.0, foot, 0.0), c[1]], Vector3(10.0, 0.0, 10.0))
 		var nav := GSBotNav.new()
 		var baked := nav.bake(made[0], {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [made[1]])
 		var count := nav.find_stitches(GSBotLinks.STITCH_ID)
+		if c.size() > 3:
+			_check(nav.joined(Vector3(0.0, foot, 0.0), c[1]), "stitch %s: the ride goes up" % c[0], "%d rides" % count)
 		_check(baked.ok and (count > 0) == c[2], "stitch %s: %s" % [c[0], "joined" if c[2] else "left apart"], str(count))
+		if c[0] == "just too tall":
+			_check(not nav.joined(Vector3.ZERO, c[1]), "stitch just too tall: a drop, no ride up", "%d rides" % count)
 		nav.clear()
 		made[0].queue_free()
 	_done()

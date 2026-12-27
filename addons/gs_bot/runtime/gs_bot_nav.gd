@@ -21,11 +21,11 @@ func find_hops(first_id: int, max_gap: float = 4.0, spacing: float = 1.5, limit:
 
 
 ## Joins neighbouring islands where their rims come within [param max_gap] metres sideways: the lower rim climbs at most [param max_rise] to the higher, the higher drops to the lower, and a chest-high ray between them is clear.
-## Defaults are a jump's reach: [param max_rise] 0.9 is what find_hops lands on, and the gap allowed shrinks linearly to half of [param max_gap] at that rise, since the apex is spent climbing. A wider or higher pair is left unlinked (a bot wedges at a rim it cannot cross). Rims closer than 0.5 m sideways drop at any height. One pair of edges per pair of islands (the closest of its eight nearest candidates that a ray sees across), at most [param limit] edges; returns how many. Hops only look off rims of one island at a time along one heading, so small islands beside a main one stayed apart.
+## Defaults are a jump's reach: [param max_rise] 0.95 clears a 48-unit crate (0.914 m), and the gap allowed shrinks linearly to half of [param max_gap] at that rise, since the apex is spent climbing. The mesh rounds floors to its cell height, so a pair it puts up to one cell over the limit is measured on the floors themselves. A wider or higher pair is left unlinked (a bot wedges at a rim it cannot cross). Rims closer than 0.5 m sideways drop at any height. One pair of edges per pair of islands (the closest of its eight nearest candidates that a ray sees across), at most [param limit] edges; returns how many. Hops only look off rims of one island at a time along one heading, so small islands beside a main one stayed apart.
 const STITCH_CANDIDATES := 8
 
 
-func find_stitches(first_id: int, max_gap: float = 3.0, max_rise: float = 0.9, limit: int = 600, cost: float = 3.0) -> int:
+func find_stitches(first_id: int, max_gap: float = 3.0, max_rise: float = 0.95, limit: int = 600, cost: float = 3.0) -> int:
 	var job := begin_edges(&"stitches", first_id, {"max_gap": max_gap, "max_rise": max_rise, "limit": limit, "cost": cost})
 	var _done := step_edges(job)
 	return int(job["added"])
@@ -67,7 +67,7 @@ func begin_edges(kind: StringName, first_id: int, options: Dictionary = {}) -> D
 			job["other_island"] = true
 		&"stitches":
 			job["max_gap"] = float(options.get("max_gap", 3.0))
-			job["max_rise"] = float(options.get("max_rise", 0.9))
+			job["max_rise"] = float(options.get("max_rise", 0.95))
 		_:
 			job["done"] = true
 	return job
@@ -270,6 +270,7 @@ func _step_stitches(job: Dictionary, until_usec: int) -> bool:
 func _stitch_links(best_of: Dictionary[Vector2i, PackedVector3Array], pairs: Array[Vector2i], space: PhysicsDirectSpaceState3D,
 		ray: PhysicsRayQueryParameters3D, from: int, added: int, first_id: int, limit: int, cost: float, max_rise: float, until_usec: int) -> Vector2i:
 	var chest := Vector3(0.0, 0.9, 0.0)
+	var rounded := max_rise + mesh.cell_height + 0.01
 	var n := from
 	while n < pairs.size():
 		var pair: Vector2i = pairs[n]
@@ -291,7 +292,18 @@ func _stitch_links(best_of: Dictionary[Vector2i, PackedVector3Array], pairs: Arr
 			var high := w if v.y <= w.y else v
 			add_ride(high, low, first_id + added, cost)
 			added += 1
-			if high.y - low.y <= max_rise:
+			var rise := high.y - low.y
+			if rise > max_rise and rise <= rounded and space != null:
+				# the solid floors' own heights, which the bake rounds to its cell height
+				ray.from = high + Vector3(0.0, 0.5, 0.0)
+				ray.to = high - Vector3(0.0, 0.5, 0.0)
+				var top := space.intersect_ray(ray)
+				ray.from = low + Vector3(0.0, 0.5, 0.0)
+				ray.to = low - Vector3(0.0, 0.5, 0.0)
+				var foot := space.intersect_ray(ray)
+				if not top.is_empty() and not foot.is_empty():
+					rise = (top["position"] as Vector3).y - (foot["position"] as Vector3).y
+			if rise <= max_rise:
 				add_ride(low, high, first_id + added, cost)
 				added += 1
 			if limit > 0 and added >= limit:
@@ -342,6 +354,8 @@ func _stitch_best(job: Dictionary, until_usec: int, max_gap: float, max_rise: fl
 	var best_at: Dictionary[Vector2i, PackedVector3Array] = job["best"]
 	var best_score: Dictionary[Vector2i, PackedFloat64Array] = job["best_score"]
 	var none := PackedInt32Array()
+	# a pair the mesh rounded up over the limit is measured in _stitch_links
+	var top_rise := max_rise + mesh.cell_height + 0.01
 	var i: int = job["i"]
 	while i < rim_at.size():
 		var v := rim_at[i]
@@ -357,7 +371,7 @@ func _stitch_best(job: Dictionary, until_usec: int, max_gap: float, max_rise: fl
 						continue
 					var flat := Vector2(v.x - w.x, v.z - w.z).length()
 					var dy := absf(v.y - w.y)
-					if flat > max_gap * (1.0 - 0.5 * minf(dy / max_rise, 1.0)) or dy > 24.0 or (dy > max_rise and flat > 0.5):
+					if flat > max_gap * (1.0 - 0.5 * minf(dy / max_rise, 1.0)) or dy > 24.0 or (dy > top_rise and flat > 0.5):
 						continue
 					var score := flat + dy
 					var pair := Vector2i(a, b)
