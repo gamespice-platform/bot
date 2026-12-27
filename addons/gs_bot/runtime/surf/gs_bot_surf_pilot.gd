@@ -5,7 +5,7 @@ extends "gs_bot_surf_pilot_cache.gd"
 ## state did, and looks a second and a half ahead before trusting that.
 ##
 ## The cache is every tick of every planned ride ([method nearest] finds the entry closest in
-## position plus velocity times [constant VELOCITY_SECONDS]); [member tracking] repairs a sparse
+## position plus velocity times a quarter of a second); [member tracking] repairs a sparse
 ## cache; the veto runs the policy [member horizon] ticks ahead and swaps in a surviving action;
 ## [member rolling] keeps that future instead of recomputing it. Numbers and reasoning:
 ## docs/surfing.md, "The pilot".
@@ -112,19 +112,9 @@ var _ran_event: int = 0
 func share_cache(other: GSBotSurfPilot) -> GSBotSurfPilot:
 	entries = other.entries
 	_ride_end = other._ride_end
-	_grid = other._grid
-	_coarse = other._coarse
-	_near = other._near
-	_rings = other._rings
-	_shells = other._shells
-	_sparse = other._sparse
 	reference_yaw = other.reference_yaw
-	_index = other._index if _native_lookup() else null
+	_index = other._index
 	return self
-
-
-func _stock_script() -> Script:
-	return GSBotSurfPilot
 
 
 ## Whether the ridden state has [code]is_grounded[/code]: -1 until asked, again after [method reset].
@@ -541,7 +531,7 @@ func _track(state: Variant) -> int:
 			return a
 		if event != 0:
 			continue
-		var d := _distance(target, s.position, s.velocity)
+		var d: float = _index.distance_squared(target, s.position, s.velocity)
 		if d < best_d:
 			best_d = d
 			best = a
@@ -564,21 +554,12 @@ func _follow(state: Variant) -> int:
 	var position: Vector3 = state.position
 	var velocity: Vector3 = state.velocity
 	var anywhere := nearest(state)
-	if anywhere < 0 or _following < 0 or _following >= size():
+	if anywhere < 0 or _index == null or _following < 0 or _following >= size():
 		_following = anywhere
 		return anywhere
-	var best := -1
-	var best_d := INF
 	var end := mini(_ride_end[_following], _following + FOLLOW_WINDOW)
-	for i in range(_following, end):
-		var d := _distance(i, position, velocity)
-		if d < best_d:
-			best_d = d
-			best = i
-	if best < 0 or best_d > SWITCH_RATIO * _distance(anywhere, position, velocity) + SWITCH_SLACK:
-		best = anywhere
-	_following = best
-	return best
+	_following = _index.follow(_following, end, anywhere, position, velocity, SWITCH_RATIO, SWITCH_SLACK)
+	return _following
 
 
 func describe() -> Dictionary:

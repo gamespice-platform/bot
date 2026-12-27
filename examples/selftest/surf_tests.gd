@@ -127,14 +127,22 @@ func _surf_lookup(pilot: GSBotSurfPilot) -> void:
 			var best := -1
 			var best_d := INF
 			for i in range(pilot.size()):
-				var d := pilot._distance(i, probe.position, probe.velocity)
+				var d: float = pilot._index.distance_squared(i, probe.position, probe.velocity)
 				if d < best_d:
 					best_d = d
 					best = i
 			var got := pilot.nearest(probe)
-			if got == best or is_equal_approx(pilot._distance(got, probe.position, probe.velocity), best_d):
+			if got == best or is_equal_approx(pilot._index.distance_squared(got, probe.position, probe.velocity), best_d):
 				agree += 1
 	_check(agree == asked, "the cache's lookup finds the entry a scan of every entry finds", "%d of %d" % [agree, asked])
+
+
+## Metres from [param position] to the nearest remembered place.
+func _surf_gap(pilot: GSBotSurfPilot, position: Vector3) -> float:
+	var gap := INF
+	for o in range(0, pilot.entries.size(), GSBotSurfPilot.STRIDE):
+		gap = minf(gap, position.distance_to(Vector3(pilot.entries[o], pilot.entries[o + 1], pilot.entries[o + 2])))
+	return gap
 
 
 func _surf_far(pilot: GSBotSurfPilot) -> void:
@@ -147,15 +155,15 @@ func _surf_far(pilot: GSBotSurfPilot) -> void:
 		for s: ToyState in _toy_starts(10, 6):
 			var probe := s.duplicate_state()
 			probe.position += offset
-			if pilot._near.has(pilot._cell(probe.position)):
+			if _surf_gap(pilot, probe.position) < 2.5:
 				continue
 			far_asked += 1
 			var best_d := INF
 			for i in range(pilot.size()):
-				best_d = minf(best_d, pilot._distance(i, probe.position, probe.velocity))
+				best_d = minf(best_d, pilot._index.distance_squared(i, probe.position, probe.velocity))
 			var got := pilot.nearest(probe)
 			var slack := 0.0 if offset.length() < 20.0 else 20.0
-			if got >= 0 and sqrt(pilot._distance(got, probe.position, probe.velocity)) <= sqrt(best_d) + slack + 0.001:
+			if got >= 0 and sqrt(pilot._index.distance_squared(got, probe.position, probe.velocity)) <= sqrt(best_d) + slack + 0.001:
 				far_ok += 1
 	_check(far_ok == far_asked, "a state off every ride finds the nearest entry from the coarse grid, a near one from the sparse sample", "%d of %d" % [far_ok, far_asked])
 	_check(far_asked >= 5, "and enough of the probes were far", "%d" % far_asked)
