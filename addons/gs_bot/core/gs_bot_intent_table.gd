@@ -2,7 +2,7 @@ class_name GSBotIntentTable
 extends RefCounted
 
 ## The brains' answers of one tick as packed columns, one row per bot in the order handed in (docs/native-bot-brain.md, step 3).
-## [method pack] copies [GSBotIntent]s in; [method finish] makes the command columns a game copies into its commands ([member cmd_move], [member move_buttons], [member fire_buttons]), natively ([code]GSSimBotFinish.write[/code], when [member native_enabled]) or in script, to the bit the same.
+## [method pack] copies [GSBotIntent]s in; [method finish] makes the command columns a game copies into its commands ([member cmd_move], [member move_buttons], [member fire_buttons]), in GameSpice Sim ([code]GSSimBotFinish.write[/code]).
 ## The button maps are the game's: per intent bit, the command bit it sets, so this addon names no command class.
 
 # No log channel: a record.
@@ -21,10 +21,6 @@ const BITS := 8
 
 ## gs-sim's finish, reached by name.
 const NATIVE_CLASS := &"GSSimBotFinish"
-## Off: [method finish] runs in script (a game's cvar, Fatal Contact's [code]bot_native_think[/code]).
-static var native_enabled := true
-## 1 when the library has the finish, 0 not, -1 not asked yet.
-static var _native_known := -1
 
 ## Names [member state] indexes, handed once; a state not in it is added on first sight.
 var state_names: Array[StringName] = []
@@ -42,13 +38,6 @@ var state := PackedInt32Array()
 var cmd_move := PackedVector2Array()
 var move_buttons := PackedInt32Array()
 var fire_buttons := PackedInt32Array()
-
-
-## Whether [method finish] can run natively in this build.
-static func native_available() -> bool:
-	if _native_known < 0:
-		_native_known = 1 if ClassDB.class_exists(NATIVE_CLASS) and ClassDB.class_has_method(NATIVE_CLASS, &"write") else 0
-	return _native_known == 1
 
 
 ## [param intent]'s bits.
@@ -130,32 +119,14 @@ func state_of(name: StringName) -> int:
 
 ## The command columns of every row: [member cmd_move] is [code]move.limit_length(1.0)[/code], [member move_buttons] and
 ## [member fire_buttons] the OR of [param move_map] and [param fire_map] ([constant BITS] entries each, the command bit
-## for FIRE, CROUCH, ... STRANDED; 0 for none) over the row's set bits. Natively when it can; [param native] false forces script.
-func finish(move_map: PackedInt32Array, fire_map: PackedInt32Array, native := true) -> void:
-	if native and native_enabled and native_available():
-		var out: Array = ClassDB.class_call_static(NATIVE_CLASS, &"write", move, buttons, move_map, fire_map)
-		if out.size() == 3:
-			cmd_move = out[0]
-			move_buttons = out[1]
-			fire_buttons = out[2]
-			return
-	var n := move.size()
-	cmd_move.resize(n)
-	move_buttons.resize(n)
-	fire_buttons.resize(n)
-	for i in n:
-		cmd_move[i] = move[i].limit_length(1.0)
-		var b := buttons[i]
-		var mb := 0
-		var fb := 0
-		for k in BITS:
-			if b & (1 << k):
-				mb |= move_map[k]
-				fb |= fire_map[k]
-		move_buttons[i] = mb
-		fire_buttons[i] = fb
+## for FIRE, CROUCH, ... STRANDED; 0 for none) over the row's set bits.
+func finish(move_map: PackedInt32Array, fire_map: PackedInt32Array) -> void:
+	var out: Array = ClassDB.class_call_static(NATIVE_CLASS, &"write", move, buttons, move_map, fire_map)
+	cmd_move = out[0]
+	move_buttons = out[1]
+	fire_buttons = out[2]
 
 
-## Hash of every column, the intent's and the command's: a native finish digests as the script one.
+## Hash of every column, the intent's and the command's: two finishes of the same intents digest alike.
 func digest() -> int:
 	return hash(var_to_bytes([yaw, pitch, move, buttons, ride, target_id, state, cmd_move, move_buttons, fire_buttons]))

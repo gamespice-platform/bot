@@ -3,7 +3,7 @@ extends RefCounted
 
 ## Think-rate tiers for a crowd of bots: which bots run their brain every tick and which every few ticks. A bot a person can see, is fighting, or is near runs every tick, so the aim a person meets is the full one. The rest (bots fighting bots out of sight, bots roaming) think every [member near_every] ticks within [member far_range] of a person and every [member far_every] beyond, up to the beat [method until_beat] gives, so the thinkers spread over the ticks. Plain data in, a period out: the game's loop and a native brain share it.
 ## What a thinned bot skips is its brain, never its body: the game moves it every tick on the commands of its last think (held buttons, the view carried towards where it last looked), so its walk, its hitboxes and lag compensation are the same at any period. A bot a person was just hurt by, or that turns on a person, is full rate on its next think. Body tiers (API 22; on by default above [member body_above] players since API 23) go one step further for the bots nobody can meet: [method body_period] is how many ticks apart the game may run the motor of a bot that is near or far by the rules above (not seen, not fighting a person, not close or nearest), the game making the ticks up in one longer motor tick. Such a bot walks in steps and its hitboxes jump, which no person sees; anything the game cannot carry over (a jump, a push, the air) is its call.
-## Native (API 27): where GameSpice Sim's library is loaded (class [code]GSSimThinkTier[/code]), [method begin], [method period], [method body_period] and [method schedule] run there, with the same answers and counts (GameSpice Sim's selftest compares the two); [member native] false, or no library (the web build), keeps this script. [method schedule] is one think's [method period], [method until_beat] and [method body_period] from one look at the people.
+## The answers come from GameSpice Sim ([code]GSSimThinkTier[/code]); this class holds the settings, which [method begin] hands over. [method schedule] is one think's [method period], [method until_beat] and [method body_period] from one look at the people.
 
 ## Players above which tiers apply; at or below it every bot thinks every tick. Negative: never.
 var above: int = 16
@@ -28,8 +28,7 @@ var idle_view_every: int = 2
 ## it, 1 is the periods as set. Full-rate bots stay full rate, and no period passes [member max_period].
 var load_scale: float = 1.0
 ## The longest period [member load_scale] may stretch a tier to: a bot that sits out more ticks than this cannot steer. 0 = no limit.
-## [constant DEFAULT_MAX_PERIOD] by default. The native tier (GameSpice Sim) takes it too; a GameSpice Sim library from before API 30 holds 8 and
-## runs the GDScript tier for any other value. A negative value is refused (error) and the GDScript tier answers.
+## [constant DEFAULT_MAX_PERIOD] by default. A negative value is an error and counts as 0.
 var max_period: int = DEFAULT_MAX_PERIOD
 const DEFAULT_MAX_PERIOD := 8
 ## Kept for callers that read the old constant.
@@ -51,28 +50,16 @@ var body_far_every: int = 4
 var body_above: int = 24
 
 var _view_cos: float = cos(deg_to_rad(60.0))
-var _eyes := PackedVector3Array()
-var _looks := PackedVector3Array()
-var _pinned: Dictionary[int, bool] = {}
 var _on: bool = false
-var _body_on: bool = false
 ## Answers of [method period] since the tier was made, by reason, for a profile: off, engaged, pinned, close, view,
 ## idle_view, engaged_far, near, far.
 var counts: Dictionary = {}
 ## Answers of [method body_period] above 1, by reason (near, far).
 var body_counts: Dictionary = {}
-## The reason and the nearest person's squared distance of the last [method _classify].
-var _reason: StringName = &"off"
-var _best_sq: float = INF
-var _seen: bool = false
-## Whether [method begin] hands the tick to GameSpice Sim's [code]GSSimThinkTier[/code] when the library is loaded.
-var native: bool = true
 ## The native tier, when the library is loaded; [member _use] when the last [method begin] gave it the tick.
 var _native: Object = null
-var _use: bool = false
 var _native_pinned: int = 0
-## Whether the native tier knows max_period (older builds do not); asked once in _init, not every begin.
-var _native_caps := false
+var _people: int = 0
 ## [method begin]'s settings for the native tier, written in place each tick (a fresh array per begin otherwise).
 var _config := PackedFloat64Array()
 var _warned := false
@@ -80,15 +67,11 @@ const _REASONS: Array[StringName] = [&"off", &"engaged", &"pinned", &"close", &"
 
 
 func _init() -> void:
+	_config.resize(16)
 	if ClassDB.class_exists(&"GSSimThinkTier"):
 		_native = ClassDB.instantiate(&"GSSimThinkTier")
-		_native_caps = _native != null and _native.has_method(&"max_period")
-		_config.resize(16)
-
-
-## Whether the native tier answers this tick.
-func is_native() -> bool:
-	return _use
+	else:
+		push_error("GSBotThinkTier needs GameSpice Sim's library")
 
 
 ## Whether tiers apply to a game of [param players] players.
@@ -100,56 +83,29 @@ func applies(players: int) -> bool:
 ## (parallel) for the nearest-bots rule. [param players] is everyone in the game, for [method applies].
 func begin(players: int, eyes: PackedVector3Array, looks: PackedVector3Array, bot_ids: PackedInt32Array, bot_positions: PackedVector3Array) -> void:
 	_on = applies(players)
-	_body_on = _on and body_above >= 0 and players > body_above
-	_eyes = eyes
-	_looks = looks
-	_pinned.clear()
+	_people = eyes.size()
 	_flush()
 	if max_period < 0 and not _warned:
 		_warned = true
 		push_error("GSBotThinkTier.max_period %d is negative (0 is unlimited); the periods are held to nothing" % max_period)  # perf-lint: allow string_build once per tier, behind _warned
-	_use = native and _native != null and (max_period == DEFAULT_MAX_PERIOD or _native_caps)
-	if _use:
-		_config[0] = above
-		_config[1] = near_every
-		_config[2] = far_every
-		_config[3] = far_range
-		_config[4] = close_range
-		_config[5] = nearest
-		_config[6] = engaged_far_every
-		_config[7] = engaged_range
-		_config[8] = idle_view_every
-		_config[9] = load_scale
-		_config[10] = view_range
-		_config[11] = _view_cos
-		_config[12] = body_near_every
-		_config[13] = body_far_every
-		_config[14] = body_above
-		_config[15] = max_period
-		_use = _native.configure(_config) != false
-	if _use:
-		_native_pinned = _native.begin(players, eyes, looks, bot_ids, bot_positions)
-		return
-	if not _on or nearest <= 0:
-		return
-	var k := mini(nearest, bot_ids.size())
-	for e in eyes.size():
-		var best_d := PackedFloat32Array()
-		var best_i := PackedInt32Array()
-		for i in bot_ids.size():
-			var d := bot_positions[i].distance_squared_to(eyes[e])
-			if best_d.size() == k and d >= best_d[k - 1]:
-				continue
-			var at := best_d.size()
-			while at > 0 and best_d[at - 1] > d:
-				at -= 1
-			best_d.insert(at, d)
-			best_i.insert(at, i)
-			if best_d.size() > k:
-				best_d.resize(k)
-				best_i.resize(k)
-		for i in best_i:
-			_pinned[bot_ids[i]] = true
+	_config[0] = above
+	_config[1] = near_every
+	_config[2] = far_every
+	_config[3] = far_range
+	_config[4] = close_range
+	_config[5] = nearest
+	_config[6] = engaged_far_every
+	_config[7] = engaged_range
+	_config[8] = idle_view_every
+	_config[9] = load_scale
+	_config[10] = view_range
+	_config[11] = _view_cos
+	_config[12] = body_near_every
+	_config[13] = body_far_every
+	_config[14] = body_above
+	_config[15] = maxi(max_period, 0)
+	_native.configure(_config)
+	_native_pinned = _native.begin(players, eyes, looks, bot_ids, bot_positions)
 
 
 ## Whether the last [method begin] turned tiers on.
@@ -161,124 +117,20 @@ func is_on() -> bool:
 ## word that it fights a person or was just hurt by one; [param idle] that it has no target at all, or is dead (a bot
 ## fighting another bot is neither). Engaged wins over idle.
 func period(id: int, position: Vector3, engaged: bool, idle: bool = false) -> int:
-	if _use:
-		return _native.period(id, position, engaged, idle)
-	_classify(id, position, engaged, idle)
-	return _period_of_reason()
+	return _native.period(id, position, engaged, idle)
 
 
 ## One think's schedule for bot [param id] (as [method period]): x is [method until_beat] from [param tick] with
 ## [param seed] at the larger of its period and [param floor_every]; y is its [method body_period] when it then coasts (x above 1
 ## and [param coastable], the game's word that it may), else 1. Counted as those calls would be, from one classification.
 func schedule(id: int, position: Vector3, engaged: bool, idle: bool, tick: int, seed: int, floor_every: int, coastable: bool) -> Vector2i:
-	if _use:
-		return _native.schedule(id, position, engaged, idle, tick, seed, floor_every, coastable)
-	_classify(id, position, engaged, idle)
-	var every := until_beat(tick, seed, maxi(_period_of_reason(), floor_every))
-	var body := 1
-	if every > 1 and coastable and _body_on and maxi(body_near_every, body_far_every) > 1:
-		body = _body_of_reason()
-	return Vector2i(every, body)
-
-
-## [method period] of the last [method _classify], counted.
-func _period_of_reason() -> int:
-	var every := 1
-	match _reason:
-		&"idle_view":
-			# Never slower than the same bot out of sight.
-			every = mini(idle_view_every, _unseen_every())
-		&"engaged_far":
-			every = _scaled(engaged_far_every)
-		&"near", &"far":
-			every = _unseen_every()
-	return _count(_reason, every)
+	return _native.schedule(id, position, engaged, idle, tick, seed, floor_every, coastable)
 
 
 ## Ticks between motor ticks for the same bot as [method period] (1 = every tick): above 1 only for a bot near or far,
 ## at [member body_near_every] or [member body_far_every]. Counted in [member body_counts], not [member counts].
 func body_period(id: int, position: Vector3, engaged: bool, idle: bool = false) -> int:
-	if _use:
-		return _native.body_period(id, position, engaged, idle)
-	if not _body_on or maxi(body_near_every, body_far_every) <= 1:
-		return 1
-	_classify(id, position, engaged, idle)
-	return _body_of_reason()
-
-
-## [method body_period] of the last [method _classify], counted above 1.
-func _body_of_reason() -> int:
-	var every := 1
-	if _reason == &"near":
-		every = _capped(body_near_every)
-	elif _reason == &"far":
-		every = _capped(body_far_every)
-	if every > 1:
-		body_counts[_reason] = int(body_counts.get(_reason, 0)) + 1
-	return every
-
-
-## Sets [member _reason] (and [member _best_sq]) for [method period] and [method body_period].
-func _classify(id: int, position: Vector3, engaged: bool, idle: bool) -> void:
-	_best_sq = INF
-	_seen = false
-	if not _on:
-		_reason = &"off"
-		return
-	if engaged and engaged_far_every <= 1:
-		_reason = &"engaged"
-		return
-	if _pinned.has(id):
-		_reason = &"pinned"
-		return
-	var close_sq := close_range * close_range
-	var view_sq := view_range * view_range
-	var reach := maxf(engaged_range, close_range)
-	var engaged_sq := reach * reach
-	for e in _eyes.size():
-		var to := position - _eyes[e]
-		var d_sq := to.length_squared()
-		if d_sq < close_sq:
-			_reason = &"close"
-			return
-		if engaged and d_sq < engaged_sq:
-			_reason = &"engaged"
-			return
-		if d_sq < view_sq and to.dot(_looks[e]) >= _view_cos * sqrt(d_sq):
-			if engaged or not idle or idle_view_every <= 1:
-				_reason = &"view"
-				return
-			_seen = true
-		_best_sq = minf(_best_sq, d_sq)
-	if _seen:
-		_reason = &"idle_view"
-	elif engaged:
-		_reason = &"engaged_far"
-	else:
-		_reason = &"near" if _best_sq < far_range * far_range else &"far"
-
-
-## The think period of an unseen bot at [member _best_sq].
-func _unseen_every() -> int:
-	return _scaled(near_every) if _best_sq < far_range * far_range else _scaled(far_every)
-
-
-## [param every] stretched by [member load_scale]; 1 stays 1.
-func _scaled(every: int) -> int:
-	if every <= 1:
-		return 1
-	var stretched := maxi(ceili(float(every) * maxf(load_scale, 1.0) - 0.001), 1)
-	return stretched if max_period <= 0 else mini(stretched, maxi(max_period, every))
-
-
-## [param every] held to [member max_period] (0: not held), never below 1.
-func _capped(every: int) -> int:
-	return maxi(every, 1) if max_period <= 0 else clampi(every, 1, max_period)
-
-
-func _count(reason: StringName, every: int) -> int:
-	counts[reason] = int(counts.get(reason, 0)) + 1
-	return every
+	return _native.body_period(id, position, engaged, idle)
 
 
 ## Ticks from a think at [param tick] to the next beat of a bot with [param seed] at period [param every] (1..every):
@@ -304,6 +156,6 @@ func _flush() -> void:
 
 func describe() -> Dictionary:
 	_flush()
-	return {"native": _use, "above": above, "near_every": near_every, "far_every": far_every, "far_range": far_range,
+	return {"above": above, "near_every": near_every, "far_every": far_every, "far_range": far_range,
 		"close_range": close_range, "engaged_far_every": engaged_far_every, "engaged_range": engaged_range, "idle_view_every": idle_view_every, "load_scale": load_scale, "nearest": nearest, "view_range": view_range,
-		"view_half_angle": view_half_angle, "body_near_every": body_near_every, "body_far_every": body_far_every, "body_counts": body_counts, "on": _on, "people": _eyes.size(), "pinned": _native_pinned if _use else _pinned.size(), "counts": counts}
+		"view_half_angle": view_half_angle, "body_near_every": body_near_every, "body_far_every": body_far_every, "body_counts": body_counts, "on": _on, "people": _people, "pinned": _native_pinned, "counts": counts}

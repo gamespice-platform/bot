@@ -43,13 +43,15 @@ var _look_next: float = -INF
 var clock: GSBotClock = null
 ## 1 when this is GSBotPickup itself (a subclass may override [method gain], which the native choice cannot see); -1 unknown.
 var _plain := -1
-# The GSSimBotMind that keeps the errand now, null while script does; and who it asks for, during a native think.
+# The GSSimBotMind that keeps the errand now, null between thinks of its own; and who it asks for, during a native think.
 var _held: Object = null:
 	set(value):
 		if value != _held:
 			_held = value
 			if row_seat != null:
 				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+## The mind that chooses for a caller that hands none to [method step].
+var _own: Object = null
 var _me: GSBotContact = null
 # Weak: the world holds each brain, which holds this; a strong one is a cycle that frees neither.
 var _world: WeakRef = null
@@ -58,7 +60,7 @@ var _plan: Dictionary = {"position": Vector3.ZERO, "use": false}  # perf-lint: a
 
 
 ## The plan this tick: [code]{position, use}[/code], or empty when the bot has nothing to fetch. [param quiet] false (a fight, a sound, a hit) cancels it.
-## [param mind] a GSSimBotMind with [code]pickup_choose[/code]: the choice is made natively over [method GSBotWorld.drop_table] (same drop to the bit); null, or no table this tick, in script.
+## The choice is GSSimBotMind's over [method GSBotWorld.drop_table], [param mind] or one of its own; only a subclass's [method gain] is asked drop by drop.
 func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quiet: bool, mind: Object = null) -> Dictionary:
 	_take()
 	if now - _last > STALE:
@@ -68,7 +70,7 @@ func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quie
 		cancel()
 		return NONE
 	var t_drops := Time.get_ticks_usec() if GSBotClock.on else 0
-	var table: GSBotWorld.DropTable = world.drop_table() if mind != null and plain() else null
+	var table: GSBotWorld.DropTable = world.drop_table() if plain() else null
 	var drops := world.drops() if table == null else _NO_DROPS
 	if t_drops:
 		GSBotClock.add(clock, GSBotClock.Q_DROPS, t_drops)
@@ -89,18 +91,20 @@ func step(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, quie
 			if now < _look_next:
 				return NONE
 			_look_next = now + p.replan_every
-		var i := _choose_native(me, world, p, table, now, mind) if table != null else -2
-		if i == -2:
-			if table != null:
-				drops = world.drops()
+		if table == null:
 			var d := _choose(me, world, p, drops, now)
 			if d.is_empty():
 				return NONE
 			_goal = int(d["id"])
 			at = d["position"]
-		elif i < 0:
-			return NONE
 		else:
+			if mind == null:
+				if _own == null:
+					_own = ClassDB.instantiate(&"GSSimBotMind")
+				mind = _own
+			var i := _choose_native(me, world, p, table, now, mind)
+			if i < 0:
+				return NONE
 			_goal = table.ids[i]
 			at = table.at[i]
 		_noticed_at = now
@@ -229,6 +233,7 @@ func _drop(now: float) -> Dictionary:
 	return NONE
 
 
+## The best drop for a subclass with its own [method gain].
 func _choose(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, drops: Array, now: float) -> Dictionary:
 	var best := NONE  # read-only empty answer; [method step] only reads it
 	var best_score := -INF
@@ -256,9 +261,8 @@ func _choose(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, drops: Array,
 	return best
 
 
-## [method _choose] in one native call (GSSimBotMind.pickup_choose) over [param table]: the row chosen, -1 none, -2 the mind
-## refused (the script then chooses). The loadout's dictionary slots and the skipped drops go packed; sight is
-## [method GSBotWorld.sight_callable], asked for the drops and in the order the script asks.
+## The best drop of [param table] by GSSimBotMind.pickup_choose: its row, below 0 for none. The loadout's dictionary slots and the skipped drops go packed; sight is
+## [method GSBotWorld.sight_callable], asked only for a drop that would win.
 func _choose_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, table: GSBotWorld.DropTable, now: float, mind: Object) -> int:
 	var skip_ids := PackedInt64Array()
 	var skip_until := PackedFloat64Array()

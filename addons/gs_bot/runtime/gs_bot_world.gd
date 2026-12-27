@@ -61,28 +61,22 @@ var sounds: Array[Dictionary] = []
 var _seq: int = 0
 ## [member sounds] packed for the native hearing (GSSimBotMind.hear), row for row: seq, source, x, y, z,
 ## loudness, at ([constant SOUND_STRIDE] each). [method emit_sound] and the pruning keep it; [method sound_rows]
-## hands it out only while it still matches [member sounds] (a list written by hand is heard in script).
+## hands it out only while it still matches [member sounds] (a list written by hand is packed anew).
 var _sound_rows := PackedFloat64Array()
 const SOUND_STRIDE := 7
 
 
 ## Bumped by the game whenever [method contacts] holds a new tick's bodies (the tick number serves);
 ## the bodies must not change until the next bump, since the native scan packs them once per value.
-## At -1, the default, the sight scan stays in script: see [method senses].
+## At -1, the default, every ask packs the bodies anew: see [method senses].
 var contacts_version: int = -1
 
-## The native sight scan's class (GameSpice Sim). Absent, every bot scans in script, as before.
+## The sight scan's class (GameSpice Sim).
 const SENSES_CLASS := &"GSSimBotSenses"
 
-## Whether the native sight scan is used when present; a suite turns it off to compare.
-static var native_enabled: bool = true
 
-static var _native_known: int = -1
-## Bits of the native scan's optional loads this library has (1 load_eyes, 2 load_positions); -1 not asked yet.
-static var _loads_known: int = -1
 var _senses: Object = null
 var _senses_version: int = -2
-var _grid_set := false
 var _sensed: Array = []
 ## The contact table a game handed for one [member contacts_version] ([method set_rows]); -2 none.
 var _handed_version: int = -2
@@ -104,13 +98,7 @@ var _own_eyes := PackedVector3Array()
 var _own_positions := PackedVector3Array()
 const _NO_SENSED: Array = []  # perf-lint: allow untyped_array read-only empty list, dropped in for a handed one
 
-## Whether [method senses] takes the table a game handed through [method set_rows] (cvar `bot_native_think`
-## in a game, 1 by default); off, it packs the contacts itself as before. A suite turns it off to compare.
-static var rows_enabled: bool = true
 
-## Whether [method table] answers with the table a game handed through [method set_table] (cvar `bot_contact_table` in a game,
-## 1 by default); off, the brain and the sight scan read [method contacts] as before. A suite turns it off to compare.
-static var table_enabled: bool = true
 
 ## The bodies of one [member contacts_version] as packed columns ([method set_table]), or null.
 var contact_table: GSBotContactTable = null
@@ -125,9 +113,9 @@ func set_table(table: GSBotContactTable) -> void:
 	contact_table = table
 
 
-## The table handed for this [member contacts_version], or null (none, an older one, or [member table_enabled] off).
+## The table handed for this [member contacts_version], or null (none, or an older one).
 func table() -> GSBotContactTable:
-	if table_enabled and contact_table != null and contact_table.version == contacts_version:
+	if contact_table != null and contact_table.version == contacts_version:
 		return contact_table
 	return null
 
@@ -185,32 +173,22 @@ func contacts() -> Array:
 	return contacts_fn.call() if contacts_fn.is_valid() else []  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
-## Whether GameSpice Sim's native sight scan is loaded (never on the web, where no extension is).
-static func native_available() -> bool:
-	if _native_known < 0:
-		_native_known = 1 if ClassDB.class_exists(SENSES_CLASS) else 0
-	return native_enabled and _native_known == 1
-
-
-## The native sight scan over [param all] packed once for this [member contacts_version], or null (no extension, the game does not bump the version, or a worker thread).
-## The scan keeps its last answer, so a brain on a worker reads the handle [method GSBotBrain.par_ready] took on the main thread, or scans in script; [method sensed] maps its indices back.
+## The native sight scan over [param all] packed once for this [member contacts_version] (at each call while the game does not bump it), or null on a worker thread.
+## The scan keeps its last answer, so a brain on a worker reads the handle [method GSBotBrain.par_ready] took on the main thread; [method sensed] maps its indices back.
 func senses(all: Array) -> Object:
-	if contacts_version < 0 or not native_available() or OS.get_thread_caller_id() != OS.get_main_thread_id():
+	if OS.get_thread_caller_id() != OS.get_main_thread_id():
 		return null
 	if _senses == null:
 		_senses = ClassDB.instantiate(SENSES_CLASS)
-	if _senses_version != contacts_version:
+	if contacts_version < 0 or _senses_version != contacts_version:
 		_senses_version = contacts_version
-		if sight_grid > 0.0 or _grid_set:
-			_grid_set = _senses.has_method(&"set_grid_cell")  # perf-lint: allow dynamic_call once per contacts_version; an older GameSpice Sim lacks it
-			if _grid_set:
-				_senses.call(&"set_grid_cell", sight_grid)  # perf-lint: allow dynamic_call once per contacts_version; named so an older GameSpice Sim parses
+		_senses.set_grid_cell(sight_grid)
 		var t := table()
 		if t != null:
 			_load_table(t)
 		else:
 			_sensed_table = null
-			if rows_enabled and _handed_version == contacts_version:
+			if contacts_version >= 0 and _handed_version == contacts_version:
 				_load_columns(_handed_sensed, _handed_ids, _handed_points, _handed_teams, _handed_alive, _handed_eyes,
 						_handed_positions)
 			else:
@@ -235,24 +213,18 @@ func sensed_at(i: int) -> GSBotContact:
 func _load_table(t: GSBotContactTable) -> void:
 	_sensed_table = t
 	_sensed = _NO_SENSED
-	_senses.call(&"load_contacts", t.ids, t.points, t.teams, t.alive)
-	if _senses.has_method(&"load_eyes"):
-		_senses.call(&"load_eyes", t.eyes)
-	if _senses.has_method(&"load_positions"):
-		_senses.call(&"load_positions", t.positions)
+	_senses.load_contacts(t.ids, t.points, t.teams, t.alive)
+	_senses.load_eyes(t.eyes)
+	_senses.load_positions(t.positions)
 
 
 ## Loads [method set_rows]'s columns into the native scan.
 func _load_columns(sensed: Array, ids: PackedInt64Array, points: PackedVector3Array, teams: PackedInt32Array,  # perf-lint: allow untyped_array the game's contact list as handed
 		alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
 	_sensed = sensed
-	_senses.call(&"load_contacts", ids, points, teams, alive)
-	if _loads_known < 0:
-		_loads_known = (1 if _senses.has_method(&"load_eyes") else 0) | (2 if _senses.has_method(&"load_positions") else 0)
-	if _loads_known & 1:
-		_senses.call(&"load_eyes", eyes)
-	if _loads_known & 2:
-		_senses.call(&"load_positions", positions)
+	_senses.load_contacts(ids, points, teams, alive)
+	_senses.load_eyes(eyes)
+	_senses.load_positions(positions)
 
 
 ## Sight LOD: a body farther than this (m) that was not seen keeps that answer for
@@ -273,57 +245,17 @@ var sight_far_reuse: float = 0.15:
 ## A game raises it with the player count so sight rays per tick stay flat instead of growing as n squared.
 var scan_every: int = 1
 
-## Pair sight: whether a bot sees a body is one ray between their eyes, from the lower id's eye to the higher's, so A seeing B and B seeing A is one question answered once per tick (natively in the pair cache, in script here). Off, a bot asks its own rays, chest then head.
-## A game turns it on to keep rays near n²/2 instead of 2n². Takes effect only where the loaded GameSpice Sim knows it too ([method pair_sight_on]), so native and script answer alike.
+## Pair sight: whether a bot sees a body is one ray between their eyes, from the lower id's eye to the higher's, so A seeing B and B seeing A is one question answered once per tick (in the native pair cache). Off, a bot asks its own rays, chest then head.
+## A game turns it on to keep rays near n²/2 instead of 2n².
 var pair_sight: bool = false
 ## The native scan's grid cell (m): bodies bucketed per tick so a bot's scan visits only the cells
 ## within its sight. 0 (the default) scans the whole table; the answer is the same either way.
 var sight_grid: float = 0.0
-var _pairs: Dictionary[int, Dictionary] = {}
-var _pairs_version: int = -2
-var _pairs_stamp: int = -1
-static var _pair_known: int = -1
 
 
-## Whether [member pair_sight] is in effect: on, and either no GameSpice Sim is loaded or it has
-## the pair cache (an older library would ask chest and head natively).
+## Whether [member pair_sight] is in effect.
 func pair_sight_on() -> bool:
-	if not pair_sight:
-		return false
-	if _pair_known < 0:
-		_pair_known = 1 if not native_available() or ClassDB.class_has_method(SENSES_CLASS, &"set_grid_cell") else 0
-	return _pair_known == 1
-
-
-## Whether the bot [param me_id] with its eye at [param eye] sees [param c]: under
-## [method pair_sight_on] the pair's one eye-to-eye ray (cached for this [member contacts_version]
-## on the main thread), else the chest then the head from [param eye].
-func sees_body(me_id: int, eye: Vector3, c: GSBotContact) -> bool:
-	if not pair_sight_on():
-		return line_of_sight(eye, c.aim_point()) or line_of_sight(eye, c.eye())
-	var lo := mini(me_id, c.id)
-	var hi := maxi(me_id, c.id)
-	var cache := contacts_version >= 0 and OS.get_thread_caller_id() == OS.get_main_thread_id()
-	var row: Dictionary[int, bool]
-	if cache:
-		var stamp := sight_stamp()
-		if _pairs_version != contacts_version or _pairs_stamp != stamp:
-			_pairs.clear()
-			_pairs_version = contacts_version
-			_pairs_stamp = stamp
-		var got: Variant = _pairs.get(lo)
-		if got is Dictionary:
-			row = got
-			var seen: Variant = row.get(hi)
-			if seen is bool:
-				return seen
-		else:
-			row = {}  # perf-lint: allow alloc one row per lower id per tick, kept in the pair cache
-			_pairs[lo] = row
-	var seen_now := line_of_sight(eye, c.eye()) if me_id < c.id else line_of_sight(c.eye(), eye)
-	if cache:
-		row[hi] = seen_now
-	return seen_now
+	return pair_sight
 
 
 ## `{center, radius, until}` per sight blocker (smoke), by id; a segment through one is not clear.
@@ -399,12 +331,9 @@ class DropTable:
 var _drop_table: DropTable = null
 ## The table before [member _drop_table], refilled for the next pack (a reader of the last one keeps it whole).
 var _drop_spare: DropTable = null
-## [method drops] already packed as [code][ids, at, rows][/code], or null (then [method drop_table] packs [method drops] in script); [method GSBotArms.wire] sets it to a [GSBotArms.DropPacker], which hands back the same [Array] while nothing changed.
+## [method drops] already packed as [code][ids, at, rows][/code], or null (then [method drop_table] packs [method drops]); [method GSBotArms.wire] sets it to a [GSBotArms.DropPacker], which hands back the same [Array] while nothing changed.
 ## A game that sets [member drops_fn] itself leaves this empty.
 var drop_table_fn: Callable = Callable()
-## Whether [method drop_table] may take [member drop_table_fn]'s native pack (the same columns to the bit); off, it
-## packs [method drops] in script.
-static var native_drops := true
 var _drop_lock := Mutex.new()
 ## The [member contacts_version] whose table [method prepare_drops] built on the main thread, or -2: while it is the
 ## current version nothing writes the table, so [method drop_table] hands it out without the lock.
@@ -423,18 +352,15 @@ func prepare_drops() -> void:
 
 
 ## [method drops] packed once per [member contacts_version] (built by [method prepare_drops] on the main thread, or else
-## by the first brain to ask, on any thread), or null when the game does not bump the version: then each ask could see
-## other drops, and the pickup asks [method drops] itself.
+## by the first brain to ask, on any thread); at each ask while the game does not bump the version.
 func drop_table() -> DropTable:
-	if contacts_version < 0:
-		return null
-	if _drop_ready == contacts_version:
+	if contacts_version >= 0 and _drop_ready == contacts_version:
 		# Built before the threaded thinks and read-only until the version moves on.
 		return _drop_table
 	_drop_lock.lock()
 	var t := _drop_table
-	if t == null or t.version != contacts_version:
-		var packed: Variant = drop_table_fn.call() if native_drops and drop_table_fn.is_valid() else null  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
+	if contacts_version < 0 or t == null or t.version != contacts_version:
+		var packed: Variant = drop_table_fn.call() if drop_table_fn.is_valid() else null  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 		if t != null and packed is Array and is_same(packed, t.packed):
 			# Nothing the pack reads changed: the same columns (readers only read them).
 			t.version = contacts_version
@@ -582,15 +508,20 @@ func _prune(now: float) -> void:
 		_sound_rows = _sound_rows.slice(gone * SOUND_STRIDE)
 
 
-## [member sounds] as packed rows for GSSimBotMind.hear ([member _sound_rows]); empty when they no longer match
-## [member sounds] row for row (somebody wrote the list by hand), and then the brain hears in script.
+## [member sounds] as packed rows for GSSimBotMind.hear ([member _sound_rows]), packed anew when they no longer match
+## [member sounds] row for row (somebody wrote the list by hand).
 ## Reads only, so a brain on a worker thread may call it.
 func sound_rows() -> PackedFloat64Array:
 	var n := sounds.size()
-	if _sound_rows.size() != n * SOUND_STRIDE or n == 0:
+	if n == 0:
 		return PackedFloat64Array()
-	if int(_sound_rows[0]) != int(sounds[0]["seq"]) or int(_sound_rows[(n - 1) * SOUND_STRIDE]) != int(sounds[n - 1]["seq"]):
-		return PackedFloat64Array()
+	if _sound_rows.size() != n * SOUND_STRIDE or int(_sound_rows[0]) != int(sounds[0]["seq"]) \
+			or int(_sound_rows[(n - 1) * SOUND_STRIDE]) != int(sounds[n - 1]["seq"]):
+		_sound_rows.clear()
+		for s in sounds:
+			var at: Vector3 = s["position"]
+			_sound_rows.append_array(PackedFloat64Array([float(int(s["seq"])), float(int(s["source"])), at.x, at.y, at.z,
+					float(s["loudness"]), float(s["at"])]))
 	return _sound_rows
 
 

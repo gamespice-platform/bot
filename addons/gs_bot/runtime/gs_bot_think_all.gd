@@ -11,8 +11,6 @@ const ROW_CLASS := &"GSSimBotThinkAll"
 const ROWS_CLASS := &"GSSimBotRows"
 const SEATS_CLASS := &"GSSimBotSeats"
 
-## Whether the native call is used; off, every brain is left to [method GSBotBrain.think].
-static var native := true
 static var _known := -1
 static var _row := 0
 static var _rows_answer := 0
@@ -49,7 +47,7 @@ const TOLD := 1
 const PLAIN := 2
 
 
-## Whether the gs_sim extension has the seats (and [member native] lets it).
+## Whether the gs_sim library is loaded (its seats and their constants are read on the first ask).
 static func available() -> bool:
 	if _known < 0:
 		_known = 1 if (ClassDB.class_exists(SEATS_CLASS) and ClassDB.class_has_method(SEATS_CLASS, &"think_due")
@@ -58,12 +56,7 @@ static func available() -> bool:
 			_row = ClassDB.class_get_integer_constant(ROW_CLASS, &"ROW")
 			_rows_answer = ClassDB.class_get_integer_constant(ROWS_CLASS, &"ANSWER")
 			_seats = ClassDB.instantiate(SEATS_CLASS)
-	return native and _known == 1
-
-
-## [method available], under the name it had while a gs_sim could have the one call and not the other.
-static func rows_available() -> bool:
-	return available()
+	return _known == 1
 
 
 ## [method run_rows] for a caller that reads every intent at once: the intent per brain, null for each that is the
@@ -88,7 +81,7 @@ static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world:
 	out.clear()
 	out.resize(brains.size())
 	if not available():
-		_say("gs_sim has no %s" % SEATS_CLASS if native else "switched off")
+		_say("gs_sim has no %s" % SEATS_CLASS)
 		return words
 	if world == null or world.table() == null:
 		_say("the world has no contact table")

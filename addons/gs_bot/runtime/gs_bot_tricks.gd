@@ -85,7 +85,7 @@ func apply(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, rng: GSRandomSt
 	if mind == null:
 		if _own == null:
 			_own = ClassDB.instantiate(&"GSSimBotMind")
-		_own.set_keys(rng._key, rng._key)
+			_own.set_keys(rng._key, rng._key)
 		mind = _own
 	if mind != _held:
 		_hand_to(mind)
