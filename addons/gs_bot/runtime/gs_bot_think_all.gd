@@ -8,21 +8,16 @@ extends RefCounted
 
 const CHANNEL := "gs.bot.think"
 const ROW_CLASS := &"GSSimBotThinkAll"
-const ROWS_CLASS := &"GSSimBotRows"
 const SEATS_CLASS := &"GSSimBotSeats"
 
 static var _known := -1
 static var _row := 0
-static var _rows_answer := 0
 # Reused call to call (main thread).
 static var _rows := PackedFloat64Array()
 static var _rows_world := PackedInt64Array([0, 0, 0, 0, 0, -1])
 static var _told := ""
-## Values a plan in GSSimBotSeats.row_jobs.
-const JOB := 16
 static var _job_facts := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _job_musters := PackedByteArray()
-static var _more := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 static var _tick := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 # GSSimBotSeats: the bots whose rows need no look by script.
 static var _seats: Object = null
@@ -37,7 +32,7 @@ static var _floor_version := -1
 static var audit := false
 static var audit_stale := 0
 ## What a brain or a goal must leave alone for its bot to think without script.
-const SEAT_HOOKS: PackedStringArray = ["row_ready", "row_take", "row_plain", "row_intent", "row_sit", "_row_holds", "_row_sync", "_settle", "_floor_sync"]
+const SEAT_HOOKS: PackedStringArray = ["row_plain", "row_intent", "row_sit", "_row_sync", "_settle", "_floor_sync"]
 const DUE_HOOKS: PackedStringArray = ["due"]
 
 ## [method run_rows]' word per brain: the caller thinks, the intent is in the caller's array, or the mind has it
@@ -50,11 +45,10 @@ const PLAIN := 2
 ## Whether the gs_sim library is loaded (its seats and their constants are read on the first ask).
 static func available() -> bool:
 	if _known < 0:
-		_known = 1 if (ClassDB.class_exists(SEATS_CLASS) and ClassDB.class_has_method(SEATS_CLASS, &"think_due")
+		_known = 1 if (ClassDB.class_exists(SEATS_CLASS) and ClassDB.class_has_method(SEATS_CLASS, &"ready_due")
 				and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"row_settle_into")) else 0
 		if _known == 1:
 			_row = ClassDB.class_get_integer_constant(ROW_CLASS, &"ROW")
-			_rows_answer = ClassDB.class_get_integer_constant(ROWS_CLASS, &"ANSWER")
 			_seats = ClassDB.instantiate(SEATS_CLASS)
 	return _known == 1
 
@@ -98,15 +92,9 @@ static func run_rows(brains: Array[GSBotBrain], mes: Array[GSBotContact], world:
 	per_world[2] = 0 if sounds.is_empty() else 1
 	per_world[4] = world.get_instance_id()
 	per_world[5] = -1
-	var row := _rows
-	_rows = PackedFloat64Array()  # one owner, so the writes below do not copy
-	if row.size() < _row:
-		row.resize(_row)
-	var more := _more
-	_more = PackedFloat64Array()
-	words = _run_seats(brains, mes, world, now, senses, sounds, world.drop_table(), threads, row, more, words, out)
-	_rows = row
-	_more = more
+	if _rows.size() < _row:
+		_rows.resize(_row)
+	words = _run_seats(brains, mes, world, now, senses, sounds, world.drop_table(), threads, words, out)
 	return words
 
 
@@ -132,7 +120,7 @@ static func _tick_of(world: GSBotWorld, now: float, threads: int) -> PackedFloat
 
 ## The seats' part of [method run_rows]; its words, [param words] when the seats have none.
 static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, senses: Object,
-		sounds: PackedFloat64Array, drops: GSBotWorld.DropTable, threads: int, row: PackedFloat64Array, more: PackedFloat64Array,
+		sounds: PackedFloat64Array, drops: GSBotWorld.DropTable, threads: int,
 		words: PackedByteArray, out: Array[GSBotIntent]) -> PackedByteArray:
 	var table := world.table()
 	_facts[0] = GSBotProfile.moved
@@ -144,39 +132,18 @@ static func _run_seats(brains: Array[GSBotBrain], mes: Array[GSBotContact], worl
 	var due: PackedInt32Array = _seats.call(&"rows_due", brains, mes, senses, table.flags, now, _facts)  # perf-lint: allow dynamic_call an optional native class; once a tick
 	if audit:
 		_audit(brains, mes, world, now, drops, due)
-	var gone := PackedInt32Array()
-	for i in due:
-		var brain := brains[i]
-		if mes[i] != null and not mes[i].alive:
-			var dead := brain.row_dead(now)
-			out[i] = dead if dead != null else brain.think(mes[i], world, now)
-			words[i] = TOLD
-			gone.append(i)
-		elif brain.row_ready(mes[i], world, now, _rows_world, drops, row, more):
-			brain.row_sit(_seats, i, mes[i], _vouched(brain))
+	var gone: PackedInt32Array = _seats.call(&"ready_due", brains, mes, due, world, now, _rows_world, drops, _rows,  # perf-lint: allow dynamic_call an optional native class; once a tick
+			GSBotClock.on, GSBotIntent, _vouched, out)
 	var r: Array = _seats.call(&"think_due", senses, table.floats, table.flags, table.velocities, world.sight_callable(),  # perf-lint: allow dynamic_call,untyped_array an optional native class; once a tick
 			world.projectile_speed, sounds, _tick_of(world, now, threads))
 	if r.size() != 3:
+		for i in gone:
+			words[i] = TOLD
 		return words
-	if _rows_world[5] >= 0:
-		var jobs: PackedFloat64Array = _seats.call(&"row_jobs")  # perf-lint: allow dynamic_call an optional native class; once a tick
-		for k in range(0, jobs.size(), JOB):
-			brains[int(jobs[k])].row_jobbed(jobs, k, world.objective)
-	var plain: PackedByteArray = r[0]
-	var told: PackedInt32Array = r[1]
-	var answers: PackedFloat64Array = r[2]
-	var quiet := plain.count(PLAIN)
+	var quiet := (r[0] as PackedByteArray).count(PLAIN)
 	GSBotBrain.batched += quiet
 	GSBotBrain.rows_plain += quiet
-	for j in told.size():
-		var i := told[j]
-		var intent := brains[i].row_take(mes[i], world, now, senses, answers, j * _rows_answer)
-		if intent != null:
-			out[i] = intent
-			plain[i] = TOLD
-	for i in gone:
-		plain[i] = TOLD
-	return plain
+	return _seats.call(&"take_told", brains, mes, world, now, senses, r, gone, _rows_world[5] >= 0, out)  # perf-lint: allow dynamic_call an optional native class; once a tick
 
 
 ## Hands the seats the objective, so that the minds plan the jobs that fall due this tick. Its roles stamp; -1 when the
@@ -233,7 +200,7 @@ static func _floor_due(drops: GSBotWorld.DropTable, stamp: int) -> void:
 
 static func _audit(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, drops: GSBotWorld.DropTable,
 		due: PackedInt32Array) -> void:
-	for i in brains.size():
-		if not due.has(i) and brains[i].row_stale(mes[i], world, now, _rows_world, drops):
-			audit_stale += 1
-			GSLog.warn(CHANNEL, "a seat vouched for a stale row", {"bot": brains[i].id})
+	var stale: PackedInt32Array = _seats.call(&"stale", brains, mes, due, world, now, _rows_world, drops)  # perf-lint: allow dynamic_call an optional native class; a suite's audit
+	for i in stale:
+		audit_stale += 1
+		GSLog.warn(CHANNEL, "a seat vouched for a stale row", {"bot": brains[i].id})

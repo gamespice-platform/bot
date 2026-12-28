@@ -4,8 +4,6 @@ extends "gs_bot_brain_marks.gd"
 ## A think script has no part in answers with a mark: its intent stays in the mind until [method _settle] brings script's
 ## fields up to date for a reader or writer. A brain with script work every think writes a row each time.
 
-## GSSimBotRows.think_rows' first value for a think the script has no part in.
-const PLAIN := 3
 ## GSBotGoal's methods a native think answers for itself.
 const GOAL_HOOKS: PackedStringArray = ["strays", "presses_on"]
 
@@ -30,7 +28,6 @@ var _row_goal_plain := false
 var _row_dest := Vector3.INF
 var _row_face := Vector3.INF
 var _row_urgent := false
-static var _job_told := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
 var _row_job := false
 var _row_roles := -1
 var _row_radius := NAN
@@ -41,175 +38,19 @@ var _row_sight := NAN
 var _row_through := false
 
 
-# hot-script: writes a row anew, only when GSSimBotSeats.rows_due says it may have changed
-## Readies the mind's row for a think at [param now], kept or new; false when [method think] must think. [param row] and
-## [param more]: driver's scratch; [param per_world]: as [method batch_row] has it, the world's instance id at 4.
-func row_ready(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, drops: GSBotWorld.DropTable,
-		row: PackedFloat64Array, more: PackedFloat64Array) -> bool:
-	_row_sync()
-	_row_plain = false
-	_row_out = null
-	if _row_kept and me != null and _row_holds(me, world, now, per_world, drops):
-		return true
-	if not batch_row(me, world, now, per_world, row):
-		return false
-	var p := settings.profile
-	_me_id = me.id
-	_row_mind = _mind
-	_row_world = per_world[4]
-	_row_dest = goal.dest
-	_row_face = goal.face
-	_row_urgent = goal.urgent
-	_row_fov = p.fov
-	_row_sight = p.sight
-	_row_through = p.through_walls >= 0.5
-	if goal != _row_goal:
-		_row_goal = goal
-		_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
-	_row_does = _marks_ok(world, per_world[4])
-	_row_kept = ((_batch_looks or goal.urgent) and policy == null and _climb == null and _ride_reached < 0
-			and (_row_does & O_FREES or (_unstick.level == 0 and not _stranded_logged)) and _row_goal_plain)
-	more[0] = _now
-	more[1] = MAX_STEP
-	more[2] = _scan_turn
-	more[3] = id
-	more[4] = 1.0 if pickup._held == _mind else 0.0
-	more[5] = goal.leash
-	more[6] = _fight_since
-	more[7] = _fight_last
-	row[31] = int(row[31]) | _row_does
-	if _mind.row_load(row, 0, more, goal.anchor, _fight_spot, _row_kept):
-		_row_job_begin(me, world, p, per_world)
-		return true
-	_row_kept = false
-	return false
+## Asks once whether a dead think is this script's own, for GSSimBotSeats.ready_due.
+func _ask_dead() -> void:
+	_dead_plain = 0 if GSNativeHooks.overridden(self, _stock_script(), DEAD_HOOKS, "a dead bot's intent") else 1
 
 
-# hot-script: part of writing a row anew, only when GSSimBotSeats.rows_due says it may have changed
-## Hands the row's mind the job to plan from now on, where the tick has given it the objective.
-func _row_job_begin(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, per_world: PackedInt64Array) -> void:
-	_row_job = world.objective != null and _batch_looks and _job_rides(per_world)
-	if not _row_job:
-		return
-	_row_roles = per_world[5]
-	_row_radius = p.defend_radius
-	_row_focus = p.objective_focus
-	var g := goal
-	_job_told[0] = GOAL_KINDS.find(g.kind)
-	_job_told[1] = g._free_until
-	_job_told[2] = g._hold_until
-	_job_told[3] = g._next
-	_job_told[4] = g._offset
-	_job_told[5] = p.defend_radius
-	_job_told[6] = p.objective_focus
-	_mind.row_job(maxi(GOAL_ROLES.find(world.objective.role_of(me.id)), 0), _job_told)
-
-
-# hot-script: mirrors a job the mind planned, once every GSBotGoal.REPLAN a bot
-## Takes the plan at [param k] in [param r] (GSSimBotSeats.row_jobs) into [member goal], before [method row_take].
-func row_jobbed(r: PackedFloat64Array, k: int, objective: GSBotObjective) -> void:
-	var g := goal
-	var seat := g.row_seat
-	g.row_seat = null  # the mind has all of this already: the seat holds
-	if objective.active:
-		g.role = objective.role_of(_me_id)
-	g.kind = GOAL_KINDS[int(r[k + 1])]
-	g.urgent = r[k + 2] != 0.0
-	g.dest = Vector3(r[k + 3], r[k + 4], r[k + 5])
-	g.anchor = Vector3(r[k + 6], r[k + 7], r[k + 8])
-	g.leash = r[k + 9]
-	g.face = Vector3(r[k + 10], r[k + 11], r[k + 12])
-	g._free_until = r[k + 13]
-	g._hold_until = r[k + 14]
-	g._next = r[k + 15]
-	g.row_seat = seat
-	_row_dest = g.dest
-	_row_face = g.face
-	_row_urgent = g.urgent
-	goals_native += 1
-
-
-# native-twin: GSSimBotSeats.rows_due
-## Whether everything the row and the mind were handed is still so. What moves with the body, the mind reads itself.
-func _row_holds(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, drops: GSBotWorld.DropTable) -> bool:
-	if (not me.alive or not _was_alive or _mem_dirty or policy != null or _mind != _row_mind or aim._n != _mind
-			or aim.settings != settings or per_world[4] != _row_world):
-		return false
-	if (_body_mind != _mind or tricks._held != _mind or _unstick._held != _mind or _glance_held != _mind or _road_dirty
-			or (style.active and style._home != _mind)):
-		return false
-	if goal != _row_goal or goal.dest != _row_dest or goal.face != _row_face or goal.urgent != _row_urgent:
-		return false
-	var p := settings.profile
-	if _row_job:
-		if per_world[5] != _row_roles or p.defend_radius != _row_radius or p.objective_focus != _row_focus:
-			return false
-	elif world.objective != null and goal.due(now):
-		return false
-	if (me.id != _rules_id or me.team != _rules_team or settings != _rules_settings or settings.revision != _rules_rev
-			or style.rev != _rules_style or p.aim_error != _rules_error or me.weapon_class != style._held_name
-			or settings.style_stamp() != style._table_stamp or tricks.slide_speed != _think_slide):
-		return false
-	# By value, as [method _calm_ready] does.
-	var turn := aim.settings.profile
-	if (p.fov != _row_fov or p.sight != _row_sight or (p.through_walls >= 0.5) != _row_through or p.memory != _calm_memory
-			or p.glance != _calm_glance or turn.prediction != _calm_prediction or turn.turn_smooth != _calm_smooth
-			or turn.turn_rate != _calm_rate):
-		return false
-	if _batch_picks and p.map_knowledge != _picks_knowledge:
-		return false
-	if world.sight_far != _lod_far or world.sight_far_reuse != _lod_reuse:
-		return false
-	if not _batch_looks:
-		return true
-	if pickup != _errand_pickup or pickup._held != _mind or pickup.hold_time != _errand_hold or drops == null or not _floor_sync(drops):
-		return false
-	return pickup._hand_to(_mind, me, world)  # it has the errand: only the body and the world it asks about
-
-
-# hot-script: a dead bot's intent, the last view held; there is nothing to decide
-## [method think] for a dead bot: its intent anew once a whole think found it dead, null while it needs that think.
-func row_dead(now: float) -> GSBotIntent:
-	if _dead_plain < 0:
-		_dead_plain = 0 if GSNativeHooks.overridden(self, _stock_script(), DEAD_HOOKS, "a dead bot's intent") else 1
-	if (_was_alive or _dead_plain == 0 or GSBotClock.on or target_id != -1 or _last_seen_pos != Vector3.INF
-			or _last_seen_at != -INF):
-		return null
-	_now = now
-	var out := GSBotIntent.new()
-	out.state = &"dead"
-	out.yaw = aim.yaw
-	out.pitch = aim.pitch
-	last = out
-	return out
-
-
-# hot-script: finishes a think the native decision handed back to script
-## Takes the call's answer from [param k] on in [param r]. The intent when script had a part in the think; null for a plain
-## one ([method row_plain], its intent is [method row_intent]) and for one that did not run (call [method think]).
-func row_take(me: GSBotContact, world: GSBotWorld, now: float, senses: Object, r: PackedFloat64Array, k: int) -> GSBotIntent:
-	if int(r[k]) == PLAIN:
-		_row_owed = true
-		_row_plain = true
-		batched += 1
-		rows_plain += 1
-		return null
-	_row_sync()
-	_row_plain = false
-	_row_out = null
-	_settle()
-	if not _row_does & O_MARKS or int(r[k]) != 2:
-		return batch_take(me, world, now, senses, r, k)
-	if int(r[k + 2]) & E_ENGAGED and style.active:
-		style._rng._counter = int(r[k + 17])  # the mind drew the engagement's rolls
-	_marks_told = true
-	var out := batch_take(me, world, now, senses, r, k)
-	_marks_told = false
-	return out
+## Asks whether a native think may answer for [member goal], for GSSimBotSeats.ready_due when it is another goal.
+func _ask_goal() -> void:
+	_row_goal = goal
+	_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
 
 
 # hot-script: hands a checked row to GSSimBotSeats.row_seat, only after a change
-## Seats this bot at [param at] in [param seats] (GSSimBotSeats) after [method row_ready] said yes: while nothing the row
+## Seats this bot at [param at] in [param seats] (GSSimBotSeats) after GSSimBotSeats.ready_due readied its row: while nothing the row
 ## was made from is written again, its next thinks do not ask script. [param vouched] false asks every time.
 func row_sit(seats: Object, at: int, me: GSBotContact, vouched: bool) -> void:
 	if _row_seat == null:
@@ -225,12 +66,6 @@ func row_sit(seats: Object, at: int, me: GSBotContact, vouched: bool) -> void:
 	style.row_seat = seat
 	goal.row_seat = seat
 	seats.call(&"row_seat", at, seat, _mind, me.id, me.team, _row_kept and vouched, goal._next, _batch_looks)  # perf-lint: allow dynamic_call an optional native class; only on a change
-
-
-# hot-script: the audit of GSSimBotSeats, off outside a suite
-## Whether a bot its seat vouched for would have had to write a new row, for [member GSBotThinkAll.audit].
-func row_stale(me: GSBotContact, world: GSBotWorld, now: float, per_world: PackedInt64Array, drops: GSBotWorld.DropTable) -> bool:
-	return not (_row_kept and _row_holds(me, world, now, per_world, drops))
 
 
 # hot-script: only when script asks after plain thinks; the thinks themselves are GSSimBotSeats.think_due
