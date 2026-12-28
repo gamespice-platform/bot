@@ -58,7 +58,6 @@ addons/gs_bot/runtime/gs_bot_objective.gd::release::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_persona_pool.gd::given::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_roster.gd::keep::unported_gdscript	14
 addons/gs_bot/runtime/gs_bot_roster.gd::next_name::unported_gdscript	2
-addons/gs_bot/runtime/gs_bot_think_all.gd::_tick_of::unported_gdscript	7
 addons/gs_bot/runtime/surf/gs_bot_ride_book.gd::ranked::unported_gdscript	9
 addons/gs_bot/runtime/surf/gs_bot_ride_book.gd::recorded_count::unported_gdscript	5
 addons/gs_bot/runtime/surf/gs_bot_ride_book.gd::success::unported_gdscript	4
