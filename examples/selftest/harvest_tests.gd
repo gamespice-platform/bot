@@ -278,15 +278,15 @@ func _test_ride_pick() -> void:
 	var state := RideToyState.new()
 	var intent := GSBotIntent.new()
 	for t in 6:
-		var st := ride.steer(state, intent, t)
+		var st: int = _legs.steer(ride, state, intent, t)
 		seen.append(1 if intent.jump else 0)
 		if st != GSBotSurfRide.RIDING:
 			break
 	_check(seen == PackedInt32Array([1, 1, 0, 0, 1, 1]), "a recorded ride is played back a row per hold, the last held on", str(seen))
 	state.position.x = 5.0
-	var _m := ride.steer(state, intent, 6)
+	var _m: int = _legs.steer(ride, state, intent, 6)
 	state.position.x = 10.5
-	_check(ride.steer(state, intent, 7) == GSBotSurfRide.LANDED and ride.describe()["source"] == "recorded", "and it ends in the goal")
+	_check(_legs.steer(ride, state, intent, 7) == GSBotSurfRide.LANDED and ride.describe()["source"] == "recorded", "and it ends in the goal")
 	_done()
 
 

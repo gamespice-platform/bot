@@ -10,6 +10,8 @@ var _failures := PackedStringArray()
 var _sql_ran := false
 var _entered := 0
 var _completed := 0
+## gs-sim's legs of a surf ride.
+var _legs: Object = ClassDB.instantiate(&"GSSimSurfRide")
 
 
 func _section(title: String) -> void:
