@@ -97,7 +97,7 @@ var _ahead_ok: bool = false
 ## Whether the whole pilot may run in gs-sim ([code]GSSimSurfPilot[/code]), where the simulator has `native_pilot`.
 var native_drive: bool = true
 ## What a subclass may define for itself beside [constant AHEAD_HOOKS]: the pilot then stays in script.
-const DRIVE_HOOKS: PackedStringArray = ["_keep_forecast", "_forecast", "_judge", "_veto", "_veto_run", "_veto_apply", "_run"]
+const DRIVE_HOOKS: PackedStringArray = ["_keep_forecast", "_forecast", "_judge", "_check", "_veto", "_veto_run", "_veto_apply", "_run", "_track", "_follow"]
 # This ride's native pilot (null: script), whether it was asked for, the simulator it rides on and the counters before it.
 var _drive: RefCounted = null
 var _drive_asked: bool = false
@@ -183,18 +183,18 @@ func action(state: Variant) -> int:
 	return policy(state)
 
 
-## Asks for this ride's native pilot, once a ride: the rolling veto with nothing of it a subclass's own.
+## Asks for this ride's native pilot, once a ride: the veto and the tracking, with nothing of them a subclass's own.
 # hot-script: once a ride
 func _open_drive() -> void:
 	_drive_asked = true
 	if (
-		not native_drive or not native_ahead or not rolling or tracking or horizon <= 0 or sim == null or _index == null
+		not native_drive or not native_ahead or sim == null or _index == null
 		or not _advances() or not (sim as Object).has_method(&"native_pilot")  # perf-lint: allow dynamic_call once a ride
 		or GSNativeHooks.overridden(self, GSBotSurfPilot, DRIVE_HOOKS, "the surf pilot")
 	):
 		return
 	_drive_sim = sim
-	_drive = sim.native_pilot(_index, PackedInt64Array([horizon, check_every, forecast_budget, veto_budget]), reference_yaw)  # perf-lint: allow alloc once a ride
+	_drive = sim.native_pilot(_index, PackedInt64Array([horizon, check_every, forecast_budget, veto_budget, int(rolling), track_every if tracking else 0]), reference_yaw)  # perf-lint: allow alloc once a ride
 	_drive_base = PackedInt64Array([checks, vetoes, hopeless, resyncs, lookahead_ticks, veto_ticks])  # perf-lint: allow alloc once a ride
 
 

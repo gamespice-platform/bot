@@ -79,6 +79,8 @@ func load_entries(rides: PackedFloat32Array, lengths: PackedInt32Array, yaw: flo
 	_index = ClassDB.instantiate(CACHE_CLASS) if ClassDB.class_exists(CACHE_CLASS) else null
 	if _index != null:
 		_index.load(entries)
+		if _index.has_method(&"set_ride_ends"):
+			_index.call(&"set_ride_ends", _ride_end)  # perf-lint: allow dynamic_call once per loaded cache
 		if _index.has_method(&"set_moves"):
 			_tell_moves()
 
