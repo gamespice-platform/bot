@@ -33,11 +33,7 @@ const FELL := 2
 ## Neither, for longer than the course allows.
 const TIMED_OUT := 3
 
-## A position this far from the last tick's, metres, was put there (a teleport), not ridden.
-const JUMPED := 6.0
-
-## A ride that stays within this radius, metres, off the ground for [member stall_ticks] (STALL_SECONDS) is wedged in geometry, and ends as [constant TIMED_OUT]. On the ground it may be waiting.
-const STALL_RADIUS := 0.5
+## How long a ride may stay in one place off the ground, seconds, before it ends as [constant TIMED_OUT]: it is wedged in geometry. On the ground it may be waiting.
 const STALL_SECONDS := 8.0
 
 var pilot: GSBotSurfPilot = null
@@ -60,10 +56,9 @@ var stall_ticks: int = 64 * 8
 var _last: Vector3 = Vector3.INF
 var _anchor: Vector3 = Vector3.INF
 var _anchor_tick: int = 0
-## Whether the ridden state has [code]is_grounded[/code]: -1 until the first [method steer] of a ride.
-var _grounded_api: int = -1
-# One recorded row, refilled each tick for decode (a held copy keeps its values: packed arrays copy on write).
-var _action_row := PackedFloat32Array()
+## Works out [method steer]; Fatal Contact's bots reach the same Rust from [code]GSSimSurfLegs[/code].
+const NATIVE_CLASS := &"GSSimSurfRide"
+static var _native: Object = null
 ## No recording: read-only, so a ride never writes into one it was handed.
 const _NO_RECORDING: Dictionary = {}
 
@@ -87,7 +82,6 @@ func begin(cache: GSBotSurfPilot, p_course: GSBotSurfCourse, sim: Variant, now_t
 	max_ticks = int(seconds * tick_rate)
 	stall_ticks = int(STALL_SECONDS * tick_rate)
 	_anchor = Vector3.INF
-	_grounded_api = -1
 	status = RIDING
 	ticks = 0
 	return self
@@ -136,60 +130,9 @@ func begin_picked(entry: Dictionary, cache: GSBotSurfPilot, p_course: GSBotSurfC
 ## crouch or walk (either changes the hull or the speed the rides were planned with). Returns
 ## [constant RIDING] or how the ride ended (and then writes nothing).
 func steer(state: Variant, intent: GSBotIntent, now_tick: int) -> int:
-	if status != RIDING:
-		return status
-	var p: Vector3 = state.position
-	if _last != Vector3.INF and p.distance_to(_last) > JUMPED:
-		return _end(FELL)
-	_last = p
-	match course.event_at(state):
-		GSBotSurfCourse.EVENT_GOAL:
-			return _end(LANDED)
-		GSBotSurfCourse.EVENT_PIT, GSBotSurfCourse.EVENT_BELOW:
-			return _end(FELL)
-	if now_tick - began > max_ticks:
-		return _end(TIMED_OUT)
-	if _anchor == Vector3.INF or p.distance_to(_anchor) > STALL_RADIUS or (_grounds(state) and state.is_grounded()):
-		_anchor = p
-		_anchor_tick = now_tick
-	elif now_tick - _anchor_tick > stall_ticks:
-		return _end(TIMED_OUT)
-	if not recorded.is_empty() and (recorded["actions"] as PackedFloat32Array).size() >= int(recorded["action_size"]):
-		var size: int = recorded["action_size"]
-		var actions: PackedFloat32Array = recorded["actions"]
-		var row := mini(ticks / int(recorded["hold"]), actions.size() / size - 1)
-		_action_row.resize(size)
-		var base := row * size
-		for k in size:
-			_action_row[k] = actions[base + k]
-		decode.call(_action_row, state, intent)  # perf-lint: allow dynamic_call the game's injected action decoder
-		ticks += 1
-		return RIDING
-	var action := pilot.action(state)
-	if GSBotSurfPilot.jumps(action) or (_grounds(state) and state.is_grounded()):
-		# Running to the ramp, and jumping, the view goes where the legs go: on the ground a key
-		# held backward is slower, and a jump beside a wall pushes off along the view (a wall
-		# jump), so either made for a view elsewhere is not the ride that was planned, and it
-		# fell (game-fatal-contact's surf_ski_2, whose wall moves are on).
-		intent.yaw = GSBotSurfPilot.heading_of(state, pilot.reference_yaw)
-	intent.move = GSBotSurfPilot.move_toward(GSBotSurfPilot.wish_yaw(action, state, pilot.reference_yaw), intent.yaw)
-	intent.jump = GSBotSurfPilot.jumps(action)
-	intent.crouch = false
-	intent.walk = false
-	ticks += 1
-	return RIDING
-
-
-## Whether [param state] answers [code]is_grounded[/code] (duck typed: gs-bot does not depend on the controller), asked once a ride.
-func _grounds(state: Variant) -> bool:
-	if _grounded_api < 0:
-		_grounded_api = 1 if (state as Object).has_method(&"is_grounded") else 0  # perf-lint: allow dynamic_call once a ride, then cached
-	return _grounded_api == 1
-
-
-func _end(how: int) -> int:
-	status = how
-	return how
+	if _native == null:
+		_native = ClassDB.instantiate(NATIVE_CLASS)
+	return _native.call(&"steer", self, state, intent, now_tick)  # perf-lint: allow dynamic_call one native call a ride asked by script
 
 
 func describe() -> Dictionary:
