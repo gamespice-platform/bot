@@ -99,23 +99,16 @@ func settle() -> GSBotSurfCourse:
 	return self
 
 
+## Tells [method event_at]; a bot's own ride asks the same Rust without it.
+static var _native: Object = null
+
+
 ## What [param state] is in: the goal, a pit, below the course, or none of those. Override for
 ## a course whose goal or pits are not boxes and callables.
 func event_at(state: Variant) -> int:
-	var p: Vector3 = state.position
-	if p.y < floor_y:
-		return EVENT_BELOW
-	for goal in goals:
-		if goal.has_point(p):
-			return EVENT_GOAL
-	if goal_fn.is_valid() and bool(goal_fn.call(state)):
-		return EVENT_GOAL
-	for pit in pits:
-		if pit.has_point(p):
-			return EVENT_PIT
-	if pit_fn.is_valid() and bool(pit_fn.call(state)):
-		return EVENT_PIT
-	return EVENT_NONE
+	if _native == null:
+		_native = ClassDB.instantiate(&"GSSimSurfRide")
+	return _native.event_at(self, state)
 
 
 ## How far along [param state] is, in metres of progress plus weighted energy.

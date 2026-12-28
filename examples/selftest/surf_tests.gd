@@ -386,7 +386,7 @@ func _ride_steer_checks() -> Vector3:
 	while status == GSBotSurfRide.RIDING and tick < 64 * 10:
 		var intent := GSBotIntent.new()
 		intent.yaw = 180.0  # looking back the way it came, at somebody
-		status = ride.steer(s, intent, tick)
+		status = _legs.steer(ride, s, intent, tick)
 		if status != GSBotSurfRide.RIDING:
 			break
 		view_kept = view_kept and intent.yaw == 180.0
@@ -400,7 +400,7 @@ func _ride_steer_checks() -> Vector3:
 	var pin_status := GSBotSurfRide.RIDING
 	var pin_tick := 0
 	while pin_status == GSBotSurfRide.RIDING and pin_tick < 64 * 10:
-		pin_status = stalled.steer(pinned, GSBotIntent.new(), pin_tick)
+		pin_status = _legs.steer(stalled, pinned, GSBotIntent.new(), pin_tick)
 		pin_tick += 1
 	_check(pin_status == GSBotSurfRide.TIMED_OUT and pin_tick < 64 * 12, "a ride that goes nowhere for 8 s ends instead of running its 30",
 		"status %d after %d ticks" % [pin_status, pin_tick])

@@ -9,12 +9,17 @@ extends RefCounted
 ## if intent.ride >= 0 and ride == null:
 ##     ride = GSBotSurfRide.new().begin(edge_pilot, edge_course, sim, now_tick)
 ## if ride != null:
-##     var status := ride.steer(bot_state, intent, now_tick)    # rewrites intent.move and its buttons
+##     var status: int = legs.steer(ride, bot_state, intent, now_tick)    # rewrites intent.move and its buttons
 ##     if status != GSBotSurfRide.RIDING:
 ##         brain.ride_ended(status == GSBotSurfRide.LANDED)
 ##         ride = null
 ## intent.write_move(command)
 ## [/codeblock]
+##
+## [b]The legs are gs-sim's.[/b] [code]legs[/code] is one [code]GSSimSurfRide[/code] for every bot: its
+## [code]steer[/code] writes this tick's move for the intent's own view, jump as the action says, and never crouch or
+## walk (either changes the hull or the speed the rides were planned with). It answers [constant RIDING] or how the ride
+## ended, and then writes nothing. A ride class with a [code]steer(state, intent, tick)[/code] of its own is ridden by that.
 ##
 ## [b]Surfing while aiming.[/b] The pilot's action is a wish direction relative to the velocity,
 ## and in the air the motor reads nothing of the view but the wish it makes with the keys. So the
@@ -56,9 +61,6 @@ var stall_ticks: int = 64 * 8
 var _last: Vector3 = Vector3.INF
 var _anchor: Vector3 = Vector3.INF
 var _anchor_tick: int = 0
-## Works out [method steer]; Fatal Contact's bots reach the same Rust from [code]GSSimSurfLegs[/code].
-const NATIVE_CLASS := &"GSSimSurfRide"
-static var _native: Object = null
 ## No recording: read-only, so a ride never writes into one it was handed.
 const _NO_RECORDING: Dictionary = {}
 
@@ -123,16 +125,6 @@ func begin_picked(entry: Dictionary, cache: GSBotSurfPilot, p_course: GSBotSurfC
 		return self
 	recorded = _NO_RECORDING
 	return begin(raw if raw is GSBotSurfPilot else cache, p_course, sim, now_tick, tick_rate, seconds)
-
-
-## This tick's legs for a bot in [param state] (its real one, after the last tick), written into
-## [param intent] in place: the move for the intent's own view, jump as the action says, never
-## crouch or walk (either changes the hull or the speed the rides were planned with). Returns
-## [constant RIDING] or how the ride ended (and then writes nothing).
-func steer(state: Variant, intent: GSBotIntent, now_tick: int) -> int:
-	if _native == null:
-		_native = ClassDB.instantiate(NATIVE_CLASS)
-	return _native.call(&"steer", self, state, intent, now_tick)  # perf-lint: allow dynamic_call one native call a ride asked by script
 
 
 func describe() -> Dictionary:

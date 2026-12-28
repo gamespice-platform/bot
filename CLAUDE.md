@@ -77,7 +77,7 @@ Read the family [CLAUDE.md](../../CLAUDE.md) first; this file is only what is sp
 - `GSBotNav.bake_in_background` is for a map too big to bake in a tick (seconds); it gives up that determinism, and is `bake` without threads. [design](docs/design.md#hiding-and-searching)
 - `GSBotSearch` crosses a place off only when the seeker has had it in view; nothing tells it where a hider is. [design](docs/design.md#hiding-and-searching)
 - The surf simulator is duck typed (GameSpice Player Controller's `GSFpsSimulator`); `runtime/surf/` names no other addon. A cache is planned by a tool, never at map load, and replanned after a movement or collision change. [surfing](docs/surfing.md)
-- A riding bot's legs are the pilot's, its view and trigger the brain's: `GSBotSurfRide.steer` writes the move for the intent's own yaw and never crouches or walks. [surfing](docs/surfing.md#riding-while-fighting)
+- A riding bot's legs are the pilot's, its view and trigger the brain's: `GSSimSurfRide.steer` writes the move for the intent's own yaw and never crouches or walks. [surfing](docs/surfing.md#riding-while-fighting)
 - Never `(dict[k] as PackedInt32Array).append(x)`: the cast is a copy and the append is lost. [surfing](docs/surfing.md#traps)
 
 ## Where a game plugs in

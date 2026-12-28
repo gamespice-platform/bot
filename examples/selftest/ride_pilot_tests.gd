@@ -195,7 +195,7 @@ func _test_ride_book_cache() -> void:
 	var intent := GSBotIntent.new()
 	var status := GSBotSurfRide.RIDING
 	for t in 400:
-		status = ride.steer(state, intent, t)
+		status = _legs.steer(ride, state, intent, t)
 		if status != GSBotSurfRide.RIDING:
 			break
 		if sim.step(state, sim.command(intent.yaw, intent.move, intent.jump)) != 0:
@@ -234,7 +234,7 @@ func _ride_picked(ep: GSBotDemoEpisode, tracking: bool) -> Array:
 	var intent := GSBotIntent.new()
 	var status := GSBotSurfRide.RIDING
 	for t in 400:
-		status = ride.steer(state, intent, t)
+		status = _legs.steer(ride, state, intent, t)
 		if status != GSBotSurfRide.RIDING:
 			break
 		if sim.step(state, sim.command(intent.yaw, intent.move, intent.jump)) != 0:
