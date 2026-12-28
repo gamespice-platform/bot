@@ -45,8 +45,7 @@ const PLAIN := 2
 ## Whether the gs_sim library is loaded (its seats and their constants are read on the first ask).
 static func available() -> bool:
 	if _known < 0:
-		_known = 1 if (ClassDB.class_exists(SEATS_CLASS) and ClassDB.class_has_method(SEATS_CLASS, &"ready_due")
-				and ClassDB.class_has_method(GSBotAim.MIND_CLASS, &"row_settle_into")) else 0
+		_known = 1 if ClassDB.class_has_method(SEATS_CLASS, &"plain_intents") else 0
 		if _known == 1:
 			_row = ClassDB.class_get_integer_constant(ROW_CLASS, &"ROW")
 			_seats = ClassDB.instantiate(SEATS_CLASS)
@@ -58,10 +57,8 @@ static func available() -> bool:
 static func run(brains: Array[GSBotBrain], mes: Array[GSBotContact], world: GSBotWorld, now: float, threads: int) -> Array[GSBotIntent]:
 	var out: Array[GSBotIntent] = []
 	var words := run_rows(brains, mes, world, now, threads, out)
-	var i := words.find(PLAIN)
-	while i >= 0:
-		out[i] = brains[i].row_intent()
-		i = words.find(PLAIN, i + 1)
+	if words.has(PLAIN):
+		_seats.plain_intents(brains, words, out)
 	return out
 
 

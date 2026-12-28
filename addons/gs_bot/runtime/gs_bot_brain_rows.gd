@@ -49,15 +49,10 @@ func _ask_goal() -> void:
 	_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
 
 
-# hot-script: only when script asks after plain thinks; the thinks themselves are GSSimBotSeats.think_due
-## Learns of the plain thinks GSBotThinkAll did not tell this brain of.
+## Learns of the plain thinks GSBotThinkAll did not tell this brain of (GSSimBotSeat.sync_brain).
 func _row_sync() -> void:
-	if _row_seat == null or _row_mind == null:
-		return
-	if int(_row_mind.call(&"row_told")) > 0:  # perf-lint: allow dynamic_call an optional native class; only for a reader
-		_row_owed = true
-		_row_plain = true
-		_row_out = null
+	if _row_seat != null:
+		_row_seat.sync_brain(self)
 
 
 # hot-script: one read for a script reader; the mind holds the answer
@@ -73,39 +68,13 @@ func row_plain() -> bool:
 	return _row_plain
 
 
-# hot-script: unpacks a plain intent for a script reader; GSSimRosterBots.push reads it natively
 ## The intent of the latest think when it was plain, else null. The same object until the next think.
 func row_intent() -> GSBotIntent:
-	_row_sync()
-	if not _row_plain or _row_out != null:
-		return _row_out
-	var r: PackedFloat64Array = _row_mind.row_intent()
-	if r.size() != 7:
-		return null
-	var out := GSBotIntent.new()
-	out.yaw = r[0]
-	out.pitch = r[1]
-	out.move = Vector2(r[2], r[3])
-	var buttons := int(r[4])
-	out.fire = buttons & P_FIRE != 0
-	out.crouch = buttons & P_CROUCH != 0
-	out.jump = buttons & P_JUMP != 0
-	out.walk = buttons & P_WALK != 0
-	out.air_jump = buttons & P_AIR_JUMP != 0
-	out.use = buttons & P_USE != 0
-	var state := int(r[5])
-	out.state = goal.kind if state == 0 and goal.dest != Vector3.INF else B_STATES[state]
-	out.target_id = int(r[6])
-	_row_out = out
-	last = out
-	return out
+	return _row_seat.brain_intent(self) if _row_seat != null else null
 
 
-# hot-script: only for a reader of the last intent, never for a plain think
 func _tell_last() -> void:
-	_row_sync()
-	if _row_plain and _row_out == null:
-		row_intent()
+	row_intent()
 
 
 ## Ends the mind's keeping of the row: script's fields as of the latest think, and no plain intent left to read.
@@ -115,16 +84,10 @@ func _row_end() -> void:
 	_row_out = null
 
 
-# hot-script: copies the mind back to script fields, only when script joins a think
 ## Brings script's fields up to the last plain think, and has the next think write a new row. Call it before reading or
 ## writing what a think changes.
 func _settle() -> void:
-	_row_sync()
-	_row_kept = false
-	_row_touch()
-	if not _row_owed:
-		return
-	_row_owed = false
-	if _row_plain and _row_out == null:
-		row_intent()  # for describe()
-	_row_mind.row_settle_into(self)
+	if _row_seat != null:
+		_row_seat.settle_brain(self)
+	else:
+		_row_kept = false
