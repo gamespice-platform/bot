@@ -49,25 +49,6 @@ func _ask_goal() -> void:
 	_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
 
 
-# hot-script: hands a checked row to GSSimBotSeats.row_seat, only after a change
-## Seats this bot at [param at] in [param seats] (GSSimBotSeats) after GSSimBotSeats.ready_due readied its row: while nothing the row
-## was made from is written again, its next thinks do not ask script. [param vouched] false asks every time.
-func row_sit(seats: Object, at: int, me: GSBotContact, vouched: bool) -> void:
-	if _row_seat == null:
-		_row_seat = ClassDB.instantiate(&"GSSimBotSeat")
-	var seat := _row_seat
-	if me.row_seat != null and me.row_seat != seat:
-		me.row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; a body changing brains
-	me.row_seat = seat
-	aim.row_seat = seat
-	tricks.row_seat = seat
-	pickup.row_seat = seat
-	_unstick.row_seat = seat
-	style.row_seat = seat
-	goal.row_seat = seat
-	seats.call(&"row_seat", at, seat, _mind, me.id, me.team, _row_kept and vouched, goal._next, _batch_looks)  # perf-lint: allow dynamic_call an optional native class; only on a change
-
-
 # hot-script: only when script asks after plain thinks; the thinks themselves are GSSimBotSeats.think_due
 ## Learns of the plain thinks GSBotThinkAll did not tell this brain of.
 func _row_sync() -> void:
