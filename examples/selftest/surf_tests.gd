@@ -356,7 +356,10 @@ func _test_drop_behind_wall() -> void:
 	var near_mesh := nav.closest(Vector3(1.0, 0.0, 0.0))
 	_check(baked.ok and Vector2(near_mesh.x - 1.0, near_mesh.z).length() < 0.6, "the mesh starts within 0.6 m of the column, behind the wall", str(near_mesh))
 	var _islands := nav.islands()
-	var search := nav._edge_search()
+	# One whole drop search leaves its GSSimBotNavEdges in the job; it answers the two questions below.
+	var job := nav.begin_edges(&"drops", 0, {"min_drop": 0.9, "max_drop": 24.0, "spacing": 0.9, "limit": 0, "cost": 1.0})
+	var _searched := nav.step_edges(job)
+	var search: Object = job["search"]
 	var space := root.get_world_3d().direct_space_state
 	var landing: Vector3 = search.landing(space, nav.see_through, rim, Vector3.RIGHT, 0.9, 24.0, PackedFloat64Array([0.9]))
 	_check(landing == Vector3.INF, "so the drop finds no landing", str(landing))
