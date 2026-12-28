@@ -15,6 +15,10 @@ const WAIT := 20.0
 ## Seconds after a launch in which every attacker at the staging point goes, so one that replans late is not left behind.
 const WINDOW := 6.0
 
+## A game that overrides one of these is asked per attacker; else GameSpice Sim answers itself.
+const STAGE_HOOKS: PackedStringArray = ["before_stage", "_flat"]
+const JOB_HOOKS: PackedStringArray = ["role_of", "carrying"]
+
 ## Off by default (gs-bot 65): a team's wave, gathered 0.3 of the way out, met the other team's gathering at 0.7 of the way and the
 ## two wiped each other out mid-map; on cp-orange-x3 25v25 that scored only in the opening rush (2 captures in 4 x 600 s), against
 ## 12 with attackers going one by one (with the gs-bot 65 intercept, stand and standoff changes). A game may still turn it on; off, [method ready] is always true.
@@ -23,6 +27,10 @@ var enabled := false
 var _ready := {}
 var _since := {}
 var _launched := {}
+var _native: RefCounted = null
+var _ask_stage := false
+var _ask_jobs := false
+var _jobs_script: Script = null
 
 
 ## Whether [param team]'s attackers may leave for the enemy flag: true until the game calls [method update], and on a short route.
@@ -57,33 +65,16 @@ func update(objective: GSBotObjective, contacts: Array, now: float) -> void:
 			_since.clear()
 			_launched.clear()
 		return
-	for team in objective.flag_teams():
-		var stage := stage_of(objective, team)
-		var enemy := objective.enemy_of(team, objective.home_of(team))
-		if stage == Vector3.INF or objective.state_of(enemy) != GSBotObjective.HOME:
-			_ready[team] = true
-			_since.erase(team)
-			continue
-		var total := 0
-		var near := 0
-		for c: GSBotContact in contacts:
-			if c == null or not c.alive or c.team != team or objective.role_of(c.id) != GSBotObjective.ATTACK or objective.carrying(c.id) >= 0:
-				continue
-			if not before_stage(objective, team, c.position):
-				continue
-			total += 1
-			if _flat(c.position, stage) <= RADIUS:
-				near += 1
-		var go := now - float(_launched.get(team, -INF)) < WINDOW
-		if near > 0 and not go:
-			var since := float(_since.get(team, now))
-			_since[team] = since
-			go = float(near) >= SHARE * float(total) or now - since >= WAIT
-			if go:
-				_launched[team] = now
-		if near == 0 or go:
-			_since.erase(team)
-		_ready[team] = go or total == 0
+	if _native == null:
+		_native = GSNativeHooks.make(&"GSSimBotMuster", "attackers do not muster")
+		if _native == null:
+			return
+		_ask_stage = GSNativeHooks.overridden(self, GSBotMuster, STAGE_HOOKS, "the native bot muster")
+	var script: Script = objective.get_script()
+	if script != _jobs_script:
+		_jobs_script = script
+		_ask_jobs = GSNativeHooks.overridden(objective, GSBotObjective, JOB_HOOKS, "the native bot muster's jobs")
+	_native.call(&"update", self, objective, contacts, now, _ask_jobs, _ask_stage)
 
 
 static func _flat(a: Vector3, b: Vector3) -> float:
