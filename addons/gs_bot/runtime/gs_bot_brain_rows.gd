@@ -4,11 +4,7 @@ extends "gs_bot_brain_marks.gd"
 ## A think script has no part in answers with a mark: its intent stays in the mind until [method _settle] brings script's
 ## fields up to date for a reader or writer. A brain with script work every think writes a row each time.
 
-## GSBotGoal's methods a native think answers for itself.
-const GOAL_HOOKS: PackedStringArray = ["strays", "presses_on"]
 
-## What a subclass may replace of a dead bot's think.
-const DEAD_HOOKS: PackedStringArray = ["think", "_dead", "_row_end", "_forget_target", "_body_out"]
 
 ## Thinks of every brain that never reached script, for a suite.
 static var rows_plain := 0
@@ -38,18 +34,8 @@ var _row_sight := NAN
 var _row_through := false
 
 
-## Asks once whether a dead think is this script's own, for GSSimBotSeats.ready_due.
-func _ask_dead() -> void:
-	_dead_plain = 0 if GSNativeHooks.overridden(self, _stock_script(), DEAD_HOOKS, "a dead bot's intent") else 1
-
-
-## Asks whether a native think may answer for [member goal], for GSSimBotSeats.ready_due when it is another goal.
-func _ask_goal() -> void:
-	_row_goal = goal
-	_row_goal_plain = not GSNativeHooks.overridden(goal, GSBotGoal, GOAL_HOOKS, "the native bot row")
-
-
 ## Learns of the plain thinks GSBotThinkAll did not tell this brain of (GSSimBotSeat.sync_brain).
+# native-twin: GSSimBotSeat.sync_brain
 func _row_sync() -> void:
 	if _row_seat != null:
 		_row_seat.sync_brain(self)
@@ -69,12 +55,15 @@ func row_plain() -> bool:
 
 
 ## The intent of the latest think when it was plain, else null. The same object until the next think.
+# native-twin: GSSimBotSeat.brain_intent
 func row_intent() -> GSBotIntent:
 	return _row_seat.brain_intent(self) if _row_seat != null else null
 
 
+# native-twin: GSSimBotSeat.tell_last
 func _tell_last() -> void:
-	row_intent()
+	if _row_seat != null:
+		_row_seat.tell_last(self)
 
 
 ## Ends the mind's keeping of the row: script's fields as of the latest think, and no plain intent left to read.
@@ -86,6 +75,7 @@ func _row_end() -> void:
 
 ## Brings script's fields up to the last plain think, and has the next think write a new row. Call it before reading or
 ## writing what a think changes.
+# native-twin: GSSimBotSeat.settle_brain
 func _settle() -> void:
 	if _row_seat != null:
 		_row_seat.settle_brain(self)

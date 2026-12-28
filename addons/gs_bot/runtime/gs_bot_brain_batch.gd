@@ -3,9 +3,6 @@ extends "gs_bot_brain_body.gd"
 ## The script ends of [GSBotThinkAll]: one row in and one answer out per brain, round one native call that senses and
 ## decides for every bot of a tick. Split out of gs_bot_brain.gd for file size; nothing else names it.
 
-## What the batch call answers without asking a brain; a subclass that defines one of these keeps its own think.
-const HOOKS: PackedStringArray = ["think", "_act", "_sense", "_perceive", "_hear", "_notice_hurt", "_think_native", "_fight", "_roam",
-	"_calm_native", "_sense_can", "_scan_waits", "_quiet"]
 ## The row's option bits the brain answers for ([method _marks_ok]); gs-sim writes the rest.
 const O_MARKS := 2048
 const O_FREES := 8192
@@ -19,9 +16,6 @@ var _hooked := -1
 var _batch_dt := 0.0
 var _batch_blind := false
 var _batch_ways := false
-## What a subclass may replace of picking a waypoint and walking to it.
-const PICK_HOOKS: PackedStringArray = ["_pick_waypoint", "_waypoint_native", "_nearest_enemy", "_prey", "_walk",
-		"_toward_route", "_roam_native"]
 var _pick_hooked := -1
 var _picks_mind: Object = null
 var _picks_world := 0
@@ -60,16 +54,6 @@ func _job_rides(per_world: PackedInt64Array) -> bool:
 
 # gs-sim writes a think's row and takes its answer back (src/gs_bot), calling the methods here by name. A subclass
 # with `batch_row`, `row_sit` or `batch_take` of its own is called instead.
-
-## Asks once whether a subclass's own methods keep this brain out of the batch.
-func _ask_hooked() -> void:
-	_hooked = 1 if GSNativeHooks.overridden(self, _stock_script(), HOOKS, "the batched bot think") else 0
-
-
-## Asks once whether picking a waypoint is this script's own.
-func _ask_pick_hooked() -> void:
-	_pick_hooked = 1 if GSNativeHooks.overridden(self, _stock_script(), PICK_HOOKS, "the native waypoint pick") else 0
-
 
 # hot-script: only a think the mind left to script after its senses; the usual one is GSSimBotSeats.think_due
 ## The rest of such a think, its job first: the mind plans none it thought no further for.

@@ -145,6 +145,6 @@ func _test_batch_stock() -> void:
 	_check(stock != null and stock.get_global_name() == &"GSBotBrain", "a brain finds GSBotBrain's script")
 	for script: GDScript in [plain, own]:
 		var brain: GSBotBrain = script.new()
-		var hooked := GSNativeHooks.overridden(brain, brain._stock_script(), GSBotBrain.HOOKS, "the batched bot think")
+		var hooked := GSNativeHooks.overridden(brain, brain._stock_script(), PackedStringArray(["think", "_hear"]), "the batched bot think")
 		_check(brain._stock_script() == stock and hooked == (script == own), "a subclass is hooked only by a method of its own")
 	_done()

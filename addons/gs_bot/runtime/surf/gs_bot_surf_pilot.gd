@@ -19,6 +19,9 @@ extends "gs_bot_surf_pilot_cache.gd"
 
 # No log channel: the game that rides says what happened.
 
+## The turn of a subclass with hooks of its own, and the ask for the native pilot (gs-sim; holds nothing).
+static var _hooks: RefCounted = GSNativeHooks.make(&"GSSimSurfHooks", "surf rides copy actions, with no look-ahead")
+
 ## The simulator tracking and the veto run on. Without one the pilot only copies actions.
 var sim: Variant = null
 ## `func(state) -> float`, higher is further along. The course's [code]score[/code].
@@ -93,8 +96,6 @@ const AHEAD_PATH := 55
 ## The simulator [member _ahead_ok] was asked of.
 var _ahead_sim: Variant = null
 var _ahead_ok: bool = false
-## What a subclass may define for itself beside [constant AHEAD_HOOKS]: the pilot then stays in script.
-const DRIVE_HOOKS: PackedStringArray = ["_keep_forecast", "_forecast", "_judge", "_check", "_veto", "_veto_run", "_veto_apply", "_run", "_track", "_follow"]
 # This ride's native pilot, whether it was asked for, whether a subclass decides in script instead, the simulator it
 # rides on and the counters before it.
 var _drive: RefCounted = null
@@ -152,60 +153,13 @@ func policy(state: Variant) -> int:
 ## ([code]GSSimSurfPilot[/code]); without one (no entries, or a simulator that has no native pilot) it copies actions.
 # native-twin: GSSimSurfPilot.turn
 func action(state: Variant) -> int:
-	if not _drive_asked:
-		_open_drive()
+	if not _drive_asked and _hooks != null:
+		_hooks.open(self)
 	if _drive != null:
 		var driven := _driven(state)
 		if driven >= 0:
 			return driven
-	return _action_override(state) if _scripted else policy(state)
-
-
-## [method action] for a subclass with hooks of its own ([constant DRIVE_HOOKS], [constant AHEAD_HOOKS]).
-# hot-script: override hook path only
-func _action_override(state: Variant) -> int:
-	if _vt_pending:
-		_veto_run()
-		if not _vt_pending and rolling:
-			_forecast(state, _override, _override_left)
-	elif sim != null and horizon > 0 and not tracking:
-		if rolling:
-			_keep_forecast(state)
-		elif _override_left <= 0 and _tick % check_every == 0:
-			_check(state)
-	elif sim != null and horizon > 0 and _override_left <= 0 and _tick % check_every == 0:
-		_check(state)
-	_tick += 1
-	if _cooldown > 0:
-		_cooldown -= 1
-	if _override_left > 0:
-		_override_left -= 1
-		return _override
-	if tracking and sim != null:
-		if _tracked_left <= 0:
-			_tracked = _track(state)
-			_tracked_left = track_every
-		_tracked_left -= 1
-		return _tracked
-	return policy(state)
-
-
-## Asks for this ride's native pilot, once a ride.
-# hot-script: once a ride
-func _open_drive() -> void:
-	_drive_asked = true
-	_scripted = (
-		GSNativeHooks.overridden(self, GSBotSurfPilot, DRIVE_HOOKS, "the surf pilot")
-		or GSNativeHooks.overridden(self, GSBotSurfPilot, AHEAD_HOOKS, "the surf look-ahead")
-	)
-	if (
-		_scripted or sim == null or _index == null or not _advances()
-		or not (sim as Object).has_method(&"native_pilot")  # perf-lint: allow dynamic_call once a ride
-	):
-		return
-	_drive_sim = sim
-	_drive = sim.native_pilot(_index, PackedInt64Array([horizon, check_every, forecast_budget, veto_budget, int(rolling), track_every if tracking else 0]), reference_yaw)  # perf-lint: allow alloc once a ride
-	_drive_base = PackedInt64Array([checks, vetoes, hopeless, resyncs, lookahead_ticks, veto_ticks])  # perf-lint: allow alloc once a ride
+	return _hooks.turn(self, state) if _scripted else policy(state)
 
 
 ## This tick's action from the native pilot, the counters kept in step; -1 once it has no answer (the simulator changed).
