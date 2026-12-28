@@ -619,6 +619,18 @@ func on_island(index: int, at: Vector3, reach: float = 0.5) -> bool:
 	return _poly_index != null and _poly_index.on_island(index, at, reach)
 
 
+## The side of the grid cells [method island_triangles] files by, metres.
+const ISLAND_CELL := 2.0
+
+
+## The triangles of the islands [param indices] by grid cell, eleven values each (cell x and z, three corners): the landing of
+## a simulated ride's course, as gs-player-controller's `GSFpsSimulator.set_ahead` takes it.
+func island_triangles(indices: PackedInt32Array) -> PackedFloat64Array:
+	if islands().is_empty() or _poly_index == null:
+		return PackedFloat64Array()
+	return _poly_index.island_triangles(indices)
+
+
 ## Whether a walk (over ride edges too) from [param from] to [param to] can exist, answered from the islands without a path query (the server logs an error per query between islands). True before the bake.
 ## A game with its own idea of "reachable" passes a Callable to [method GSBotHiding.choose] instead.
 # native-twin: GSSimNavRoute.joined
