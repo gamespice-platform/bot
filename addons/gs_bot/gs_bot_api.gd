@@ -103,12 +103,12 @@ extends RefCounted
 # 86: a seated bot's mind marks its engagements, kills, first shots and walks to cover itself (GSSimBotMind.row_marks, where gs_sim has it); a subclass replacing one of those is told of each.
 # 87: GSBotPickup holds its world weakly: a game need not unhook it for its bot world to be freed.
 # 88: GSBotSpacing (runtime/gs_bot_spacing.gd): soft spacing between bots that do not collide.
-# 89: GSBotSurfPilot runs its futures in gs-sim (GSSimAhead) where the simulator has `advance`; `native_ahead` turns it off.
+# 89: GSBotSurfPilot runs its futures in gs-sim (GSSimAhead) where the simulator has `advance`.
 # 90: GSBotBrain.native_picks (true by default: a batched think picks its next waypoint in GSSimBotMind, where gs_sim has set_places).
 # 91: a drop or hop search at its limit (GSBotNav.find_drops, find_hops, begin_edges) still links two islands it has not joined, so a big map's last polygons are not left out. GSBotNav.path and route search past the engine's 4096 polygons (SEARCH_MAX) for a target joined() says can be reached.
 # 92: GSBotNav.see_through: bodies (a map's closed doors, GSBotLinks.swing_bodies) that the drop, hop and stitch searches look through, so a spawn room left by a floor hatch is linked.
 # 93: GSBotLinks.read leaves out a kill volume that rides a mover (skipped "carried"; its rest pose says nothing) and one with a filter ("filtered": it kills one side, and cut for all it walls that side in). GSBotLinks.jumped: a brain jumps as it starts a hop or stitch edge. An unstick side-step is taken only onto floor walkable_near knows.
-# 94: GSBotSurfPilot rides in one gs-sim call a tick (GSSimSurfPilot) where the simulator has `native_pilot`; `native_drive` turns it off.
+# 94: GSBotSurfPilot rides in one gs-sim call a tick (GSSimSurfPilot) where the simulator has `native_pilot`. The script paths remain only for subclasses that override their hooks.
 # 95: ground one side keeps off: GSBotLinks.guarded (options guard and body) lists the filtered hurt volumes, GSBotNav.keep_off, keeps_off and route_as route a side round them (GSSimNavRoute.avoid, where gs_sim has it), GSBotWorld.route_detail_as is what the brain asks, and "short" in its answer ends the road there.
 # 96: GSBotThinkAll thinks through gs-sim's seats alone (GSSimBotSeats.think_due and GSSimBotMind.row_told); its think_all and think_rows tiers for older libraries are gone, and with them GSBotBrain.batch_mind; batch_row takes no offset or shots.
 # 97: with a gs_sim of API 200 (GSSimBotMind.set_wall, row_settle_into) the mind frees a stuck bot and finds walls to run along by itself; only a stranded bot is told (GSBotUnstick.APPLIED), and the mind writes the brain's fields back itself. GSBotWorld.wall_ahead and walkable_near are called from the mind; a game that overrides the unstick or the wall look keeps script.

@@ -90,17 +90,16 @@ var _vt_longest_t: float = -1.0
 const AHEAD_HOOKS: PackedStringArray = ["policy", "command_for", "heading_of", "nearest"]
 ## Where [code]advance[/code]'s answer keeps the path: six values a tick.
 const AHEAD_PATH := 55
-## Whether futures may run in gs-sim, and the simulator [member _ahead_ok] was asked of.
-var native_ahead: bool = true
+## The simulator [member _ahead_ok] was asked of.
 var _ahead_sim: Variant = null
 var _ahead_ok: bool = false
-## Whether the whole pilot may run in gs-sim ([code]GSSimSurfPilot[/code]), where the simulator has `native_pilot`.
-var native_drive: bool = true
 ## What a subclass may define for itself beside [constant AHEAD_HOOKS]: the pilot then stays in script.
 const DRIVE_HOOKS: PackedStringArray = ["_keep_forecast", "_forecast", "_judge", "_check", "_veto", "_veto_run", "_veto_apply", "_run", "_track", "_follow"]
-# This ride's native pilot (null: script), whether it was asked for, the simulator it rides on and the counters before it.
+# This ride's native pilot, whether it was asked for, whether a subclass decides in script instead, the simulator it
+# rides on and the counters before it.
 var _drive: RefCounted = null
 var _drive_asked: bool = false
+var _scripted: bool = false
 var _drive_sim: Variant = null
 var _drive_base: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
 # What the last tick _run ran ended in.
@@ -139,6 +138,7 @@ func reset() -> void:
 	_grounded_api = -1
 	_drive = null
 	_drive_asked = false
+	_scripted = false
 	_drop_forecast()
 
 
@@ -148,7 +148,8 @@ func policy(state: Variant) -> int:
 	return 0 if i < 0 else int(entries[i * STRIDE + 6])
 
 
-## This tick's action for a player in [param state]. Call once a tick, in order.
+## This tick's action for a player in [param state]. Call once a tick, in order. The ride is gs-sim's
+## ([code]GSSimSurfPilot[/code]); without one (no entries, or a simulator that has no native pilot) it copies actions.
 # native-twin: GSSimSurfPilot.turn
 func action(state: Variant) -> int:
 	if not _drive_asked:
@@ -157,6 +158,12 @@ func action(state: Variant) -> int:
 		var driven := _driven(state)
 		if driven >= 0:
 			return driven
+	return _action_override(state) if _scripted else policy(state)
+
+
+## [method action] for a subclass with hooks of its own ([constant DRIVE_HOOKS], [constant AHEAD_HOOKS]).
+# hot-script: override hook path only
+func _action_override(state: Variant) -> int:
 	if _vt_pending:
 		_veto_run()
 		if not _vt_pending and rolling:
@@ -183,14 +190,17 @@ func action(state: Variant) -> int:
 	return policy(state)
 
 
-## Asks for this ride's native pilot, once a ride: the veto and the tracking, with nothing of them a subclass's own.
+## Asks for this ride's native pilot, once a ride.
 # hot-script: once a ride
 func _open_drive() -> void:
 	_drive_asked = true
+	_scripted = (
+		GSNativeHooks.overridden(self, GSBotSurfPilot, DRIVE_HOOKS, "the surf pilot")
+		or GSNativeHooks.overridden(self, GSBotSurfPilot, AHEAD_HOOKS, "the surf look-ahead")
+	)
 	if (
-		not native_drive or not native_ahead or sim == null or _index == null
-		or not _advances() or not (sim as Object).has_method(&"native_pilot")  # perf-lint: allow dynamic_call once a ride
-		or GSNativeHooks.overridden(self, GSBotSurfPilot, DRIVE_HOOKS, "the surf pilot")
+		_scripted or sim == null or _index == null or not _advances()
+		or not (sim as Object).has_method(&"native_pilot")  # perf-lint: allow dynamic_call once a ride
 	):
 		return
 	_drive_sim = sim
@@ -198,10 +208,10 @@ func _open_drive() -> void:
 	_drive_base = PackedInt64Array([checks, vetoes, hopeless, resyncs, lookahead_ticks, veto_ticks])  # perf-lint: allow alloc once a ride
 
 
-## This tick's action from the native pilot, the counters kept in step; -1 when the rest of the ride is the script's.
+## This tick's action from the native pilot, the counters kept in step; -1 once it has no answer (the simulator changed).
 # native-twin: GSSimSurfPilot.turn
 func _driven(state: Variant) -> int:
-	if native_ahead and is_same(sim, _drive_sim):
+	if is_same(sim, _drive_sim):
 		var r: PackedFloat64Array = sim.pilot_turn(_drive, state, _command_ahead, _worth)
 		if not r.is_empty():
 			checks = _drive_base[0] + int(r[1])
@@ -285,7 +295,7 @@ func _survives(state: Variant, first: int, ticks: int) -> bool:
 ## call, else one here. Returns the ticks run, the last one's event in [member _ran_event]; [param keep] stores the path.
 # native-twin: GSSimAhead.run
 func _run(s: Variant, ticks: int, first: int, held: int, keep: bool = false) -> int:
-	if native_ahead and _index != null and _advances():
+	if _index != null and _advances():
 		var r: PackedFloat64Array = sim.advance(s, _index, ticks, first if held > 0 else -1, maxi(held, 0), reference_yaw, keep)
 		if not r.is_empty():
 			if keep:

@@ -92,7 +92,7 @@ func _test_surf() -> void:
 
 	# Saved and read back as a game's file keeps it, in units of 2 cm.
 	var rows := GSBotSurfPilot.entries_to_rows(built["rides"], 0.02)
-	var pilot := GSBotSurfPilot.new()
+	var pilot: GSBotSurfPilot = OwnJudgePilot.new()
 	pilot.load_stage({"entries": rows, "lengths": Array(built["lengths"]), "reference_yaw": course.reference_yaw()}, 0.02)
 	_check(pilot.size() == (built["rides"] as PackedFloat32Array).size() / GSBotSurfPilot.STRIDE,
 		"the cache reads back from its rows", "%d entries" % pilot.size())
@@ -113,6 +113,12 @@ func _test_surf() -> void:
 	_check(heading_view.is_equal_approx(Vector2(0.0, 1.0)) and wish_a.is_equal_approx(wish_b),
 		"a wish is held from any view (the keys turn, the direction does not)", "%s and %s" % [str(wish_a), str(wish_b)])
 	_done()
+
+## The toy simulator has no native pilot: a hook of its own keeps the veto in script, which these cases check.
+class OwnJudgePilot extends GSBotSurfPilot:
+	func _judge(state: Variant) -> void:
+		super(state)
+
 
 func _surf_lookup(pilot: GSBotSurfPilot) -> void:
 	# The lookup skips a neighbour cell no entry of which can be nearer than the best so far.
