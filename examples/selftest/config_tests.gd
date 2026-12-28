@@ -431,22 +431,29 @@ func _test_think_tier() -> void:
 	_check(t.period(3, at[2], false) == t.near_every and t.period(4, at[3], false) == t.far_every, "unwatched: near_every within far_range, far_every beyond")
 	_check(t.period(4, at[3], true) == 1, "a bot fighting a person thinks every tick")
 	t.engaged_far_every = 2
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(4, at[3], true) == 2 and t.period(3, at[2], true) == 2 and t.period(5, at[4], true) == 1 and t.period(2, at[1], true) == 1, "engaged_far_every: a fighting bot beyond engaged_range and out of view thins out, nearer or seen stays full")
 	t.load_scale = 2.0
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(4, at[3], true) == 4 and t.period(5, at[4], true) == 1 and t.period(3, at[2], false) == t.near_every * 2 and t.period(1, at[0], false) == 1, "load_scale stretches the thinned periods, full-rate bots stay full")
 	t.load_scale = 100.0
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(4, at[3], false) == GSBotThinkTier.MAX_PERIOD, "a stretched period stops at MAX_PERIOD")
 	t.load_scale = 1.0
 	t.engaged_far_every = 1
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(2, at[1], false, true) == t.idle_view_every and t.period(2, at[1], false, false) == 1 and t.period(2, at[1], true, true) == 1, "idle_view_every: an idle bot in view thins out; one with a target, or fighting a person, stays full")
 	_check(t.period(1, at[0], false, true) == 1 and t.period(5, at[4] * Vector3(1, 1, -0.5), false, true) == 1, "an idle bot that is nearest or within close_range stays full rate")
 	_check(t.period(3, at[2], false, true) == t.near_every and t.period(4, at[3], false, true) == t.far_every, "an idle bot out of view: near_every and far_every as before")
 	t.idle_view_every = 9
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(2, at[1], false, true) == t.far_every, "an idle bot in view never thinks slower than out of sight")
 	t.idle_view_every = 1
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(2, at[1], false, true) == 1, "idle_view_every 1: a seen bot is full rate")
 	t.idle_view_every = 2
 	t.load_scale = 100.0
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(2, at[1], false, true) == 2, "load_scale does not stretch idle_view_every")
 	t.load_scale = 1.0
 	t.nearest = 2
@@ -467,18 +474,24 @@ func _test_think_tier_body(t: GSBotThinkTier, eyes: PackedVector3Array, looks: P
 	t.body_above = 24
 	t.begin(32, eyes, looks, ids, at)
 	_check(t.body_near_every == 2 and t.body_far_every == 4 and t.body_period(4, at[3], false) == 4 and t.body_period(3, at[2], false) == 2, "body tiers are on by default above body_above players: near 2, far 4")
+	t.describe()
 	t.body_counts.clear()
 	t.body_far_every = 3
 	t.body_near_every = 2
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.body_period(4, at[3], false) == 3 and t.body_period(3, at[2], false) == 2, "body_far_every and body_near_every: an unseen bot moves every few ticks by its distance")
 	_check(t.body_period(1, at[0], false) == 1 and t.body_period(2, at[1], false) == 1 and t.body_period(4, at[3], true) == 1 and t.body_period(2, at[1], false, true) == 1, "the nearest, a seen (even idle) and a fighting bot keep their body every tick")
+	t.describe()
 	_check(int(t.body_counts.get(&"far", 0)) == 1 and int(t.body_counts.get(&"near", 0)) == 1, "body_counts counts the thinned bodies by reason")
 	_check(t.period(4, at[3], false) == t.far_every and t.period(3, at[2], false) == t.near_every, "body tiers change no think period")
 	t.body_far_every = 100
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.body_period(4, at[3], false) == GSBotThinkTier.MAX_PERIOD, "a body period stops at MAX_PERIOD")
 	t.max_period = 0
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.body_period(4, at[3], false) == 100, "max_period 0 lifts the cap on a body period")
 	t.load_scale = 100.0
+	_rebegin(t, eyes, looks, ids, at)
 	_check(t.period(4, at[3], false) == t.far_every * 100, "and on a stretched think period")
 	t.load_scale = 1.0
 	t.max_period = GSBotThinkTier.DEFAULT_MAX_PERIOD
@@ -487,6 +500,7 @@ func _test_think_tier_body(t: GSBotThinkTier, eyes: PackedVector3Array, looks: P
 	while tick < 50:
 		thinks += 1
 		tick += GSBotThinkTier.until_beat(tick, 3, 4)
+	_rebegin(t, eyes, looks, ids, at)
 	_check(thinks == 13 and tick == 53 and GSBotThinkTier.until_beat(7, 3, 1) == 1, "a period of 4 thinks on its beat from the first think on; 1 every tick")
 	t.body_far_every = 4
 	var u := GSBotThinkTier.new()
@@ -494,7 +508,10 @@ func _test_think_tier_body(t: GSBotThinkTier, eyes: PackedVector3Array, looks: P
 		u.set(key, t.get(key))
 	t.begin(32, eyes, looks, ids, at)
 	u.begin(32, eyes, looks, ids, at)
+	t.describe()
+	u.describe()
 	t.counts.clear()
+	t.describe()
 	t.body_counts.clear()
 	var same := true
 	for i in ids.size():
@@ -503,7 +520,14 @@ func _test_think_tier_body(t: GSBotThinkTier, eyes: PackedVector3Array, looks: P
 				var e := GSBotThinkTier.until_beat(k, i, maxi(t.period(ids[i], at[i], false, idle), 2))
 				var b := t.body_period(ids[i], at[i], false, idle) if e > 1 and k != 3 else 1
 				same = same and u.schedule(ids[i], at[i], false, idle, k, i, 2, k != 3) == Vector2i(e, b)
+	t.describe()
+	u.describe()
 	_check(same and u.counts == t.counts and u.body_counts == t.body_counts, "schedule is period, until_beat at the floor and body_period of a coasting bot, counted alike")
+
+
+## The native tier takes the settings at [method GSBotThinkTier.begin], so a changed one needs a new tick.
+func _rebegin(t: GSBotThinkTier, eyes: PackedVector3Array, looks: PackedVector3Array, ids: PackedInt32Array, at: PackedVector3Array) -> void:
+	t.begin(32, eyes, looks, ids, at)
 
 
 ## The regression for think-rate tiers: a bot near a person (within close_range, among the nearest, or fighting them within engaged_range) gives the very intents, tick for tick, that it gives thinking every tick, from idle through its turn and its fight; and an idle bot a person only sees, thinned to idle_view_every, fires no later than two periods after the every-tick bot (up to a period late to notice, and its idle look and rolls drift a little).
