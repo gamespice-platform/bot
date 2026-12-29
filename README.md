@@ -4,6 +4,12 @@ Player bots for Godot 4.7+. A brain that plays like a person, difficulty presets
 
 GameSpice Bot is a GameSpice addon under the MIT licence, built with Claude Code. Its headless suite is `res://examples/bot_selftest.tscn`. The bots in the games of [Zee's Games](https://zeesgames.com) run on this addon, on live servers.
 
+## In game
+
+Bot teammates, named over their heads, in [Zombie Zone](https://github.com/zees-games/game-zombie-zone).
+
+![Bot teammates in Zombie Zone](https://raw.githubusercontent.com/zees-games/game-zombie-zone/main/docs/screenshots/coop-team.png)
+
 ## What it does
 A bot here is a player. Each tick the brain decides what a person would press (where to look, how to move, whether to shoot, crouch, jump or throw) and your game turns that into the same movement and weapon commands a client sends. The bot walks through your movement code and shoots through your weapons, so it can never do something a player could not.
 
