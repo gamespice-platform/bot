@@ -307,6 +307,11 @@ class FakeSlide extends FakeMover:
 		return Transform3D(Basis.IDENTITY, Vector3(0.0, 3.0, 0.0))
 
 
+class FakeLift extends FakeSlide:
+	var direction := Vector3.UP
+	var distance := 4.0
+
+
 ## A ride down: pushed into the face until the controller has the climber on, then backed down, done at the foot; aimed at the
 ## middle of the thin axis, so a climber still faces the face.
 func _test_climb_down() -> void:

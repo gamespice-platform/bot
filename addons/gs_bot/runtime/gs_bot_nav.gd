@@ -65,6 +65,11 @@ func begin_edges(kind: StringName, first_id: int, options: Dictionary = {}) -> D
 		&"stitches":
 			job["max_gap"] = float(options.get("max_gap", 3.0))
 			job["max_rise"] = float(options.get("max_rise", 0.95))
+		&"lifts":
+			var rows := PackedVector3Array()
+			for lift: Dictionary in options.get("lifts", []):
+				rows.append_array(PackedVector3Array([lift["top"], lift["half"], Vector3.UP * float(lift["rise"])]))
+			job["rows"] = rows
 		_:
 			job["done"] = true
 	return job
@@ -132,6 +137,8 @@ func _step_edges(job: Dictionary, until_usec: int) -> bool:
 		made.over(_map, _poly_index, mesh.get_vertices(), _prep.polys, _prep.offsets, _prep.uses, _island_of)
 		if job["kind"] == &"stitches":
 			made.begin_stitches(job["max_gap"], job["max_rise"], mesh.cell_height, job["limit"])
+		elif job["kind"] == &"lifts":
+			made.begin_lifts(job["rows"])
 		else:
 			made.begin_falls(PackedFloat64Array(job["reaches"]), job["min_drop"], job["max_drop"], job["spacing"], job["other_island"], job["limit"])
 		job["search"] = made

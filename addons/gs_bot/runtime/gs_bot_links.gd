@@ -30,6 +30,9 @@ const LADDER_TOP_OFFSETS := [0.4, 0.8, 1.2, 1.6]
 const LADDER_SNAP := 0.5
 ## Metres a ladder must rise to get an edge.
 const LADDER_MIN_RISE := 1.0
+## Ride ids from here up are lifts: a slide mover that carries a body straight up.
+const LIFT_ID := 3500000
+const Movers := preload("gs_bot_movers.gd")
 ## Metres a platform's centre may be from a stop and count as standing there.
 const STOP_REACH := 0.8
 ## A teleport's travel cost per metre: the trip is instant, but not free, so a short walk still wins.
@@ -67,6 +70,8 @@ var swings: Array[Dictionary] = []
 var platforms: Array[Dictionary] = []
 ## `{"from": Vector3, "to": Vector3, "platform": int, "stop_from": int, "stop_to": int, "id": int}` per leg a train carries a body.
 var platform_links: Array[Dictionary] = []
+## `{"ent": Object, "top": Vector3 (the middle of its top at rest), "half": Vector3, "rise": float}` per slide mover that lifts a body.
+var lifts: Array[Dictionary] = []
 var _platforms_joined := false
 ## `{"box": AABB, "from": Vector3, "to": Vector3}` per ladder brush; from and to are set once [method join] attached it.
 var ladders: Array[Dictionary] = []
@@ -132,8 +137,9 @@ static func read(world: Object, options: Dictionary = {}) -> GSBotLinks:
 	if io != null:
 		for e: Object in io.get("entities"):
 			links._read_door(e)
-			links._read_swing(e)
+			Movers.read_swing(e, links.swings)
 			links._read_platform(e)
+			Movers.read_lift(e, links.lifts)
 		links._read_gadgets(world, io)
 	var export: Variant = options.get("nav_export")
 	if export is Dictionary:
@@ -240,7 +246,7 @@ func join_step(nav: GSBotNav, until_usec: int = 0) -> bool:
 		_stage = Stage.EDGES
 		if drops and not _dropped_once:
 			_dropped_once = true
-			_jobs = [nav.begin_edges(&"drops", DROP_ID, {"min_drop": DROP_MIN}), nav.begin_edges(&"hops", HOP_ID), nav.begin_edges(&"stitches", STITCH_ID)]
+			_jobs = [nav.begin_edges(&"lifts", LIFT_ID, {"lifts": lifts, "cost": Movers.LIFT_COST}), nav.begin_edges(&"drops", DROP_ID, {"min_drop": DROP_MIN}), nav.begin_edges(&"hops", HOP_ID), nav.begin_edges(&"stitches", STITCH_ID)]
 			nav.held = true
 	if _stage == Stage.EDGES:
 		while not _jobs.is_empty():
@@ -549,7 +555,7 @@ func _join_platform(nav: GSBotNav, i: int) -> int:
 
 func describe() -> Dictionary:
 	return {"teleports": teleports.size(), "kills": kills.size(), "guarded": guarded.size(), "doors": doors.size(), "later": later.size(),
-		"gadgets": gadgets.size(), "ladders": ladders.size(), "swings": swings.size(), "platforms": platforms.size(), "legs": platform_links.size(), "skipped": skipped.duplicate(), "joined": joined.duplicate()}
+		"gadgets": gadgets.size(), "ladders": ladders.size(), "swings": swings.size(), "platforms": platforms.size(), "legs": platform_links.size(), "lifts": lifts.size(), "skipped": skipped.duplicate(), "joined": joined.duplicate()}
 
 
 func _read_volume(node: Object, destinations: Dictionary) -> void:
@@ -650,15 +656,6 @@ func _read_platform(e: Object) -> void:
 	for c: Vector3 in corners:
 		stops.append(frame.origin + c - (corners[0] as Vector3))
 	platforms.append({"ent": e, "node": node, "stops": stops, "top": frame.origin.y + half.y, "half": half})
-
-
-func _read_swing(e: Object) -> void:
-	var mover: Object = e.get("mover")
-	var node: Object = e.get("node")
-	if mover == null or not node is Node3D or bool(mover.get("start_open")) or not bool(mover.get("solid")):
-		return
-	if str(mover.get("kind")) in ["slide", "rotate", "rotate_button"] and bool(mover.call("is_animatable")):
-		swings.append({"node": node, "mover": mover})
 
 
 ## The buttons and trigger volumes whose output chains reach a disabled teleport, found backwards from each teleport

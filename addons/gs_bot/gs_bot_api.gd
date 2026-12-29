@@ -114,5 +114,6 @@ extends RefCounted
 # 97: with a gs_sim of API 200 (GSSimBotMind.set_wall, row_settle_into) the mind frees a stuck bot and finds walls to run along by itself; only a stranded bot is told (GSBotUnstick.APPLIED), and the mind writes the brain's fields back itself. GSBotWorld.wall_ahead and walkable_near are called from the mind; a game that overrides the unstick or the wall look keeps script.
 # 98: with a gs_sim of API 203 (GSSimNavRoute.way_from, joined) GSBotNav.route, route_as and joined are one call each, and the search goes past 4096 polygons by itself; an older library leaves them to the navigation server. A subclass that overrides closest, snap, joined, islands or island_at keeps the server too.
 # 99: find_stitches gives a ride up a 48-unit crate (max_rise 0.95), and measures the floors themselves where the mesh rounded the rise over the limit.
-const LEVEL := 99
+# 100: GSBotLinks.lifts: slide movers that carry a body straight up, joined from the shaft's floor to the floor each side leads to (GSBotNav.begin_edges kind `lifts`; needs gs_sim >= 317). A game with links of its own can copy the list over.
+const LEVEL := 100
 const OLDEST := 1

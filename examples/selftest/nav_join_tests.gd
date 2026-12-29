@@ -230,6 +230,33 @@ func _test_hatch() -> void:
 	_done()
 
 
+## A slide mover that carries a body up joins its shaft's floor to the floor at its top; a thin one is a door and does not.
+func _test_lifts() -> void:
+	_section("lifts: the floor a lift leads up to is joined to its shaft")
+	var made := await _floors([Vector3(-5.0, 0.0, 0.0), Vector3(5.0, 4.0, 0.0)], Vector3(10.0, 0.0, 10.0))
+	var fake := FakeWorld.new()
+	for wide: float in [1.0, 0.1]:
+		var lift := FakeEntity.new()
+		lift.mover = FakeLift.new()
+		lift.hit_half = Vector3(wide, 0.1, 1.0)
+		lift.hit_frame = Transform3D(Basis.IDENTITY, Vector3(-1.0, 0.0, 0.0))
+		fake.io.entities.append(lift)
+	var links := GSBotLinks.read(fake)
+	_check(links.lifts.size() == 1, "read: the wide one is a lift, the thin one is not", str(links.describe()))
+	var nav := GSBotNav.new()
+	var baked := nav.bake(made[0], {"radius": 0.35, "height": 1.0, "climb": 0.4}, 0, [made[1]])
+	var stats := links.join(nav)
+	var goal := Vector3(6.0, 4.0, 0.0)
+	var route := nav.route(Vector3(-7.0, 0.0, 0.0), goal)
+	var points: PackedVector3Array = route["points"]
+	_check(baked.ok and int(stats.get("lifts", 0)) == 1 and (route["rides"] as PackedInt32Array).has(GSBotLinks.LIFT_ID)
+		and points[points.size() - 1].distance_to(goal) < 0.8, "the route up goes by the lift", str(stats))
+	_check(not GSBotLinks.jumped(GSBotLinks.LIFT_ID), "a lift is not jumped")
+	nav.clear()
+	made[0].queue_free()
+	_done()
+
+
 func _add_box(body: StaticBody3D, size: Vector3, at: Vector3) -> void:
 	var shape := CollisionShape3D.new()
 	var box := BoxShape3D.new()
