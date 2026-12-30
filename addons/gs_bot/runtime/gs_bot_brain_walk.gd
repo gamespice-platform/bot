@@ -25,13 +25,3 @@ func _walk_ready(world: GSBotWorld, team: int) -> bool:
 		_ways_team = team
 	_road_sync()
 	return true
-
-
-func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:
-	if not _walk_ready(world, me.team):
-		return super(me, world, goal)
-	var r: PackedFloat64Array = _mind.walk_to(me.position, goal, _climb != null, _now)
-	if r.size() != 4:
-		return super(me, world, goal)
-	_mind.think_walked(self, int(r[2]), int(r[3]), _now)
-	return Vector2(r[0], r[1])

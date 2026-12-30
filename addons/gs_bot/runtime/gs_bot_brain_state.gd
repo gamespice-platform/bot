@@ -26,20 +26,11 @@ const GLANCE := 1.2
 ## a tick (up to two ray casts per enemy in the cone), and a person's eyes do not change their
 ## mind about a doorway in 40 ms either.
 const SIGHT_REUSE := 0.045
-## The route of a brain with no world: no corners.
-const NO_ROUTE: Dictionary = {}
 
 
 ## Longest gap between thinks that is integrated as one step, seconds.
 const MAX_STEP := 0.25
 
-## Metres from a route's corner at which it counts as passed.
-const CORNER := 1.0
-
-## [method _steer_native]'s modes (gs_sim_brain::act::mode).
-const STEER_WALK := 0
-const STEER_HOLD := 1
-const STEER_DRIFT := 2
 
 var id: int = 0
 var settings: GSBotSettings = null:
@@ -200,35 +191,7 @@ func _hold_time(p: GSBotProfile, committed: bool) -> float:
 
 
 func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	out.state = &"roam"
-	var here := Vector2(me.position.x, me.position.z)
-	if not goal.urgent and _fetch(me, world, p, now, dt, out):
-		return
-
-	if goal.dest != Vector3.INF:
-		out.state = goal.kind
-	if _roam_native(me, p, now, dt, out):
-		return
-	if goal.dest != Vector3.INF:
-		if goal.arrived(me.position) and not goal.urgent:
-			_hold(me, p, now, dt, out)
-			return
-		_walk(me, world, p, goal.dest, now, dt, out)
-		return
-
-	if _waypoint == Vector3.INF or here.distance_to(Vector2(_waypoint.x, _waypoint.z)) < 2.0:
-		_waypoint = _pick_waypoint(me, world, p)
-
-	if _waypoint == Vector3.INF:
-		# Nowhere to go: look about.
-		_drift(40.0, dt)
-		return
-	_walk(me, world, p, _waypoint, now, dt, out)
-
-
-## [method _roam]'s hold or walk on the mind (gs_bot_brain_memory.gd's). False, nothing changed: step by step.
-func _roam_native(_me: GSBotContact, _p: GSBotProfile, _now_: float, _dt: float, _out: GSBotIntent) -> bool:
-	return false
+	aim._n.think_roam(self, me, world, p, now, dt, out)
 
 
 ## Where a free-roaming bot is walking to now, [constant Vector3.INF] when it has none picked.
@@ -236,28 +199,9 @@ func roam_target() -> Vector3:
 	return _waypoint
 
 
-## A roaming steer on the mind (gs_bot_brain_native.gd's).
-func _steer_native(_mode: int, _me: GSBotContact, _p: GSBotProfile, _aim_at: Vector3, _rate: float, _now: float, _dt: float, _out: GSBotIntent) -> void:
-	pass
-
-
-## Walks toward [param dest], looking where it goes.
-func _walk(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, dest: Vector3, now: float, dt: float, out: GSBotIntent) -> void:
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var dir := _toward(me, world, dest)
-	_steer_native(STEER_WALK, me, p, Vector3(dir.x, dir.y, 0.0), 0.0, now, dt, out)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_WALK, t)
-
-
 ## Turns the view [param rate] deg/s on for [param dt] seconds, the same turn per elapsed second however often the bot thinks.
 func _drift(rate: float, dt: float) -> void:
-	_steer_native(STEER_DRIFT, null, null, Vector3.ZERO, rate, 0.0, dt, null)
-
-
-## At its post: stands, watching the way an enemy would come, glancing to either side.
-func _hold(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	_steer_native(STEER_HOLD, me, p, goal.face, 0.0, now, dt, out)
+	aim._n.think_drift(self, rate, dt)
 
 
 ## True when a weapon on the floor has this tick: walk to it, look at it, press use near it.
@@ -287,19 +231,6 @@ func _quiet(now: float, p: GSBotProfile) -> bool:
 	return not (last_noise > -INF and now - last_noise <= _hold_time(p, _chase_sound or _hurt_at >= _heard_at))
 
 
-## [method _pick_waypoint]'s choice on the mind (gs_bot_brain_memory.gd's); INF for nowhere to go.
-func _waypoint_native(_me: GSBotContact, _world: GSBotWorld, _p: GSBotProfile, _points: PackedVector3Array) -> Vector3:
-	return Vector3.INF
-
-
-func _pick_waypoint(me: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> Vector3:
-	var t_way := Time.get_ticks_usec() if GSBotClock.on else 0
-	var points := world.waypoints() if world != null else PackedVector3Array()
-	if t_way:
-		GSBotClock.add(_clock, GSBotClock.Q_WAYPOINTS, t_way)
-	return _waypoint_native(me, world, p, points)
-
-
 func _nearest_enemy(me: GSBotContact, world: GSBotWorld) -> Vector3:
 	var best := Vector3.INF
 	var best_d := INF
@@ -326,54 +257,9 @@ func _nearest_enemy(me: GSBotContact, world: GSBotWorld) -> Vector3:
 
 ## The flat direction to walk toward [param goal]: along the world's route to it when the world
 ## has one ([method GSBotWorld.route]), straight at it when not. The route is asked for once per
-## goal and walked corner by corner; a corner within [constant CORNER] metres is passed.
+## goal and walked corner by corner; gs-sim passes the corners it reaches.
 func _toward(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var dir := _toward_route(me, world, goal)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_TOWARD, t)
-	return dir
-
-
-func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:
-	# A route walked to its end while the bot is on another level than the goal (it stands under or over
-	# it): corners pop by flat distance, so plan again from here instead of standing still.
-	if goal == _route_goal and _route.is_empty() and goal != Vector3.INF and absf(me.position.y - goal.y) >= GSBotGoal.ARRIVED_HEIGHT:
-		_route_goal = Vector3.INF
-	if goal != _route_goal:
-		_route_goal = goal
-		_road_dirty = true
-		var t_route := Time.get_ticks_usec() if GSBotClock.on else 0
-		var detail: Dictionary = world.route_detail_as(me.position, goal, me.team) if world != null else NO_ROUTE  # perf-lint: allow untyped_array GSBotWorld.route_detail's public return is a bare Dictionary
-		if t_route:
-			GSBotClock.add(_clock, GSBotClock.Q_ROUTE, t_route)
-		if detail.has("later"):
-			_route_goal = Vector3.INF  # no time this tick: walk the old corners on and ask again
-		else:
-			_route = detail.get("points", PackedVector3Array())
-			_route_rides = detail.get("rides", PackedInt32Array())
-	var here := Vector2(me.position.x, me.position.z)
-	while not _route.is_empty() and here.distance_to(Vector2(_route[0].x, _route[0].z)) < CORNER:
-		# A corner that starts a ride edge: say so, and the game takes the legs from here.
-		if not _route_rides.is_empty():
-			var ride := _route_rides[0]
-			var t_ladder := Time.get_ticks_usec() if GSBotClock.on else 0
-			var ladder := world.ladder(ride) if ride >= 0 and world != null else {}
-			if t_ladder:
-				GSBotClock.add(_clock, GSBotClock.Q_LADDER, t_ladder)
-			if not ladder.is_empty():
-				_climb = GSBotClimb.begin(ladder, _now)
-				_climb_begun()
-			elif ride >= 0:
-				_ride_reached = ride
-			_route_rides.remove_at(0)
-		_route.remove_at(0)
-		_road_dirty = true
-		if _climb != null:
-			break
-	var at := _route[0] if not _route.is_empty() else goal
-	var flat := Vector2(at.x, at.z) - here
-	return flat.normalized() if flat.length() > 0.01 else Vector2.ZERO
+	return aim._n.think_toward(self, me, world, goal)
 
 
 ## A bot that pushes and does not move, in any state: re-plan, hop, crouch-hop and side-step, then walk to the nearest standable point.
@@ -392,16 +278,8 @@ func _side_floor(me: GSBotContact, world: GSBotWorld) -> bool:
 	return aim._n.think_side_floor(self, me, world)
 
 
-## Called as a ride begins, for the native half (gs_bot_brain_goal.gd) to take it.
-func _climb_begun() -> void:
-	pass
-
-
 func _set_move(out: GSBotIntent, world_dir: Vector2) -> void:
-	var y := deg_to_rad(aim.yaw)
-	var forward := Vector2(-sin(y), -cos(y))
-	var right := Vector2(cos(y), -sin(y))
-	out.move = Vector2(world_dir.dot(right), world_dir.dot(forward)).limit_length(1.0)
+	aim._n.think_set_move(self, out, world_dir)
 
 
 # hot-script: tells GSSimBotSeat of a change, only from a setter whose value moved

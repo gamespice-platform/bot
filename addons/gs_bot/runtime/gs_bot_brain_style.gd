@@ -12,9 +12,6 @@ const S_WALK := 3
 const S_HIDE := 5
 const S_HIDE_RELOAD := 6
 const S_RUSH := 7
-## GSSimBotMind.style_lead's look when the script walks.
-const L_POINT := 1
-const L_LEGS := 2
 ## GSSimBotMind.style_lead's states.
 const STYLE_STATES: Array[StringName] = [&"", &"cover", &"peek", &"sneak", &"reposition", &"vantage", &"rush"]
 
@@ -82,10 +79,7 @@ func _style_apply(me: GSBotContact, world: GSBotWorld, eye: Vector3, r: PackedFl
 
 ## The look of a phase whose legs script walked toward [param dir].
 func _style_look(eye: Vector3, dir: Vector2, kind: int, point: Vector3, dt: float) -> void:
-	if kind == L_POINT:
-		var _v := aim.look_at_point(eye, point, dt)
-	elif kind == L_LEGS:
-		var _w := aim.look_at_point(eye, eye + Vector3(dir.x, 0.0, dir.y), dt)
+	aim._n.think_style_look(self, eye, dir, kind, point, dt)
 
 
 ## [method GSBotStyle._to_vantage] in the mind over the world's waypoints: whether a phase was begun.
@@ -123,24 +117,14 @@ func _style_fight_native(me: GSBotContact, c: GSBotContact, world: GSBotWorld, n
 
 ## Takes cover from [param c] and walks there.
 func _style_cover(me: GSBotContact, c: GSBotContact, world: GSBotWorld, now: float, reload: bool, out: GSBotIntent) -> void:
-	var r := _style_hide(me, c, world, now)
-	GSLog.trace(CHANNEL, "bot takes cover", {"bot": id, "why": &"reload" if reload else &"peek", "style": style.label()})  # perf-lint: allow alloc once per cover taken
-	_style_legs(me, world, r, out)
+	_mind.think_cover(self, me, c, world, now, reload, out)
 
 
-## The legs of style_after_fight's answer [param r]: walked in the mind, or toward the point in script.
+## The legs of style_after_fight's answer [param r]: walked in the mind, or toward the point.
 func _style_legs(me: GSBotContact, world: GSBotWorld, r: PackedFloat64Array, out: GSBotIntent) -> void:
-	if int(r[0]) == S_WALKED:
-		out.move = Vector2(r[4], r[5])
-		_corners_passed(int(r[6]))
-	else:
-		_set_move(out, _toward(me, world, Vector3(r[7], r[8], r[9])))
+	_mind.think_legs(self, me, world, r, out)
 
 
 ## [method GSBotStyle._hide] in the mind: style_after_fight's answer again, now with somewhere to go.
 func _style_hide(me: GSBotContact, c: GSBotContact, world: GSBotWorld, now: float) -> PackedFloat64Array:
-	var walkable := Callable(world, &"walkable_near") if world.walkable_fn.is_valid() else Callable()  # perf-lint: allow dynamic_call once per cover taken
-	var r: PackedFloat64Array = _mind.style_hide(walkable, world.sight_callable(), me.position, c.position, c.eye(), aim.yaw, now,
-		settings.profile.cover_crouch, style._rng._counter)
-	_mind.style_taken(style, r[1], r[2], r[3])
-	return r
+	return _mind.think_hide(self, me, c, world, now)

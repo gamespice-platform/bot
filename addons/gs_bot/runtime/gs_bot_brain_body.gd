@@ -12,16 +12,6 @@ const T_SCRIPT := 0
 const T_ACTED := 1
 const T_TRICKED := 2
 const T_DONE := 3
-## Where GSSimBotMind.think_act stopped.
-const ST_DONE := 0
-const ST_ROAM := 1
-const ST_STYLE_WALK := 2
-const ST_LISTEN_WALK := 3
-const ST_GOING := 4
-const ST_COVER_WALK := 5
-const ST_HIDE := 7
-const ST_HIDE_RELOAD := 8
-const ST_WALL := 9
 
 ## Thinks acted in that call, for a suite.
 var bodies_native := 0
@@ -140,28 +130,3 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent,
 		looks: bool, ways: bool, told: PackedFloat64Array) -> int:
 	return _mind.think_ask(self, me, seen, world, p, now, dt, out, looks, ways, told)
-
-
-## Walks in script where the mind stopped for a walk.
-func _body_rest(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float,
-		r: PackedFloat64Array, out: GSBotIntent) -> int:
-	var at := Vector3(r[17], r[18], r[19])
-	match int(r[0]):
-		ST_ROAM:
-			var t := Time.get_ticks_usec() if GSBotClock.on else 0
-			_floor_looked = int(r[12]) & H_LOOKED != 0
-			_roam(me, world, p, now, dt, out)
-			_floor_looked = false
-			if t:
-				GSBotClock.add(_clock, GSBotClock.A_ROAM, t)
-		ST_STYLE_WALK:
-			var dir := _toward(me, world, at)
-			_set_move(out, dir)
-			_style_look(me.eye(), dir, int(r[20]), Vector3(r[21], r[22], r[23]), dt)
-		ST_GOING:
-			_set_move(out, _toward(me, world, goal.dest) + Vector2(r[24], r[25]))
-		ST_HIDE, ST_HIDE_RELOAD:
-			_style_cover(me, seen, world, now, int(r[0]) == ST_HIDE_RELOAD, out)
-		_:
-			_set_move(out, _toward(me, world, at))
-	return T_ACTED

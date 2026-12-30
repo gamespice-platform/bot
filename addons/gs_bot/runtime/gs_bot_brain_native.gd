@@ -118,35 +118,6 @@ var _glance_held: Object = null:
 			_row_touch()
 
 
-## One roaming steer on the aim's native mind (GSSimBotMind.steer_step, or steer_drift): [param mode] STEER_WALK along the flat direction in [param aim_at] (x, y), STEER_HOLD facing it (INF: none), or STEER_DRIFT at [param rate] deg/s (no legs, [param out] unused).
-## The glance stays in the mind between steers.
-func _steer_native(mode: int, me: GSBotContact, p: GSBotProfile, aim_at: Vector3, rate: float, now: float, dt: float, out: GSBotIntent) -> void:
-	var n: Object = aim._n
-	var turn := aim.settings.profile
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var r: PackedFloat64Array
-	if mode == STEER_DRIFT:
-		r = n.steer_drift(aim.yaw, aim.pitch, rate, dt, turn.prediction, turn.turn_smooth, turn.turn_rate)
-		if t:
-			GSBotClock.add(_clock, GSBotClock.A_TURN, t)
-		aim.yaw = r[0]
-		aim.pitch = r[1]
-		return
-	if n != _glance_held:
-		_glance_hand_to(n)
-	var at := Vector2(aim_at.x, aim_at.y)
-	if mode == STEER_HOLD:
-		at = Vector2(NAN if aim_at == Vector3.INF else aim_at.x, aim_at.z)
-	r = n.steer_step(mode, aim.yaw, aim.pitch, me.eye(), at, now, dt, id, p.glance, _rng._counter,
-		turn.prediction, turn.turn_smooth, turn.turn_rate)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_TURN, t)
-	aim.yaw = r[0]
-	aim.pitch = r[1]
-	_rng._counter = int(r[2])
-	out.move = Vector2(r[3], r[4])
-
-
 ## Moves the glance into [param mind] (from the script vars, or from the mind that held it).
 func _glance_hand_to(mind: Object) -> void:
 	_glance_sync()

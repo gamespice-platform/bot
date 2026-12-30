@@ -12,10 +12,6 @@ const D_THROW := 1
 const D_SEARCHED := 2
 const D_HEARD_OUT := 4
 const D_LEGS := 8
-## GSSimBotMind.waypoint's first value.
-const W_NOWHERE := 0
-const W_KNOWN := 2
-const W_HUNT := 3
 ## GSSimBotMind.roam's modes: walk to the waypoint, go to the goal, go to an urgent goal.
 const G_WAYPOINT := 0
 const G_POST := 1
@@ -152,32 +148,6 @@ func _recall_apply(me: GSBotContact, world: GSBotWorld, r: PackedFloat64Array, i
 		_set_move(out, _toward(me, world, Vector3(r[i + 6], r[i + 7], r[i + 8])))
 
 
-## Holding the goal's post, or a step along the route to the goal or the waypoint, in one call on the mind. False,
-## with nothing changed, when script must pick a waypoint, ask for a route or take a ride.
-func _roam_native(me: GSBotContact, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
-	var free := goal.dest == Vector3.INF
-	var to := _waypoint if free else goal.dest
-	# Script forgets a route by its goal alone, so the mind's is good only while the two agree.
-	if to == Vector3.INF or to != _route_goal or me.id != id or _rules_id != id:
-		return false
-	if _mind == null or aim._n != _mind:
-		return false
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	if _mind != _glance_held:
-		_glance_hand_to(_mind)
-	_road_sync()
-	var turn := aim.settings.profile
-	var mode := G_WAYPOINT if free else (G_URGENT if goal.urgent else G_POST)
-	var r: PackedFloat64Array = _mind.roam(mode, me.eye(), me.position, to, goal.face, aim.yaw, aim.pitch, now, dt,
-		p.glance, _rng._counter, turn.prediction, turn.turn_smooth, turn.turn_rate)
-	if r.size() != 6:
-		return false
-	_roam_apply(r, 0, out)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_TURN if r[5] < 0.0 else GSBotClock.A_WALK, t)
-	return true
-
-
 ## GSSimBotMind.roam's answer, from [param i] on in [param r], into the script's fields and the intent.
 func _roam_apply(r: PackedFloat64Array, i: int, out: GSBotIntent) -> void:
 	roams_native += 1
@@ -205,33 +175,6 @@ func _corners_passed(passed: int) -> void:
 	corners_native += passed
 	_route = _route.slice(passed)
 	_route_rides = _route_rides.slice(passed)
-
-
-## [method _nearest_enemy] among the bodies this think sensed natively, else in script.
-func _prey(me: GSBotContact, world: GSBotWorld) -> Vector3:
-	if _bodies_at == _now and _rules_id == me.id:
-		var at: Vector3 = _mind.nearest_enemy(_bodies, me.position)
-		if not is_nan(at.x):
-			return at
-	return _nearest_enemy(me, world)
-
-
-## [method _pick_waypoint]'s choice among [param points] in the mind, with [method _prey] looked up for a hunt.
-func _waypoint_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, points: PackedVector3Array) -> Vector3:
-	if not _sense_can(world):
-		return Vector3.INF
-	if _mem_dirty:
-		_memory_push()
-	var r: PackedFloat64Array = _mind.waypoint(points, me.position, p.map_knowledge, _rng._counter)
-	if int(r[0]) == W_HUNT:
-		r = _mind.waypoint_hunt(points, me.position, _prey(me, world), int(r[1]))
-	picks_native += 1
-	_rng._counter = int(r[1])
-	if int(r[0]) == W_NOWHERE:
-		return Vector3.INF
-	if int(r[0]) == W_KNOWN:
-		_known_enemy = Vector3.INF
-	return Vector3(r[2], r[3], r[4])
 
 
 ## Hands the mind the profile and style values it senses with, when any may have changed.

@@ -96,12 +96,3 @@ func _goal_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: flo
 	g._hold_until = r[13]
 	_rng._counter = int(r[14])
 	return true
-
-
-func _climb_begun() -> void:
-	_climb_mind = null
-	var mind := _mind if _mind != null else aim._n
-	if mind != null:
-		mind.climb_begin(_climb.box, _climb.to, _climb.since)
-		_climb_mind = mind
-		climbs_native += 1
