@@ -97,8 +97,6 @@ addons/gs_bot/runtime/gs_bot_brain_goal.gd::_plan_goal::hot_gdscript	3
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_corners_passed::hot_gdscript	5
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_forget_target::hot_gdscript	6
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_lose::hot_gdscript	6
-addons/gs_bot/runtime/gs_bot_brain_memory.gd::_memory_push::hot_gdscript	2
-addons/gs_bot/runtime/gs_bot_brain_memory.gd::_memory_row::hot_gdscript	6
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_notice_hurt::hot_gdscript	2
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_prey::hot_gdscript	5
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_recall::hot_gdscript	14
@@ -108,10 +106,7 @@ addons/gs_bot/runtime/gs_bot_brain_memory.gd::_roam_apply::hot_gdscript	6
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_roam_native::hot_gdscript	20
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_rules_sync::hot_gdscript	12
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_sense::hot_gdscript	36
-addons/gs_bot/runtime/gs_bot_brain_memory.gd::_sense_apply::hot_gdscript	27
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_sense_can::hot_gdscript	1
-addons/gs_bot/runtime/gs_bot_brain_memory.gd::_sense_seen::hot_gdscript	23
-addons/gs_bot/runtime/gs_bot_brain_memory.gd::_take_hurt::hot_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_target_down::hot_gdscript	2
 addons/gs_bot/runtime/gs_bot_brain_memory.gd::_waypoint_native::hot_gdscript	14
 addons/gs_bot/runtime/gs_bot_brain_native.gd::_fight_apply::hot_gdscript	17

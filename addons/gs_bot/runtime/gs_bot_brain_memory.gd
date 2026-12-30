@@ -21,23 +21,6 @@ const G_WAYPOINT := 0
 const G_POST := 1
 const G_URGENT := 2
 
-## gs_sim_brain::memory::event's bits, in [method _sense]'s answer.
-const E_HURT := 1
-const E_DOWN := 2
-const E_LOST := 4
-const E_SEEN := 8
-const E_REACT := 16
-const E_ENGAGED := 32
-const E_HESITATE := 64
-const E_HEARD := 128
-const E_PEEK := 256
-const E_CHASE := 512
-const E_GRENADE := 1024
-const E_STOP := 2048
-const E_CROUCH := 4096
-const E_COVER := 8192
-const E_CHASE_SOUND := 16384
-
 ## Whom [method _sense] sees this think; [method GSBotBrain.think] takes it.
 var _sensed: GSBotContact = null
 # Whether the mind already told the style of the target it met or killed (a row that marks).
@@ -112,74 +95,14 @@ func _sense(me: GSBotContact, senses: Object, world: GSBotWorld, p: GSBotProfile
 	return true
 
 
-## [method _sense]'s answer into the script's fields, in the order the script would have written them.
+## [method _sense]'s answer into the script's fields; the target seen, if any, in [member _sensed].
 func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
-	var e := int(r[1])
-	if e == 0:
-		return
-	if e & E_HURT:
-		_take_hurt(now)
-	if e & E_DOWN:
-		# The mind's aim has forgotten already.
-		target_id = -1
-		_visible = false
-		_last_seen_pos = Vector3.INF
-		_last_seen_at = -INF
-		aim.target_id = -1
-		aim.last_seen_at = -INF
-		_style_sensed(e)
-	if e & E_LOST:
-		_visible = false
-		_lost_at = now
-		_peeking = e & E_PEEK != 0
-		_chase_lost = e & E_CHASE != 0
-		_grenade_ready = e & E_GRENADE != 0
-	if e & E_SEEN:
-		_sensed = world.sensed_at(int(r[0]))
-		_sense_seen(_sensed, e, r[3], r[4], now)
-	if e & E_HEARD:
-		_heard_pos = Vector3(r[5], r[6], r[7])
-		_heard_at = now
-		_chase_sound = e & E_CHASE_SOUND != 0
-		_known_enemy = _heard_pos
+	_sensed = _mind.sense_taken(self, r, world, now)
 
 
-# hot-script: one call to the style, only when a target is met or killed
-## The target killed (E_DOWN in [param e]) or met, for the style; nothing where the mind told it already.
-func _style_sensed(e: int) -> void:
-	if _marks_told:
-		return
-	if e & E_DOWN:
-		style.on_kill()
-	else:
-		style.engage()
-
-
-## The target [param c] seen this think: a new engagement's rolls, then where it is.
+## The target [param c] seen this think, with the event bits [param e]: a new engagement's rolls, then where it is.
 func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float, now: float) -> void:
-	aim.target_id = c.id
-	aim.last_seen_at = now
-	if e & E_REACT:
-		aim.react_at = react_at
-	if e & E_ENGAGED:
-		aim.engaged_at = now
-		aim.seen_at = now
-		aim.first_shot_at = NAN
-		aim.first_shot_error = NAN
-		_roll_stop = e & E_STOP != 0
-		_roll_crouch = e & E_CROUCH != 0
-		_roll_cover = e & E_COVER != 0
-		if e & E_HESITATE:
-			_hesitate_until = hesitate_until
-		_style_sensed(E_ENGAGED)
-		if GSLog.enabled(GSLog.Level.TRACE, CHANNEL):
-			GSLog.trace(CHANNEL, "bot acquires a target", {"bot": id, "target": c.id})  # perf-lint: allow alloc behind GSLog.enabled
-	_visible = true
-	target_id = c.id
-	_last_seen_pos = c.position
-	_last_seen_vel = c.velocity
-	_last_seen_at = now
-	_known_enemy = c.position
+	_mind.sense_seen(self, c, e, react_at, hesitate_until, now)
 
 
 ## _search or _listen, whichever the memory calls for, in one call on the mind. False, with nothing changed, when it
@@ -327,19 +250,8 @@ func _rules_sync(me: GSBotContact, p: GSBotProfile) -> void:
 		p.reaction, p.react_jitter, p.notice, p.aim_error, p.memory]))
 
 
-## The script's fields in GSSimBotMind.memory_load's order.
-func _memory_row() -> PackedFloat64Array:
-	return PackedFloat64Array([target_id, 1.0 if _visible else 0.0, _blind_until, _hurt_pending_at,  # perf-lint: allow alloc only after script wrote the memory
-		_hurt_pending_from.x, _hurt_pending_from.y, _hurt_pending_from.z, _hurt_at, _hurt_from.x, _hurt_from.y, _hurt_from.z,
-		_heard_seq, _heard_at, _heard_pos.x, _heard_pos.y, _heard_pos.z, 1.0 if _chase_sound else 0.0,
-		_last_seen_at, _last_seen_pos.x, _last_seen_pos.y, _last_seen_pos.z, _lost_at, 1.0 if _peeking else 0.0,
-		1.0 if _chase_lost else 0.0, 1.0 if _grenade_ready else 0.0, _known_enemy.x, _known_enemy.y, _known_enemy.z,
-		aim.target_id, aim.last_seen_at])
-
-
 func _memory_push() -> void:
-	if _mind.memory_load(_memory_row()):
-		_mem_dirty = false
+	_mind.memory_take(self)
 
 
 func _notice_hurt(now: float) -> void:
@@ -349,10 +261,7 @@ func _notice_hurt(now: float) -> void:
 
 
 func _take_hurt(now: float) -> void:
-	_hurt_from = _hurt_pending_from
-	_hurt_at = now
-	_known_enemy = _hurt_pending_from
-	_hurt_pending_at = INF
+	aim._n.sense_hurt(self, now)
 
 
 func _lose(p: GSBotProfile, now: float) -> void:

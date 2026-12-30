@@ -10,7 +10,6 @@ addons/gs_bot/runtime/gs_bot_brain_batch.gd::_think_sensed::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_told::unported_gdscript	8
 addons/gs_bot/runtime/gs_bot_brain_goal.gd::_goal_stock::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_marks.gd::_marks_ok::unported_gdscript	13
-addons/gs_bot/runtime/gs_bot_brain_memory.gd::_style_sensed::unported_gdscript	6
 addons/gs_bot/runtime/gs_bot_brain_rows.gd::roam_target::unported_gdscript	2
 addons/gs_bot/runtime/gs_bot_brain_rows.gd::row_plain::unported_gdscript	2
 addons/gs_bot/runtime/gs_bot_brain_state.gd::_row_touch::unported_gdscript	2
