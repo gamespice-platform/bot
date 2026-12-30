@@ -90,13 +90,7 @@ func _style_look(eye: Vector3, dir: Vector2, kind: int, point: Vector3, dt: floa
 
 ## [method GSBotStyle._to_vantage] in the mind over the world's waypoints: whether a phase was begun.
 func _style_vantage(me: GSBotContact, world: GSBotWorld, now: float, away_from: Vector3) -> bool:
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var points := world.waypoints()
-	if t:
-		GSBotClock.add(_clock, GSBotClock.Q_WAYPOINTS, t)
-	var r: PackedFloat64Array = _mind.style_vantage(points, world.sight_callable(), me.position, away_from, now, style._rng._counter)
-	_mind.style_taken(style, r[1], r[2], r[3])
-	return r[0] > 0.0
+	return _mind.vantage_taken(self, me, world, now, away_from)
 
 
 ## [method GSBotStyle.after_fight] in the mind. False, with nothing changed, when script must do it.

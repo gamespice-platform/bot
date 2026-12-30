@@ -12,26 +12,13 @@ const T_SCRIPT := 0
 const T_ACTED := 1
 const T_TRICKED := 2
 const T_DONE := 3
-## GSSimBotMind.think_act's flags past act_calm's.
-const B_SEEN := 8
-const B_GOING := 16
-const B_PRESS := 32
-const B_GROUNDED := 64
-const B_WALL_RUNNING := 128
-const B_AIR_JUMP := 256
-const B_RIDING := 512
-const B_WAYS := 1024
-## How many values its io and its answer hold.
-const B_IO := 9
-const B_ROW := 28
-## Where it stopped.
+## Where GSSimBotMind.think_act stopped.
 const ST_DONE := 0
 const ST_ROAM := 1
 const ST_STYLE_WALK := 2
 const ST_LISTEN_WALK := 3
 const ST_GOING := 4
 const ST_COVER_WALK := 5
-const ST_VANTAGE := 6
 const ST_HIDE := 7
 const ST_HIDE_RELOAD := 8
 const ST_WALL := 9
@@ -45,7 +32,6 @@ var _body_mind: Object = null:
 			_body_mind = value
 			_row_touch()
 var _body_row := PackedFloat64Array()
-var _body_io := PackedFloat64Array()
 # What GSSimBotMind.set_think last had the values of.
 var _think_mind: Object = null
 var _think_settings: GSBotSettings = null
@@ -150,74 +136,10 @@ func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 
 
 ## [method _think_native] on a mind that has everything: [param looks] when it may look the floor over, [param ways] when
-## it may walk. [param told] is the call's answer when a batch already asked it (GSBotThinkAll), else empty.
+## it may walk. [param told] is the call's answer when a batch already asked it, else empty. In gs-sim.
 func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent,
 		looks: bool, ways: bool, told: PackedFloat64Array) -> int:
-	var free := goal.dest == Vector3.INF
-	var presses := goal.presses_on()
-	var flags := ((B_GROUNDED if me.grounded else 0) | (B_WALL_RUNNING if me.wall_running else 0)
-			| (B_AIR_JUMP if me.air_jump_ready else 0) | (B_RIDING if _climb != null else 0))
-	var to := goal.dest
-	var mode := -1
-	var speed := 0.0
-	var a := goal.face
-	var b := _last_seen_vel
-	var c := Vector3.ZERO
-	if seen != null:
-		flags |= B_SEEN | (B_GOING if goal.urgent and not free else 0) | (B_PRESS if presses else 0)
-		if style.active and not (goal.urgent or presses):
-			flags |= C_STYLE
-		speed = _shot_speed(me, world)
-		a = seen.aim_point()
-		b = seen.velocity
-		c = seen.position
-	else:
-		var tethered := goal.urgent or goal.strays(me.position) or presses
-		if free:
-			to = _waypoint
-		if looks:
-			flags |= B_FETCH
-		mode = _calm_mode(to, p, now, looks)
-		if tethered:
-			flags |= C_TETHERED
-		if style.active:
-			flags |= C_STYLE | (C_FREE if free and not tethered else 0)
-	if ways:
-		flags |= B_WAYS
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var io := _body_io
-	_body_io = PackedFloat64Array()  # one owner, so the writes below do not copy
-	if io.size() != B_IO:
-		io.resize(B_IO)
-	io[0] = aim.yaw
-	io[1] = aim.pitch
-	io[2] = _rng._counter
-	io[3] = style._rng._counter
-	io[4] = now
-	io[5] = dt
-	io[6] = speed
-	io[7] = me.health
-	io[8] = me.magazine
-	var r := told
-	while true:
-		if r.is_empty():
-			r = _mind.think_act(flags, mode, me.eye(), me.position, me.velocity, to, a, b, c, io)
-		if r.size() != B_ROW:
-			_body_io = io
-			return T_SCRIPT
-		if int(r[0]) != ST_VANTAGE:
-			break
-		if flags & C_STYLE:
-			_mind.style_taken(style, r[8], r[9], r[10])
-		if not _style_vantage(me, world, now, Vector3(r[17], r[18], r[19])):
-			flags &= ~C_STYLE  # nowhere to go: the rest of the think, without a phase
-		io[3] = style._rng._counter
-		r = _NO_ROW
-	_body_io = io
-	var did: int = _mind.think_taken(self, me, seen, world, now, t, flags, r, out)
-	if did != T_SCRIPT:
-		return did
-	return _body_rest(me, seen, world, p, now, dt, r, out)
+	return _mind.think_ask(self, me, seen, world, p, now, dt, out, looks, ways, told)
 
 
 ## Walks in script where the mind stopped for a walk.

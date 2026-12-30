@@ -118,5 +118,6 @@ extends RefCounted
 # 101: GSBotWorld walks its smoke, sounds, drops and bodies in gs-sim (GSSimBotLists; needs gs_sim >= 338). GSBotWorld.sounds_into, segment_hits_sphere and DropTable.native are gone.
 # 102: the end of a think, a death and a respawn are taken in gs-sim (GSSimBotMind.think_taken, think_end, life_dead; needs gs_sim >= 410). GSBotStyle.told and GSBotTricks.count are gone.
 # 103: what a bot sensed, and its memory for the mind, go through gs-sim (GSSimBotMind.sense_taken, memory_take; needs gs_sim >= 411).
-const LEVEL := 103
+# 104: a think that stops for a vantage point goes on in gs-sim (GSSimBotMind.think_ask, vantage_taken; needs gs_sim >= 413).
+const LEVEL := 104
 const OLDEST := 1

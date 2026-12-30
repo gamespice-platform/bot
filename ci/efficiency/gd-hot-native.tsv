@@ -76,7 +76,7 @@ addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_in::hot_gdscript	20
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_out::hot_gdscript	7
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_ready::hot_gdscript	15
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_rest::hot_gdscript	32
-addons/gs_bot/runtime/gs_bot_brain_body.gd::_think_ask::hot_gdscript	67
+addons/gs_bot/runtime/gs_bot_brain_body.gd::_think_ask::hot_gdscript	1
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_think_native::hot_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_think_sync::hot_gdscript	24
 addons/gs_bot/runtime/gs_bot_brain_calm.gd::_calm_mode::hot_gdscript	5
@@ -151,7 +151,7 @@ addons/gs_bot/runtime/gs_bot_brain_style.gd::_style_lead_native::hot_gdscript	22
 addons/gs_bot/runtime/gs_bot_brain_style.gd::_style_legs::hot_gdscript	5
 addons/gs_bot/runtime/gs_bot_brain_style.gd::_style_look::hot_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_style.gd::_style_ready::hot_gdscript	6
-addons/gs_bot/runtime/gs_bot_brain_style.gd::_style_vantage::hot_gdscript	7
+addons/gs_bot/runtime/gs_bot_brain_style.gd::_style_vantage::hot_gdscript	1
 addons/gs_bot/runtime/gs_bot_brain_walk.gd::_ride_walked::hot_gdscript	8
 addons/gs_bot/runtime/gs_bot_brain_walk.gd::_toward_route::hot_gdscript	7
 addons/gs_bot/runtime/gs_bot_brain_walk.gd::_walk_ready::hot_gdscript	9

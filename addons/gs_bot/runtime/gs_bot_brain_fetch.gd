@@ -4,8 +4,7 @@ extends "gs_bot_brain_walk.gd"
 ## looks over the floor script loaded when it changed; the loadout and the sight are asked of [method GSBotPickup._asked] only
 ## when a weapon is chosen. Split out of gs_bot_brain.gd for file size; nothing else names it.
 
-## GSSimBotMind.think_act's flag to look the floor over and its event that it did; its answer when a weapon is fetched.
-const B_FETCH := 2048
+## GSSimBotMind.think_act's event that it looked the floor over.
 const H_LOOKED := 256
 
 ## Thinks that looked the floor over natively, and those that went for a weapon, for a suite.
