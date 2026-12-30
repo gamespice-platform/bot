@@ -115,5 +115,6 @@ extends RefCounted
 # 98: with a gs_sim of API 203 (GSSimNavRoute.way_from, joined) GSBotNav.route, route_as and joined are one call each, and the search goes past 4096 polygons by itself; an older library leaves them to the navigation server. A subclass that overrides closest, snap, joined, islands or island_at keeps the server too.
 # 99: find_stitches gives a ride up a 48-unit crate (max_rise 0.95), and measures the floors themselves where the mesh rounded the rise over the limit.
 # 100: GSBotLinks.lifts: slide movers that carry a body straight up, joined from the shaft's floor to the floor each side leads to (GSBotNav.begin_edges kind `lifts`; needs gs_sim >= 317). A game with links of its own can copy the list over.
-const LEVEL := 100
+# 101: GSBotWorld walks its smoke, sounds, drops and bodies in gs-sim (GSSimBotLists; needs gs_sim >= 338). GSBotWorld.sounds_into, segment_hits_sphere and DropTable.native are gone.
+const LEVEL := 101
 const OLDEST := 1

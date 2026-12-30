@@ -73,6 +73,8 @@ var contacts_version: int = -1
 
 ## The sight scan's class (GameSpice Sim).
 const SENSES_CLASS := &"GSSimBotSenses"
+## The walks over this world's own lists (GameSpice Sim, every one static): smoke, sounds, drops, bodies.
+const LISTS_CLASS := &"GSSimBotLists"
 
 
 var _senses: Object = null
@@ -88,14 +90,6 @@ var _handed_teams := PackedInt32Array()
 var _handed_alive := PackedByteArray()
 var _handed_eyes := PackedVector3Array()
 var _handed_positions := PackedVector3Array()
-# The columns senses packs itself (no table handed), refilled in place each contacts_version on the main thread.
-var _own_sensed: Array = []  # perf-lint: allow untyped_array the contact list's bodies, as rows_of keeps them
-var _own_ids := PackedInt64Array()
-var _own_points := PackedVector3Array()
-var _own_teams := PackedInt32Array()
-var _own_alive := PackedByteArray()
-var _own_eyes := PackedVector3Array()
-var _own_positions := PackedVector3Array()
 const _NO_SENSED: Array = []  # perf-lint: allow untyped_array read-only empty list, dropped in for a handed one
 
 
@@ -136,37 +130,7 @@ func set_rows(version: int, sensed: Array, ids: PackedInt64Array, points: Packed
 
 ## The table [method senses] builds of [param all], as [method set_rows] takes it (for a game's or the suite's check).
 static func rows_of(all: Array) -> Array:
-	var sensed := []
-	var ids := PackedInt64Array()
-	var points := PackedVector3Array()
-	var teams := PackedInt32Array()
-	var alive := PackedByteArray()
-	var eyes := PackedVector3Array()
-	var positions := PackedVector3Array()
-	_fill_rows(all, sensed, ids, points, teams, alive, eyes, positions)
-	return [sensed, ids, points, teams, alive, eyes, positions]
-
-
-## [method rows_of]'s columns of [param all], written into the given lists (cleared first).
-static func _fill_rows(all: Array, sensed: Array, ids: PackedInt64Array, points: PackedVector3Array,  # perf-lint: allow untyped_array the contact list's bodies, as rows_of keeps them
-		teams: PackedInt32Array, alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
-	sensed.clear()
-	ids.clear()
-	points.clear()
-	teams.clear()
-	alive.clear()
-	eyes.clear()
-	positions.clear()
-	for item in all:
-		if item is GSBotContact:
-			var c := item as GSBotContact
-			sensed.append(c)
-			ids.append(c.id)
-			points.append(c.aim_point())
-			teams.append(c.team)
-			alive.append(1 if c.alive else 0)
-			eyes.append(c.eye())
-			positions.append(c.position)
+	return ClassDB.class_call_static(LISTS_CLASS, &"bodies", all)  # perf-lint: allow dynamic_call a native static, once a tick
 
 
 func contacts() -> Array:
@@ -192,8 +156,8 @@ func senses(all: Array) -> Object:
 				_load_columns(_handed_sensed, _handed_ids, _handed_points, _handed_teams, _handed_alive, _handed_eyes,
 						_handed_positions)
 			else:
-				_fill_rows(all, _own_sensed, _own_ids, _own_points, _own_teams, _own_alive, _own_eyes, _own_positions)
-				_load_columns(_own_sensed, _own_ids, _own_points, _own_teams, _own_alive, _own_eyes, _own_positions)
+				var own := rows_of(all)
+				_load_columns(own[0], own[1], own[2], own[3], own[4], own[5], own[6])
 		_handed_version = -2
 		_handed_sensed = _NO_SENSED
 	return _senses
@@ -264,11 +228,8 @@ var _blocker_seq: int = 0
 
 
 func line_of_sight(from: Vector3, to: Vector3) -> bool:
-	# By key, not values(): that built a new array on every call, smoke or none.
-	for id: int in sight_blockers:
-		var b: Dictionary = sight_blockers[id]
-		if segment_hits_sphere(from, to, b["center"], float(b["radius"])):
-			return false
+	if not sight_blockers.is_empty() and ClassDB.class_call_static(LISTS_CLASS, &"hidden", sight_blockers, from, to):  # perf-lint: allow dynamic_call a native static, only while there is smoke
+		return false
 	return bool(line_of_sight_fn.call(from, to)) if line_of_sight_fn.is_valid() else true  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
 
 
@@ -296,18 +257,8 @@ func remove_sight_blocker(id: int) -> void:
 
 ## Drops the blockers that ended by [param now]; the brain calls it each think.
 func prune_sight_blockers(now: float) -> void:
-	if sight_blockers.is_empty():
-		return
-	for id in sight_blockers.keys():
-		if now >= float(sight_blockers[id]["until"]):
-			sight_blockers.erase(id)
-
-
-static func segment_hits_sphere(from: Vector3, to: Vector3, center: Vector3, radius: float) -> bool:
-	var d := to - from
-	var len2 := d.length_squared()
-	var t := 0.0 if len2 < 0.000001 else clampf((center - from).dot(d) / len2, 0.0, 1.0)
-	return (from + d * t).distance_squared_to(center) <= radius * radius
+	if not sight_blockers.is_empty():
+		ClassDB.class_call_static(LISTS_CLASS, &"clear_ended", sight_blockers, now)  # perf-lint: allow dynamic_call a native static, only while there is smoke
 
 
 func drops() -> Array:
@@ -322,8 +273,6 @@ class DropTable:
 	var at := PackedVector3Array()
 	## Per drop: slot, value, ammo, read as [method GSBotPickup.gain] reads them.
 	var rows := PackedFloat64Array()
-	## Packed by [member GSBotWorld.drop_table_fn] (natively).
-	var native := false
 	## [member GSBotWorld.drop_table_fn]'s answer this was packed from; the same [Array] again reuses this table.
 	var packed: Variant = null
 
@@ -370,31 +319,12 @@ func drop_table() -> DropTable:
 		_drop_spare = t
 		t = spare if spare != null else DropTable.new()
 		t.version = contacts_version
-		if t.native:
-			# A native table borrowed the pack's columns, which the packer hands on to later tables (a move keeps the
-			# ids and rows): packed arrays are shared, so clearing them would empty those. Let go of them instead.
-			t.ids = PackedInt64Array()
-			t.at = PackedVector3Array()
-			t.rows = PackedFloat64Array()
-		else:
-			t.ids.clear()
-			t.at.clear()
-			t.rows.clear()
-		t.native = false
-		t.packed = null
-		if packed is Array:
-			t.ids = packed[0]
-			t.at = packed[1]
-			t.rows = packed[2]
-			t.packed = packed
-			t.native = true
-		else:
-			for d: Dictionary in drops():
-				t.ids.push_back(int(d["id"]))
-				t.at.push_back(d["position"])
-				t.rows.push_back(float(int(d.get("slot", 0))))
-				t.rows.push_back(float(d.get("value", 0.0)))
-				t.rows.push_back(float(d.get("ammo", 0.0)))
+		# New columns, never the old ones cleared: a packer may still hold those.
+		var columns: Variant = packed if packed is Array else ClassDB.class_call_static(LISTS_CLASS, &"drops", drops())  # perf-lint: allow dynamic_call a native static, once a tick
+		t.ids = columns[0]
+		t.at = columns[1]
+		t.rows = columns[2]
+		t.packed = packed
 		_drop_table = t
 	_drop_lock.unlock()
 	return t
@@ -457,41 +387,15 @@ func projectile_speed(shooter: GSBotContact) -> float:
 ## 0.3 a footstep, 2 an explosion.
 func emit_sound(position: Vector3, loudness: float, source: int, now: float) -> void:
 	_seq += 1
-	sounds.append({"position": position, "loudness": loudness, "source": source, "at": now, "seq": _seq})  # perf-lint: allow alloc once per sound the game emits; sounds keeps the public entry
-	# One push per field: append_array([...]) built a throwaway array per sound.
-	_sound_rows.push_back(float(_seq))
-	_sound_rows.push_back(float(source))
-	_sound_rows.push_back(position.x)
-	_sound_rows.push_back(position.y)
-	_sound_rows.push_back(position.z)
-	_sound_rows.push_back(loudness)
-	_sound_rows.push_back(now)
-	_prune(now)
+	_sound_rows = ClassDB.class_call_static(LISTS_CLASS, &"sound", sounds, _sound_rows, _seq, source, position, loudness, now,  # perf-lint: allow dynamic_call a native static, once a sound
+			SOUND_LIFETIME)
 
 
 ## The sounds after number [param after_seq] (0 for all), oldest first.
 func sounds_after(after_seq: int, now: float) -> Array[Dictionary]:
-	var out: Array[Dictionary] = []  # perf-lint: allow alloc a caller that keeps the answer; the brain hears through sounds_into
-	sounds_into(after_seq, now, out)
-	return out
-
-
-## [method sounds_after] into [param out], cleared first: a brain hears every think and keeps one array for it.
-func sounds_into(after_seq: int, now: float, out: Array[Dictionary]) -> void:
 	_prune(now)
-	out.clear()
-	var n := sounds.size()
-	if n == 0:
-		return
-	# emit_sound numbers them one by one, so the new ones are the tail and counting finds it;
-	# a list somebody wrote by hand is walked whole.
-	if int(sounds[n - 1]["seq"]) == _seq and int(sounds[0]["seq"]) == _seq - n + 1:
-		for i in range(maxi(0, n - (_seq - after_seq)), n):
-			out.append(sounds[i])
-		return
-	for s in sounds:
-		if int(s["seq"]) > after_seq:
-			out.append(s)
+	# They are numbered one by one, so the new ones are the tail.
+	return sounds.slice(sounds.size() - clampi(_seq - after_seq, 0, sounds.size()))
 
 
 ## The number of the newest sound.
@@ -500,12 +404,8 @@ func last_sound() -> int:
 
 
 func _prune(now: float) -> void:
-	var gone := 0
-	while not sounds.is_empty() and now - float(sounds[0]["at"]) > SOUND_LIFETIME:
-		sounds.pop_front()
-		gone += 1
-	if gone > 0:
-		_sound_rows = _sound_rows.slice(gone * SOUND_STRIDE)
+	if not sounds.is_empty():
+		_sound_rows = ClassDB.class_call_static(LISTS_CLASS, &"expire", sounds, _sound_rows, now, SOUND_LIFETIME)  # perf-lint: allow dynamic_call a native static, once a tick
 
 
 ## [member sounds] as packed rows for GSSimBotMind.hear, kept by [method emit_sound] and the pruning (never write the list by hand).
@@ -522,10 +422,7 @@ func contact_of(all: Array, id: int) -> GSBotContact:
 
 ## The contact with [param id] in [param list], or null.
 static func find(list: Array, id: int) -> GSBotContact:
-	for c in list:
-		if c is GSBotContact and (c as GSBotContact).id == id:
-			return c
-	return null
+	return ClassDB.class_call_static(LISTS_CLASS, &"with_id", list, id)  # perf-lint: allow dynamic_call a native static, one call for the walk
 
 
 func describe() -> Dictionary:
