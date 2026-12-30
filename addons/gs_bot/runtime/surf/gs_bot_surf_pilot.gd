@@ -20,7 +20,7 @@ extends "gs_bot_surf_pilot_cache.gd"
 # No log channel: the game that rides says what happened.
 
 ## The turn of a subclass with hooks of its own, and the ask for the native pilot (gs-sim; holds nothing).
-static var _hooks: RefCounted = GSNativeHooks.make(&"GSSimSurfHooks", "surf rides copy actions, with no look-ahead")
+static var _hooks: RefCounted = GSNativeHooks.make(&"GSSimSurfHooks", "surf bots do not ride")
 
 ## The simulator tracking and the veto run on. Without one the pilot only copies actions.
 var sim: Variant = null
@@ -91,8 +91,6 @@ var _vt_longest_t: float = -1.0
 
 ## What a subclass may define for itself: a future's ticks then stay in script.
 const AHEAD_HOOKS: PackedStringArray = ["policy", "command_for", "heading_of", "nearest"]
-## Where [code]advance[/code]'s answer keeps the path: six values a tick.
-const AHEAD_PATH := 55
 ## The simulator [member _ahead_ok] was asked of.
 var _ahead_sim: Variant = null
 var _ahead_ok: bool = false
@@ -151,32 +149,9 @@ func policy(state: Variant) -> int:
 
 ## This tick's action for a player in [param state]. Call once a tick, in order. The ride is gs-sim's
 ## ([code]GSSimSurfPilot[/code]); without one (no entries, or a simulator that has no native pilot) it copies actions.
-# native-twin: GSSimSurfPilot.turn
+# native-twin: GSSimSurfHooks.act
 func action(state: Variant) -> int:
-	if not _drive_asked and _hooks != null:
-		_hooks.open(self)
-	if _drive != null:
-		var driven := _driven(state)
-		if driven >= 0:
-			return driven
-	return _hooks.turn(self, state) if _scripted else policy(state)
-
-
-## This tick's action from the native pilot, the counters kept in step; -1 once it has no answer (the simulator changed).
-# native-twin: GSSimSurfPilot.turn
-func _driven(state: Variant) -> int:
-	if is_same(sim, _drive_sim):
-		var r: PackedFloat64Array = sim.pilot_turn(_drive, state, _command_ahead, _worth)
-		if not r.is_empty():
-			checks = _drive_base[0] + int(r[1])
-			vetoes = _drive_base[1] + int(r[2])
-			hopeless = _drive_base[2] + int(r[3])
-			resyncs = _drive_base[3] + int(r[4])
-			lookahead_ticks = _drive_base[4] + int(r[5])
-			veto_ticks = _drive_base[5] + int(r[6])
-			return int(r[0])
-	_drive = null
-	return -1
+	return _hooks.act(self, state)
 
 
 ## The command of [param held] (-1: the policy's action) for a simulated state, for a tick the script must run.
@@ -224,44 +199,16 @@ func future(state: Variant, first: int, ticks: int) -> Array:
 
 
 ## [method future] without building its answer: whether it survived, the score left in [member _future_score].
-# native-twin: GSSimAhead.run
+# native-twin: GSSimSurfHooks.survives
 func _survives(state: Variant, first: int, ticks: int) -> bool:
-	var s: Variant = state.duplicate_state()
-	var t := 0
-	while t < ticks:
-		var ran := _run(s, ticks - t, first, check_every - t if first >= 0 else 0)
-		t += ran
-		if first >= 0:
-			veto_ticks += ran
-		else:
-			lookahead_ticks += ran
-		if _ran_event == GSBotSurfCourse.EVENT_GOAL:
-			_future_score = INF
-			return true
-		if _ran_event != GSBotSurfCourse.EVENT_NONE:
-			_future_score = float(t - 1)
-			return false
-	_future_score = float(score.call(s)) if score.is_valid() else 0.0  # perf-lint: allow dynamic_call the planner's injected score
-	return true
+	return _hooks.survives(self, state, first, ticks)
 
 
 ## Runs [param s] on, [param first] held its next [param held] ticks, then the policy: up to [param ticks] in one native
 ## call, else one here. Returns the ticks run, the last one's event in [member _ran_event]; [param keep] stores the path.
-# native-twin: GSSimAhead.run
+# native-twin: GSSimSurfHooks.run
 func _run(s: Variant, ticks: int, first: int, held: int, keep: bool = false) -> int:
-	if _index != null and _advances():
-		var r: PackedFloat64Array = sim.advance(s, _index, ticks, first if held > 0 else -1, maxi(held, 0), reference_yaw, keep)
-		if not r.is_empty():
-			if keep:
-				for o in range(AHEAD_PATH, r.size(), 6):
-					_pred_p.append(Vector3(r[o], r[o + 1], r[o + 2]))
-					_pred_v.append(Vector3(r[o + 3], r[o + 4], r[o + 5]))
-			_ran_event = maxi(int(r[0]), GSBotSurfCourse.EVENT_NONE)
-			return int(r[1])
-	_ran_event = sim.step(s, command_for(sim, first if held > 0 else policy(s), s, reference_yaw))
-	if keep:
-		_push(s)
-	return 1
+	return _hooks.run(self, s, ticks, first, held, keep)
 
 
 ## Whether [member sim] runs whole futures and nothing they replace is a subclass's own; asked once a simulator.
@@ -301,14 +248,9 @@ func _veto(state: Variant) -> void:
 
 ## A spread veto answers about VETO_STEPS / [member veto_budget] ticks late, so it starts that many
 ## ticks ahead (the held action, then the policy) and its answer fits the state it lands on.
-# native-twin: GSSimAhead.run
+# native-twin: GSSimSurfHooks.advance_for_latency
 func _advance_for_latency(s: Variant) -> void:
-	var late := mini(ceili(float(VETO_STEPS) / float(veto_budget)), check_every)
-	var i := 0
-	while i < late:
-		i += _run(s, late - i, _override, _override_left - i)
-		if _ran_event != GSBotSurfCourse.EVENT_NONE:
-			return
+	_hooks.advance_for_latency(self, s)
 
 
 ## A veto, then the forecast again from its action; with the veto unfinished the forecast waits for it.
@@ -454,11 +396,6 @@ func _run_forecast() -> void:
 		if _end_event != GSBotSurfCourse.EVENT_NONE:
 			_fc_left = 0
 	_fc_pending = _fc_left > 0
-
-
-func _push(s: Variant) -> void:
-	_pred_p.append(s.position)
-	_pred_v.append(s.velocity)
 
 
 func _drop_forecast() -> void:

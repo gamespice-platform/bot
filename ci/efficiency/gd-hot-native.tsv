@@ -362,7 +362,6 @@ addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_forecast::hot_gdscript	9
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_grounds::hot_gdscript	3
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_judge::hot_gdscript	2
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_keep_forecast::hot_gdscript	37
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_push::hot_gdscript	2
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_run_forecast::hot_gdscript	11
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_track::hot_gdscript	22
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_veto::hot_gdscript	12
