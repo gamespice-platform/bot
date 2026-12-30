@@ -5,7 +5,6 @@ addons/gs_bot/core/gs_bot_persona.gd::schema::unported_gdscript	12
 addons/gs_bot/core/gs_bot_settings.gd::_style_script::unported_gdscript	3
 addons/gs_bot/core/gs_bot_settings.gd::style_stamp::unported_gdscript	1
 addons/gs_bot/core/gs_bot_settings.gd::style_table::unported_gdscript	3
-addons/gs_bot/runtime/gs_bot_brain_batch.gd::_job_rides::unported_gdscript	1
 addons/gs_bot/runtime/gs_bot_brain_batch.gd::_ride_out::unported_gdscript	3
 addons/gs_bot/runtime/gs_bot_brain_batch.gd::_think_sensed::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_told::unported_gdscript	8
@@ -55,12 +54,8 @@ addons/gs_bot/runtime/surf/gs_bot_ride_quantiser.gd::action_for::unported_gdscri
 addons/gs_bot/runtime/surf/gs_bot_ride_quantiser.gd::entries::unported_gdscript	26
 addons/gs_bot/runtime/surf/gs_bot_ride_quantiser.gd::layout::unported_gdscript	10
 addons/gs_bot/runtime/surf/gs_bot_ride_quantiser.gd::pilot_for::unported_gdscript	9
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_advance_for_latency::unported_gdscript	6
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_advances::unported_gdscript	7
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_command_ahead::unported_gdscript	1
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_driven::unported_gdscript	12
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_run::unported_gdscript	13
-addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_survives::unported_gdscript	17
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot.gd::_worth::unported_gdscript	1
 addons/gs_bot/runtime/surf/gs_bot_surf_pilot_cache.gd::_tell_moves::unported_gdscript	6
 addons/gs_bot/runtime/surf/gs_bot_surf_planner.gd::_key::unported_gdscript	5

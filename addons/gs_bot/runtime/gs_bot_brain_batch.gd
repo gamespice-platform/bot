@@ -45,13 +45,6 @@ func _clock_fold() -> void:
 	pass  # GSBotBrain's.
 
 
-# hot-script: the gate of GSSimBotSeats.jobs_due, one read of the tick's own stamp
-## Whether a job that falls due is planned by the call itself: [param per_world] has the objective's roles stamp at 5
-## when GSSimBotSeats has the objective.
-func _job_rides(per_world: PackedInt64Array) -> bool:
-	return per_world.size() > 5 and per_world[5] >= 0 and _goal_stock()
-
-
 # gs-sim writes a think's row and takes its answer back (src/gs_bot), calling the methods here by name. A subclass
 # with `batch_row`, `row_sit` or `batch_take` of its own is called instead.
 
