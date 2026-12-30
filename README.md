@@ -223,6 +223,8 @@ The whole collection is at [zeesgames.com](https://zeesgames.com).
 - [`docs/demonstration-recorder.md`](docs/demonstration-recorder.md): the demonstration recorder.
 - [`docs/soak.md`](docs/soak.md): the bot soak harness.
 - [`docs/native-bot-brain.md`](docs/native-bot-brain.md): the plan for a native brain.
+- [`docs/history.md`](docs/history.md): bugs found building it, and how each looked.
+- [`docs/surfing.md`](docs/surfing.md): bots that ride surf ramps: the search on the motor, the cache, the pilot and its veto, riding while fighting, ride edges in the mesh.
 
 ## Status
 

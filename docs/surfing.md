@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Surfing
 
 A bot that rides surf ramps learns each ramp from the map alone: a search on the real motor, offline, finds rides; the rides are saved as a cache; at run time the bot does what the nearest cached state did and checks its next second and a half on the same motor. The study that chose this over recorded demonstrations and reinforcement learning, and its measurements, is `game-dev/docs/surf-bots-study.md` (not in a repository).

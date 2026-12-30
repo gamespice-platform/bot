@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 This is the plan for moving a game's whole bot think into gs-sim, so that the main thread hands over tables and gets tables back. It covers what is measured, the tables, the order of the port and its gates. The first slice is the contact table (API 37). The web build stays on script throughout, because no extension loads there.
 
 ## Where the time goes

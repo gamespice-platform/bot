@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # Bot soak harness
 
 `GSBotSoak` drives a game's bots headless for N simulated minutes and answers one question: did anything go wrong that a short test would not show. It samples every `sample_sec`: stuck, fell-out, off-nav and unreachable movers, kills, deaths and damage, tick cost, and object and static-memory growth. At the end it judges the run against thresholds and returns a report with `ok` and a list of `reasons`.

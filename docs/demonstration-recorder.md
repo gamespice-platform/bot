@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 > The recorder (schema, episode, recorder, config, stores) moved to the addon GameSpice Bot Record; this file keeps the whole design, and the harvest, heatmap, statistics and cloning below stay in GameSpice Bot.
 
 # Demonstration recorder

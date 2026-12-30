@@ -1,3 +1,5 @@
+<p align="right"><a href="README.md">← Back to docs</a></p>
+
 # History: bugs worth recognising again
 
 ## Building it (2026-10-11)
