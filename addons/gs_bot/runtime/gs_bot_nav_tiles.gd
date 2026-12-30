@@ -38,11 +38,6 @@ var _origin := Vector3.ZERO
 var _counts := Vector2i.ZERO
 
 
-## How many tiles the plan has (0 for one grid).
-func count() -> int:
-	return boxes.size()
-
-
 ## Forgets the plan.
 func reset() -> void:
 	boxes.clear()

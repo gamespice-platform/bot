@@ -196,32 +196,13 @@ func _lead(me: GSBotContact, world: GSBotWorld, now: float, dt: float, out: GSBo
 
 
 func _dead(out: GSBotIntent) -> GSBotIntent:
-	_was_alive = false
-	_body_out()
-	_forget_target()
-	tricks.reset()
-	out.state = &"dead"
-	out.yaw = aim.yaw
-	out.pitch = aim.pitch
-	last = out
+	aim._n.life_dead(self, out)
 	return out
 
 
 # A respawn: a new life starts with no target, no plan and the view the spawn gave.
 func _respawned() -> void:
-	_was_alive = true
-	_body_out()
-	_forget_target()
-	_waypoint = Vector3.INF
-	_route_goal = Vector3.INF
-	_ride_reached = -1
-	_climb = null
-	_heard_at = -INF
-	_hurt_at = -INF
-	_hurt_pending_at = INF
-	_mem_dirty = true
-	goal.reset()
-	style.respawn(settings)
+	aim._n.life_respawned(self)
 
 
 ## Adds the clocks of [param brains] (that thought on worker threads this tick) into [member phase_us] and

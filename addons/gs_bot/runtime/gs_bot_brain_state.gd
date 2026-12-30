@@ -35,10 +35,6 @@ const MAX_STEP := 0.25
 
 ## Metres from a route's corner at which it counts as passed.
 const CORNER := 1.0
-## An unstick side-step looks this far aside for floor, no further from it than SIDE_SLACK flat and SIDE_RISE in height, metres.
-const SIDE_REACH := 1.0
-const SIDE_SLACK := 0.5
-const SIDE_RISE := 1.0
 
 ## [method _steer_native]'s modes (gs_sim_brain::act::mode).
 const STEER_WALK := 0
@@ -382,72 +378,23 @@ func _toward_route(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector
 
 ## A bot that pushes and does not move, in any state: re-plan, hop, crouch-hop and side-step, then walk to the nearest standable point.
 func _free_if_stuck(me: GSBotContact, world: GSBotWorld, now: float, out: GSBotIntent) -> void:
-	# A duel strafes on the spot by design; only travelling can be stuck.
-	var pushing := GSBotUnstick.travelling(out.move, out.state)
-	if _unstick.step(me.position, pushing, now, world, settings.profile.stranded_sec, _mind) == 0:
-		_stranded_logged = false
-		return
-	_stuck_act(me, world, out)
+	aim._n.think_free(self, me, world, now, out)
 
 
 ## What the unstick's step asks for, into the intent.
 func _stuck_act(me: GSBotContact, world: GSBotWorld, out: GSBotIntent) -> void:
-	if _unstick.stranded:
-		out.stranded = true
-		if not _stranded_logged:
-			_stranded_logged = true
-			GSLog.warn(CHANNEL, "bot stranded: stuck with every unstick step tried, the game should respawn it", {"bot": id, "at": me.position, "after": settings.profile.stranded_sec})  # perf-lint: allow alloc once per stranded episode
-	if _unstick.replan:
-		_waypoint = Vector3.INF
-		_route_goal = Vector3.INF
-	out.jump = out.jump or _unstick.jump
-	out.crouch = out.crouch or _unstick.crouch
-	if _unstick.strafe != 0.0 and _side_floor(me, world):
-		out.move = Vector2(_unstick.strafe, out.move.y).limit_length(1.0)
-	if _unstick.nudge_to != Vector3.INF:
-		var d := Vector2(_unstick.nudge_to.x, _unstick.nudge_to.z) - Vector2(me.position.x, me.position.z)
-		if d.length() > 0.01:
-			_set_move(out, d.normalized())
+	aim._n.think_stuck(self, me, world, out)
 
 
 ## Whether the unstick's side-step lands on floor, so a bot freed by a door that opened does not step off a platform. A game that cannot say (INF) is taken to have floor.
-# hot-script: only a stuck bot side-stepping asks, and the answer is the game's own script hook.
+# hot-script: hook a class may answer for its own floors; the stock answer is one native call.
 func _side_floor(me: GSBotContact, world: GSBotWorld) -> bool:
-	if world == null:
-		return true
-	var yaw := deg_to_rad(aim.yaw)
-	var to := me.position + Vector3(cos(yaw), 0.0, -sin(yaw)) * (signf(_unstick.strafe) * SIDE_REACH)
-	var floor_at := world.walkable_near(to)
-	if floor_at == Vector3.INF:
-		return true
-	return absf(floor_at.y - to.y) < SIDE_RISE and Vector2(floor_at.x - to.x, floor_at.z - to.z).length() < SIDE_SLACK
-
-
-## Overrides this tick's legs while a ladder is climbed (gs_bot_brain_goal.gd's); the view and trigger stay the brain's.
-func _climb_step(_me: GSBotContact, _now_: float, _out: GSBotIntent) -> void:
-	pass
-
-
-## One step of a ride as this tick's intent; [param yaw] NAN keeps the view.
-func _climb_out(yaw: float, move: Vector2, jump: bool, out: GSBotIntent) -> void:
-	if not is_nan(yaw):
-		aim.view_from(yaw, 0.0)
-	out.yaw = aim.yaw
-	out.pitch = 0.0
-	out.move = move
-	out.jump = jump
-	out.crouch = false
-	out.state = &"climb"
+	return aim._n.think_side_floor(self, me, world)
 
 
 ## Called as a ride begins, for the native half (gs_bot_brain_goal.gd) to take it.
 func _climb_begun() -> void:
 	pass
-
-
-func _end_climb() -> void:
-	_climb = null
-	_route_goal = Vector3.INF
 
 
 func _set_move(out: GSBotIntent, world_dir: Vector2) -> void:

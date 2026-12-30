@@ -360,19 +360,6 @@ func home_to(mind: Object) -> bool:
 	return true
 
 
-## What the mind answered: the stream's [param counter], the phase, and a bit per phase begun.
-func told(counter: float, now_phase: float, begun: float) -> void:
-	_rng._counter = int(counter)
-	phase = int(now_phase)
-	var bits := int(begun)
-	if bits == 0:
-		return
-	for i in PHASE_NAMES.size():
-		if bits & (1 << i):
-			var key := PHASE_NAMES[i]
-			entered[key] = int(entered.get(key, 0)) + 1
-
-
 ## Takes the phase back from the mind, before script reads or writes it.
 func _come_back() -> void:
 	if _home == null:

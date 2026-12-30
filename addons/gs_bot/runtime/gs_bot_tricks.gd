@@ -18,7 +18,6 @@ const WALL_SHALLOW := 0.6
 enum Phase { IDLE, SLIDE_WAIT, SLIDING, AIR, RIDE }
 
 const _SCENES := {&"close": 1, &"chase": 2, &"flee": 3, &"roam": 4, &"cover": 5}
-const _COUNT_KEYS: Array[StringName] = [&"slide", &"hop", &"wall", &"wall_jump", &"crouch", &"air_jump"]
 ## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
 var row_seat: Object = null
 
@@ -159,16 +158,7 @@ func take(r: int, mind: Object, me: GSBotContact, world: GSBotWorld, rng: GSRand
 	out.crouch = r & 2 != 0
 	out.air_jump = r & 4 != 0
 	rng._counter += r >> 32
-	count(r)
-
-
-## Adds the tricks counted in [param r], GSSimBotMind.tricks_step's answer.
-func count(r: int) -> void:
-	if r & 0xFFFFFF00:  # any counts
-		for i in 6:
-			var n := (r >> (8 + 4 * i)) & 15
-			if n:
-				counts[_COUNT_KEYS[i]] += n
+	mind.tricks_count(self, r)
 
 
 ## The wall beside the heading that a run could follow, as its normal, or zero.

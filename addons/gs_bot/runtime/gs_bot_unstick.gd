@@ -79,27 +79,9 @@ func _nudge(position: Vector3, world: GSBotWorld) -> void:
 		nudge_to = position + Vector3(cos(a), 0.0, sin(a)) * 3.0
 
 
-## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level. With APPLIED the
-## side-step and the nudge are on the intent already.
+## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level.
 func take(r: int, position: Vector3, world: GSBotWorld) -> int:
-	jump = false
-	crouch = false
-	strafe = 0.0
-	replan = false
-	nudge_to = Vector3.INF
-	stranded = false
-	level = (r & ~APPLIED) >> 8
-	if r & 64:
-		total += 1
-	jump = (r & 1) != 0
-	crouch = (r & 2) != 0
-	replan = (r & 4) != 0
-	stranded = (r & 8) != 0
-	if r & 16 and not r & APPLIED:
-		strafe = -1.0 if r & 32 else 1.0
-	if r & 128 and not r & APPLIED:
-		_nudge(position, world)
-	return level
+	return _held.unstick_take(self, r, position, world)
 
 
 ## Moves the state into [param mind] (from the script vars, or from the mind that held it).

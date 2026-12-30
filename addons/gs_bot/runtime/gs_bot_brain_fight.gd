@@ -59,15 +59,6 @@ func _fight_sync(p: GSBotProfile) -> bool:
 	return true
 
 
-## Keeps the standoff's clock. The mind has its own; this one runs beside it, so a fight handed back to script goes on
-## from where it was instead of starting over.
-func _standoff(at: Vector3, now: float) -> void:
-	if now - _fight_last > 2.0 or at.distance_to(_fight_spot) > STALE_MOVE:
-		_fight_spot = at
-		_fight_since = now
-	_fight_last = now
-
-
 ## GSBotBrain._fight on the mind. False, with nothing changed, when script must fight.
 func _fight_act(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
 	aim._solver_ready()
@@ -102,7 +93,7 @@ func _fight_act(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotPr
 	if r.size() < F_ROW:
 		return false
 	fights_native += 1
-	_standoff(me.position, now)
+	aim._n.think_standoff(self, me.position, now)
 	var retreat := _fight_apply(me, c, r, out)
 	if goal.urgent and goal.dest != Vector3.INF or not retreat and goal.presses_on():
 		# A flag carrier shoots on the move and keeps running home; an attacker keeps going for the flag.

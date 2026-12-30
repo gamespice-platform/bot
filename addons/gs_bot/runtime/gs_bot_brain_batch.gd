@@ -59,37 +59,5 @@ func _think_sensed(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: G
 
 ## The end of a think of which [param did] (T_*) is done: tricks, a policy, the climb and the unstick.
 func _finish(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, did: int, out: GSBotIntent) -> GSBotIntent:
-	out.yaw = aim.yaw
-	out.pitch = aim.pitch
-	if GSBotClock.on:
-		_clock.lap(4)
-	if did < T_TRICKED:
-		tricks.apply(me, world, p, _rng, _scene, _scene_up, aim.yaw, now, dt, out, _mind if _mind != null else aim._n)
-	out.target_id = target_id if _visible else -1
-	if policy != null and _climb == null and _ride_reached < 0 and policy.active(p, id):
-		policy.apply(me, world, p, dt, out)
-		# The view stays the brain's: its aim carries on from where the policy turned it.
-		aim.yaw = out.yaw
-		aim.pitch = out.pitch
-	if GSBotClock.on:
-		_clock.lap(5)
-	if _climb != null:
-		_climb_step(me, now, out)
-		_unstick.reset(me.position, now)
-	elif did < T_DONE:
-		_free_if_stuck(me, world, now, out)
-	if GSBotClock.on:
-		_clock.lap(6)
-		if OS.get_thread_caller_id() == OS.get_main_thread_id():
-			_clock_fold()
-	_ride_out(out)
-	last = out
+	aim._n.think_end(self, me, world, p, now, dt, did, out)
 	return out
-
-
-## Tells the game which ride edge the bot reached, jumping as a hop or stitch starts.
-# hot-script: one id test as a ride edge starts, on the script's own answer.
-func _ride_out(out: GSBotIntent) -> void:
-	out.jump = out.jump or GSBotLinks.jumped(_ride_reached)
-	out.ride = _ride_reached
-	_ride_reached = -1

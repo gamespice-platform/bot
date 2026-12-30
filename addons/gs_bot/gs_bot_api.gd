@@ -116,5 +116,6 @@ extends RefCounted
 # 99: find_stitches gives a ride up a 48-unit crate (max_rise 0.95), and measures the floors themselves where the mesh rounded the rise over the limit.
 # 100: GSBotLinks.lifts: slide movers that carry a body straight up, joined from the shaft's floor to the floor each side leads to (GSBotNav.begin_edges kind `lifts`; needs gs_sim >= 317). A game with links of its own can copy the list over.
 # 101: GSBotWorld walks its smoke, sounds, drops and bodies in gs-sim (GSSimBotLists; needs gs_sim >= 338). GSBotWorld.sounds_into, segment_hits_sphere and DropTable.native are gone.
-const LEVEL := 101
+# 102: the end of a think, a death and a respawn are taken in gs-sim (GSSimBotMind.think_taken, think_end, life_dead; needs gs_sim >= 410). GSBotStyle.told and GSBotTricks.count are gone.
+const LEVEL := 102
 const OLDEST := 1

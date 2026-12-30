@@ -371,9 +371,4 @@ func _target_down() -> void:
 
 
 func _forget_target() -> void:
-	target_id = -1
-	_visible = false
-	_last_seen_pos = Vector3.INF
-	_last_seen_at = -INF
-	aim.forget()
-	_mem_dirty = true
+	aim._n.life_forget(self)

@@ -105,16 +105,3 @@ func _climb_begun() -> void:
 		mind.climb_begin(_climb.box, _climb.to, _climb.since)
 		_climb_mind = mind
 		climbs_native += 1
-
-
-func _climb_step(me: GSBotContact, now: float, out: GSBotIntent) -> void:
-	var r: PackedFloat64Array = _climb_mind.climb_step(me.position, now)
-	if r.is_empty():
-		_end_climb()
-		return
-	_climb_out(r[0], Vector2(0.0, r[1]), r[2] != 0.0, out)
-
-
-func _end_climb() -> void:
-	super()
-	_climb_mind = null

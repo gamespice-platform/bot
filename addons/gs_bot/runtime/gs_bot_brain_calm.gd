@@ -81,7 +81,7 @@ func _calm_native(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: flo
 		r = _mind.act_calm(flags, mode, eye, me.position, _last_seen_vel, to, goal.face, aim.yaw, aim.pitch, now, dt,
 			style._rng._counter, _rng._counter)
 		if flags & C_STYLE:
-			style.told(r[1], r[2], r[3])
+			_mind.style_taken(style, r[1], r[2], r[3])
 		if int(r[0]) != S_VANTAGE:
 			break
 		if not _style_vantage(me, world, now, Vector3(r[12], r[13], r[14])):

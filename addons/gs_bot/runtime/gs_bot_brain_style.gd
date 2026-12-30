@@ -45,13 +45,13 @@ func _style_lead_native(me: GSBotContact, world: GSBotWorld, now: float, dt: flo
 	var eye := me.eye()
 	var r: PackedFloat64Array = _mind.style_lead(eye, me.position, aim.yaw, aim.pitch, now, dt, free, style._rng._counter,
 		turn.prediction, turn.turn_smooth, turn.turn_rate)
-	style.told(r[1], r[2], r[3])
+	_mind.style_taken(style, r[1], r[2], r[3])
 	while int(r[0]) == S_VANTAGE:
 		if not _style_vantage(me, world, now, Vector3(r[12], r[13], r[14])):
 			return 0
 		r = _mind.style_lead(eye, me.position, aim.yaw, aim.pitch, now, dt, free, style._rng._counter,
 			turn.prediction, turn.turn_smooth, turn.turn_rate)
-		style.told(r[1], r[2], r[3])
+		_mind.style_taken(style, r[1], r[2], r[3])
 	if int(r[0]) == 0:
 		return 0
 	_style_apply(me, world, eye, r, dt, out)
@@ -95,7 +95,7 @@ func _style_vantage(me: GSBotContact, world: GSBotWorld, now: float, away_from: 
 	if t:
 		GSBotClock.add(_clock, GSBotClock.Q_WAYPOINTS, t)
 	var r: PackedFloat64Array = _mind.style_vantage(points, world.sight_callable(), me.position, away_from, now, style._rng._counter)
-	style.told(r[1], r[2], r[3])
+	_mind.style_taken(style, r[1], r[2], r[3])
 	return r[0] > 0.0
 
 
@@ -106,7 +106,7 @@ func _style_fight_native(me: GSBotContact, c: GSBotContact, world: GSBotWorld, n
 	styles_native += 1
 	var r: PackedFloat64Array = _mind.style_after_fight(me.position, c.position, aim.yaw, now, out.fire, out.state == &"retreat",
 		me.magazine, style._rng._counter)
-	style.told(r[1], r[2], r[3])
+	_mind.style_taken(style, r[1], r[2], r[3])
 	var what := int(r[0])
 	if what == 0:
 		return true
@@ -148,5 +148,5 @@ func _style_hide(me: GSBotContact, c: GSBotContact, world: GSBotWorld, now: floa
 	var walkable := Callable(world, &"walkable_near") if world.walkable_fn.is_valid() else Callable()  # perf-lint: allow dynamic_call once per cover taken
 	var r: PackedFloat64Array = _mind.style_hide(walkable, world.sight_callable(), me.position, c.position, c.eye(), aim.yaw, now,
 		settings.profile.cover_crouch, style._rng._counter)
-	style.told(r[1], r[2], r[3])
+	_mind.style_taken(style, r[1], r[2], r[3])
 	return r

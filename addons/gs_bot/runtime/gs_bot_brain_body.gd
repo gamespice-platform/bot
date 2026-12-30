@@ -35,26 +35,6 @@ const ST_VANTAGE := 6
 const ST_HIDE := 7
 const ST_HIDE_RELOAD := 8
 const ST_WALL := 9
-## Its answer's button bits.
-const P_FIRE := 1
-const P_CROUCH := 2
-const P_JUMP := 4
-const P_WALK := 8
-const P_AIR_JUMP := 16
-const P_THROW := 32
-const P_USE := 64
-## What happened in it.
-const H_FIRST_SHOT := 1
-const H_BUSY := 2
-const H_SEARCHED := 8
-const H_HEARD_OUT := 16
-const H_PICKED := 512
-## Its states (the first is the goal's own kind when there is one) and scenes by number.
-const B_STATES: Array[StringName] = [&"roam", &"fight", &"retreat", &"cover", &"peek", &"sneak", &"reposition", &"vantage",
-		&"rush", &"search", &"listen", &"pickup"]
-const B_SCENES: Array[StringName] = [&"fight", &"close", &"chase", &"flee", &"roam", &"cover"]
-const S_SEARCH := 9
-const S_LISTEN := 10
 
 ## Thinks acted in that call, for a suite.
 var bodies_native := 0
@@ -111,13 +91,7 @@ func _body_in() -> bool:
 
 ## Takes the body back into script, which has the marks and rolls already ([method _sense_seen] and the first shot's event).
 func _body_out() -> void:
-	if _body_mind == null:
-		return
-	var row: PackedFloat64Array = _body_mind.body_state()
-	_body_mind = null
-	_strafe = row[4]
-	_strafe_until = row[5]
-	_strafe_eased = row[6]
+	aim._n.life_body_out(self)
 
 
 ## Whether the mind can act this whole think, with everything it reads handed over.
@@ -231,121 +205,26 @@ func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBo
 		if r.size() != B_ROW:
 			_body_io = io
 			return T_SCRIPT
-		if flags & C_STYLE:
-			style.told(r[8], r[9], r[10])
 		if int(r[0]) != ST_VANTAGE:
 			break
+		if flags & C_STYLE:
+			_mind.style_taken(style, r[8], r[9], r[10])
 		if not _style_vantage(me, world, now, Vector3(r[17], r[18], r[19])):
 			flags &= ~C_STYLE  # nowhere to go: the rest of the think, without a phase
 		io[3] = style._rng._counter
 		r = _NO_ROW
 	_body_io = io
-	bodies_native += 1
-	if seen != null:
-		_standoff(me.position, now)
-	_body_apply(me, seen, now, r, out)
-	_body_count(int(r[15]), int(r[6]), seen != null, flags, t)
+	var did: int = _mind.think_taken(self, me, seen, world, now, t, flags, r, out)
+	if did != T_SCRIPT:
+		return did
 	return _body_rest(me, seen, world, p, now, dt, r, out)
 
 
-# hot-script: a sound given up or a waypoint picked, now and then
-## What a think did that the script's fields mirror.
-func _body_told(events: int) -> void:
-	if events & H_HEARD_OUT:
-		_heard_at = -INF
-		_hurt_at = -INF
-	if events & H_PICKED:
-		var told: PackedVector3Array = _mind.pick_told()
-		_waypoint = told[0]
-		_known_enemy = told[1]
-		picks_native += 1
-
-
-## GSSimBotMind.think_act's answer [param r] into the script's fields and the intent.
-func _body_apply(me: GSBotContact, seen: GSBotContact, now: float, r: PackedFloat64Array, out: GSBotIntent) -> void:
-	var events := int(r[12])
-	if events & H_LOOKED:
-		looks_native += 1
-	elif events & H_BUSY:
-		if pickup._held != _mind:  # else the mind dropped its errand itself
-			pickup.cancel()
-	elif int(r[15]) == C_ROAMED and not goal.urgent:
-		pickup.idled(now)
-	if events & H_FIRST_SHOT:
-		aim.first_shot_at = r[26]
-		aim.first_shot_error = r[27]
-	if events & H_SEARCHED:
-		_last_seen_pos = Vector3.INF
-	if events & (H_HEARD_OUT | H_PICKED):
-		_body_told(events)
-	_rng._counter = int(r[7])
-	aim.yaw = r[1]
-	aim.pitch = r[2]
-	var state := int(r[6])
-	out.state = goal.kind if state == 0 and goal.dest != Vector3.INF else B_STATES[state]
-	out.move = Vector2(r[3], r[4])
-	var buttons := int(r[5])
-	if buttons:
-		out.fire = buttons & P_FIRE != 0
-		out.crouch = buttons & P_CROUCH != 0
-		out.jump = buttons & P_JUMP != 0
-		out.walk = buttons & P_WALK != 0
-		out.air_jump = buttons & P_AIR_JUMP != 0
-		if buttons & P_USE:
-			out.use = true
-		if buttons & P_THROW:
-			out.throw = true
-			_grenade_ready = false
-	_scene = B_SCENES[int(r[16])]
-	_scene_up = seen.position.y - me.position.y if seen != null else 0.0
-	_walked(int(r[11]), events, now)
-
-
-## The suite's counters and the profiler's parts, as the steps of their own keep them; [param t] when it began, 0 untimed.
-func _body_count(what: int, state: int, fought: bool, flags: int, t: int) -> void:
-	var part := GSBotClock.A_STYLE
-	if flags & C_STYLE:
-		styles_native += 1
-	if fought:
-		fights_native += 1
-		if flags & B_GOING or flags & B_PRESS and state != 2:
-			fights_going += 1
-		part = GSBotClock.A_FIGHT
-	else:
-		calms_native += 1
-		if what != C_ROAM:
-			calms_acted += 1
-		if what == C_RECALLED:
-			recalls_native += 1
-			part = GSBotClock.A_SEARCH if state == S_SEARCH else GSBotClock.A_LISTEN
-		elif what == C_ROAMED:
-			roams_native += 1
-			part = GSBotClock.A_ROAM
-		elif what == C_FETCHED:
-			fetches_native += 1
-			part = GSBotClock.A_PICKUP
-	if t:
-		GSBotClock.add(_clock, part, t)
-
-
-## Does in script what the mind stopped for, and says how much of the think is done.
+## Walks in script where the mind stopped for a walk.
 func _body_rest(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float,
 		r: PackedFloat64Array, out: GSBotIntent) -> int:
 	var at := Vector3(r[17], r[18], r[19])
 	match int(r[0]):
-		ST_DONE:
-			tricks.count(int(r[14]))
-			var stuck := int(r[13])
-			# With nothing to free it from and nothing left of the last time, there is nothing to say.
-			if _climb == null and (stuck != 0 or _unstick.level != 0 or _stranded_logged):
-				if _unstick.take(stuck, me.position, world) == 0:
-					_stranded_logged = false
-				else:
-					_stuck_act(me, world, out)
-			return T_DONE
-		ST_WALL:
-			tricks.take(GSBotTricks.R_PROBE, _mind, me, world, _rng, out)
-			return T_TRICKED
 		ST_ROAM:
 			var t := Time.get_ticks_usec() if GSBotClock.on else 0
 			_floor_looked = int(r[12]) & H_LOOKED != 0

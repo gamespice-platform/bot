@@ -102,7 +102,7 @@ func bake(root: Node3D, agent: Dictionary = {}, mask: int = 0, bodies: Array = [
 
 ## The synchronous bake of an already parsed [param source]: one grid, or the tiles baked in turn and joined.
 func _bake_now(source: NavigationMeshSourceGeometryData3D) -> GSResult:
-	if _tiler.count() == 0:
+	if _tiler.boxes.size() == 0:
 		NavigationServer3D.bake_from_source_geometry_data(mesh, source)
 		return _take_in()
 	var parts: Array[NavigationMesh] = []
@@ -167,7 +167,7 @@ func _bake_parsed(source: NavigationMeshSourceGeometryData3D, done: Callable) ->
 	_baking = true
 	# The generation and the mesh are bound so a bake that lands after clear() or a newer bake
 	# is dropped instead of taken in over the map that replaced it.
-	if _tiler.count() == 0:
+	if _tiler.boxes.size() == 0:
 		NavigationServer3D.bake_from_source_geometry_data_async(mesh, source, _on_baked.bind(_generation, mesh, done))
 		return GSResult.success(0)
 	# Tiles side by side on the server's workers; the last to land joins them.
@@ -290,7 +290,7 @@ func _planned(source: NavigationMeshSourceGeometryData3D, agent: Dictionary) -> 
 	var planned := _tiler.plan(source, mesh, float(agent.get("tile", 0.0)))
 	if not planned.ok:
 		return planned
-	tiles_used = _tiler.count()
+	tiles_used = _tiler.boxes.size()
 	tile_used = _tiler.side_m
 	return GSResult.success(source)
 
