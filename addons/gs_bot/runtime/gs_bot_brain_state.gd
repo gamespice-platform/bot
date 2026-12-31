@@ -185,7 +185,7 @@ func _fetch(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt
 		return false
 	var at: Vector3 = plan["position"]
 	out.state = &"pickup"
-	aim._n.think_style_look(self, me.eye(), Vector2.ZERO, GSBotStyle.LOOK_POINT, at + Vector3.UP * 0.2, dt)
+	var _v := aim.look_at_point(me.eye(), at + Vector3.UP * 0.2, dt)
 	if bool(plan["use"]):
 		out.use = true
 		_set_move(out, Vector2.ZERO)
@@ -195,27 +195,7 @@ func _fetch(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt
 
 
 func _nearest_enemy(me: GSBotContact, world: GSBotWorld) -> Vector3:
-	var best := Vector3.INF
-	var best_d := INF
-	var t := world.table()
-	if t != null:
-		var at := t.positions
-		for i in t.size():
-			if t.live_enemy(i, me):
-				var d := at[i].distance_to(me.position)
-				if d < best_d:
-					best_d = d
-					best = at[i]
-		return best
-	for item in world.contacts():
-		var c := item as GSBotContact
-		if c == null or not c.alive or not me.is_enemy(c):
-			continue
-		var d := c.position.distance_to(me.position)
-		if d < best_d:
-			best_d = d
-			best = c.position
-	return best
+	return aim._n.think_nearest_enemy(me, world)
 
 
 ## The flat direction to walk toward [param goal]: along the world's route to it when the world

@@ -37,7 +37,7 @@ const SLOTS := 26
 ## Microseconds and calls per slot not yet folded into the brain's statics; empty until first timed.
 var us := PackedInt64Array()
 var calls := PackedInt64Array()
-## The clock read the next [method lap] measures from.
+## The clock read the think's next phase measures from (gs-sim ends the phases).
 var at := 0
 
 
@@ -47,14 +47,6 @@ func start() -> void:
 		us.resize(SLOTS)
 		calls.resize(SLOTS)
 	at = Time.get_ticks_usec()
-
-
-## Ends think phase [param phase] here.
-func lap(phase: int) -> void:
-	var t := Time.get_ticks_usec()
-	us[phase] += t - at
-	calls[phase] += 1
-	at = t
 
 
 ## A query in [param slot] that began at [param since]; [param clock] may be null (a part made without a brain).

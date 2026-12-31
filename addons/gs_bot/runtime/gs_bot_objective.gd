@@ -103,10 +103,6 @@ func home_of(team: int) -> Vector3:
 	return _home[team] if has_flag(team) else Vector3.INF
 
 
-func flag_at(team: int) -> Vector3:
-	return _flag[team] if has_flag(team) else Vector3.INF
-
-
 func state_of(team: int) -> int:
 	return _state[team] if has_flag(team) else HOME
 
