@@ -7,8 +7,8 @@ extends "gs_bot_brain_batch.gd"
 const MARK_HOOKS: PackedStringArray = ["_sense_apply", "_sense_seen", "_style_cover", "_style_hide", "_style_legs"]
 ## What a subclass may replace of what the mind does for a stuck bot and a wall run.
 const FREE_HOOKS: PackedStringArray = ["_free_if_stuck", "_stuck_act", "_side_floor"]
-const UNSTICK_HOOKS: PackedStringArray = ["step", "take", "_nudge"]
-const TRICK_HOOKS: PackedStringArray = ["apply", "take", "_find_wall"]
+const UNSTICK_HOOKS: PackedStringArray = ["step"]
+const TRICK_HOOKS: PackedStringArray = ["apply"]
 const WORLD_HOOKS: PackedStringArray = ["walkable_near"]
 const STYLE_HOOKS: PackedStringArray = ["engage", "on_kill", "told", "_hide"]
 

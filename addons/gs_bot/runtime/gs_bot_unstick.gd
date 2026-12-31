@@ -5,8 +5,6 @@ extends RefCounted
 
 ## From this level the bot is walked toward a standable point.
 const NUDGE_LEVEL := 3
-## In GSSimBotMind's answer: what it says is on the intent already.
-const APPLIED := 1 << 40
 
 
 ## Whether a bot with this [param move] and [param state] is travelling, so no progress means stuck. A duel strafes on the spot by
@@ -55,60 +53,11 @@ func _init(p_rng: GSRandomStream = null) -> void:
 	_rng = p_rng
 
 
-## [param pushing] is whether the intent walks this tick. [param after] is `bot_stranded_sec` (0 never): stuck that long past the nudge level sets [member stranded] for one step. [param mind] is the brain's GSSimBotMind, or null for the script. Returns the level, 0 when free.
+## [param pushing] is whether the intent walks this tick. [param after] is `bot_stranded_sec` (0 never): stuck that long past the nudge level sets [member stranded] for one step. [param mind] is the brain's GSSimBotMind, or null for one of its own. Returns the level, 0 when free.
 func step(position: Vector3, pushing: bool, now: float, world: GSBotWorld, after: float = 0.0, mind: Object = null) -> int:
-	if mind == null:
-		if _own == null:
-			_own = ClassDB.instantiate(&"GSSimBotMind")
-		mind = _own
-	if mind != _held:
-		_hand_to(mind)
-	return take(mind.unstick_step(position, pushing, now, world != null, after), position, world)
-
-
-## Walks toward the nearest standable point, or a random one 3 m off when the world has none near.
-func _nudge(position: Vector3, world: GSBotWorld) -> void:
-	var t_walk := Time.get_ticks_usec() if GSBotClock.on else 0
-	var near := world.walkable_near(position)
-	if t_walk:
-		GSBotClock.add(clock, GSBotClock.Q_WALKABLE, t_walk)
-	if near != Vector3.INF and Vector2(near.x - position.x, near.z - position.z).length() > 0.35:
-		nudge_to = near
-	elif _rng != null:
-		var a := _rng.next_range_f(0.0, TAU)
-		nudge_to = position + Vector3(cos(a), 0.0, sin(a)) * 3.0
-
-
-## GSSimBotMind.unstick_step's answer [param r] into the fields; returns the level.
-func take(r: int, position: Vector3, world: GSBotWorld) -> int:
-	return _held.unstick_take(self, r, position, world)
-
-
-## Moves the state into [param mind] (from the script vars, or from the mind that held it).
-func _hand_to(mind: Object) -> void:
-	if _held != null:
-		_unpack(_held.unstick_state())
-	mind.unstick_load(PackedFloat64Array([float(level), _stuck_since, _anchor.x, _anchor.y, _anchor.z, _anchor_at, _pushed, _seen, _side]))
-	_held = mind
-
-
-func _unpack(st: PackedFloat64Array) -> void:
-	level = int(st[0])
-	_stuck_since = st[1]
-	_anchor = Vector3(st[2], st[3], st[4])
-	_anchor_at = st[5]
-	_pushed = st[6]
-	_seen = st[7]
-	_side = st[8]
+	return ClassDB.class_call_static(&"GSSimBotMind", &"unstick_run", self, position, pushing, now, world, after, mind)
 
 
 ## Forget the history: a respawn, a teleport, a finished ride or ladder.
 func reset(position: Vector3 = Vector3.INF, now: float = 0.0) -> void:
-	level = 0
-	_stuck_since = INF
-	_anchor = position
-	_anchor_at = now
-	_pushed = 0.0
-	_seen = 0.0
-	if _held != null:
-		_held.unstick_reset(position, now)
+	ClassDB.class_call_static(&"GSSimBotMind", &"unstick_forget", self, position, now)

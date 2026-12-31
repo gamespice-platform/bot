@@ -9,15 +9,8 @@ extends RefCounted
 const SLIDE_SPEED := 6.5
 const WALL_RUN_SPEED := 9.5
 
-## How far to the side a wall is looked for, and how steeply it may meet the heading (sine).
-const WALL_REACH := 2.2
-const WALL_SHALLOW := 0.6
-
-
-
 enum Phase { IDLE, SLIDE_WAIT, SLIDING, AIR, RIDE }
 
-const _SCENES := {&"close": 1, &"chase": 2, &"flee": 3, &"roam": 4, &"cover": 5}
 ## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
 var row_seat: Object = null
 
@@ -28,10 +21,6 @@ var _held: Object = null:
 			_held = value
 			if row_seat != null:
 				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
-## GSSimBotMind.tricks_step's bit for a wall to look up.
-const R_PROBE := 8
-var _prof := PackedFloat64Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
-
 ## How many of each the bot started, for describe() and a suite.
 var counts: Dictionary = {&"slide": 0, &"hop": 0, &"wall": 0, &"wall_jump": 0, &"crouch": 0, &"air_jump": 0}
 
@@ -70,115 +59,8 @@ func reset() -> void:
 		_held.tricks_reset()
 
 
-## Copies the state a native mind holds into the script vars (a test or describe reads them); the
-## mind keeps holding it.
-func sync_out() -> void:
-	if _held != null:
-		_unpack(_held.tricks_state())
-
-
 ## Adds this tick's tricks to [param out]. [param scenario] is one of close, chase, flee, cover,
 ## fight or roam; [param up] is how far above the bot its target stands (0 with none).
 ## [param mind] is the brain's GSSimBotMind (keyed with [param rng]'s key), or null for one of its own.
 func apply(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, rng: GSRandomStream, scenario: StringName, up: float, yaw: float, now: float, dt: float, out: GSBotIntent, mind: Object = null) -> void:
-	if mind == null:
-		if _own == null:
-			_own = ClassDB.instantiate(&"GSSimBotMind")
-			_own.set_keys(rng._key, rng._key)
-		mind = _own
-	if mind != _held:
-		_hand_to(mind)
-	_apply_native(mind, me, world, p, rng, scenario, up, yaw, now, dt, out)
-
-
-## Moves the state into [param mind] (from the script vars, or from the mind that held it).
-func _hand_to(mind: Object) -> void:
-	if _held != null:
-		_unpack(_held.tricks_state())
-	mind.tricks_load(PackedFloat64Array([float(_phase), _at, _until, _look_at, _quiet_until, _wall.x, _wall.y, _wall.z,
-		1.0 if _chain else 0.0, _duck_until, _duck_next, _air_next, 1.0 if _was_crouch else 0.0]))
-	_held = mind
-
-
-func _unpack(st: PackedFloat64Array) -> void:
-	_phase = int(st[0]) as Phase
-	_at = st[1]
-	_until = st[2]
-	_look_at = st[3]
-	_quiet_until = st[4]
-	_wall = Vector3(st[5], st[6], st[7])
-	_chain = st[8] != 0.0
-	_duck_until = st[9]
-	_duck_next = st[10]
-	_air_next = st[11]
-	_was_crouch = st[12] != 0.0
-
-
-## [method apply] in GSSimBotMind.tricks_step on the state the mind keeps: the inputs go over as
-## arguments and the buttons come back in one int; a look that wants a wall stops for
-## [method _find_wall] and resumes with GSSimBotMind.tricks_wall.
-func _apply_native(mind: Object, me: GSBotContact, world: GSBotWorld, p: GSBotProfile, rng: GSRandomStream, scenario: StringName, up: float, yaw: float, now: float, dt: float, out: GSBotIntent) -> void:
-	var pr := _prof
-	_prof = PackedFloat64Array()  # one owner, so the writes below do not copy
-	pr[0] = p.jump
-	pr[1] = p.trick_chain
-	pr[2] = p.cover_crouch
-	pr[3] = p.trick_delay
-	pr[4] = p.air_jump
-	pr[5] = p.wall_run
-	pr[6] = p.slide
-	pr[7] = slide_speed
-	var bits: int = _SCENES.get(scenario, 0)
-	if me.grounded:
-		bits |= 8
-	if me.wall_running:
-		bits |= 16
-	if me.air_jump_ready:
-		bits |= 32
-	if world != null:
-		bits |= 64
-	if out.jump:
-		bits |= 128
-	if out.crouch:
-		bits |= 256
-	if out.air_jump:
-		bits |= 512
-	var r: int = mind.tricks_step(now, dt, up, yaw, out.yaw, me.health, me.velocity, out.move, rng._counter, bits, pr)
-	_prof = pr
-	take(r, mind, me, world, rng, out)
-
-
-## GSSimBotMind.tricks_step's answer [param r] into the intent, with the wall it asks for looked up.
-func take(r: int, mind: Object, me: GSBotContact, world: GSBotWorld, rng: GSRandomStream, out: GSBotIntent) -> void:
-	if r & R_PROBE:
-		r = mind.tricks_wall(_find_wall(me, world, mind.tricks_heading()))
-	if r & 16:
-		out.move = mind.tricks_move()
-	out.jump = r & 1 != 0
-	out.crouch = r & 2 != 0
-	out.air_jump = r & 4 != 0
-	rng._counter += r >> 32
-	mind.tricks_count(self, r)
-
-
-## The wall beside the heading that a run could follow, as its normal, or zero.
-func _find_wall(me: GSBotContact, world: GSBotWorld, heading: Vector2) -> Vector3:
-	var from := me.position + Vector3.UP * 1.0
-	var best := Vector3.ZERO
-	var best_d := INF
-	for sign_x: float in [-1.0, 1.0]:
-		var side := Vector2(-heading.y, heading.x) * sign_x
-		var t_wall := Time.get_ticks_usec() if GSBotClock.on else 0
-		var hit := world.wall_ahead(from, Vector3(side.x, 0.0, side.y), WALL_REACH)
-		if t_wall:
-			GSBotClock.add(clock, GSBotClock.Q_WALL, t_wall)
-		if hit.is_empty():
-			continue
-		var n: Vector3 = hit["normal"]
-		if absf(n.y) > 0.3 or absf(Vector2(n.x, n.z).normalized().dot(heading)) > WALL_SHALLOW:
-			continue
-		var d := float(hit["distance"])
-		if d < best_d:
-			best_d = d
-			best = n
-	return best
+	ClassDB.class_call_static(&"GSSimBotMind", &"tricks_apply", self, me, world, p, rng, scenario, up, yaw, now, dt, out, mind)
