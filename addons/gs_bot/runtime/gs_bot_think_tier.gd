@@ -82,30 +82,7 @@ func applies(players: int) -> bool:
 ## Starts a tick: the people's eyes and unit view directions (parallel), and the bots' ids and positions
 ## (parallel) for the nearest-bots rule. [param players] is everyone in the game, for [method applies].
 func begin(players: int, eyes: PackedVector3Array, looks: PackedVector3Array, bot_ids: PackedInt32Array, bot_positions: PackedVector3Array) -> void:
-	_on = applies(players)
-	_people = eyes.size()
-	_flush()
-	if max_period < 0 and not _warned:
-		_warned = true
-		push_error("GSBotThinkTier.max_period %d is negative (0 is unlimited); the periods are held to nothing" % max_period)  # perf-lint: allow string_build once per tier, behind _warned
-	_config[0] = above
-	_config[1] = near_every
-	_config[2] = far_every
-	_config[3] = far_range
-	_config[4] = close_range
-	_config[5] = nearest
-	_config[6] = engaged_far_every
-	_config[7] = engaged_range
-	_config[8] = idle_view_every
-	_config[9] = load_scale
-	_config[10] = view_range
-	_config[11] = _view_cos
-	_config[12] = body_near_every
-	_config[13] = body_far_every
-	_config[14] = body_above
-	_config[15] = maxi(max_period, 0)
-	_native.configure(_config)
-	_native_pinned = _native.begin(players, eyes, looks, bot_ids, bot_positions)
+	_native.begin_tier(self, players, eyes, looks, bot_ids, bot_positions)
 
 
 ## Whether the last [method begin] turned tiers on.
