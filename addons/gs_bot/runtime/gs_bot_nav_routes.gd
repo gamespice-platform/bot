@@ -81,23 +81,7 @@ func _native_routes_build(vertices: PackedVector3Array, polys: PackedInt32Array,
 
 ## The ride edges linked now, in the order the server holds them.
 func _links_landed() -> void:
-	if _routes == null or not _links_changed:
-		return
-	var from := PackedVector3Array()
-	var to := PackedVector3Array()
-	var ids := PackedInt32Array()
-	var costs := PackedFloat32Array()
-	for ride in _rides:
-		if not (ride["rid"] as RID).is_valid():
-			continue
-		var _f := from.append(ride["from"])
-		var _t := to.append(ride["to"])
-		var _i := ids.append(int(ride["id"]))
-		var _c := costs.append(float(ride["cost"]))
-	if _routes.links(from, to, ids, costs):
-		_links_changed = false
-	else:
-		_routes = null
+	GSSimBotJoin.landed(self)
 
 
 func _poly_drop() -> void:

@@ -593,23 +593,7 @@ func _rides_between_islands() -> Dictionary:
 ## Finds the islands at each ride edge's two ends not yet found for this mesh, until [param until_usec] (0 runs it out), and answers whether all are found. Otherwise [method joined]'s first ask snaps every end at once (100 ms on a 50k-polygon map).
 ## [GSBotLinks]'s join runs it a slice at a time before it releases the nav.
 func resolve_rides(until_usec: int) -> bool:
-	if mesh == null:
-		return true
-	if _ends_mesh != mesh or _ends_generation != _generation:
-		_ends_mesh = mesh
-		_ends_generation = _generation
-		for ride in _rides:
-			ride.erase("islands")
-	var found := 0
-	for ride in _rides:
-		if ride.has("islands"):
-			continue
-		if found % 16 == 15 and until_usec > 0 and Time.get_ticks_usec() >= until_usec:
-			return false
-		# snapped even while the nav is held: the ends are read once it is released
-		ride["islands"] = Vector2i(island_at(snap(ride["from"]), 1.0), island_at(snap(ride["to"]), 1.0))
-		found += 1
-	return true
+	return GSSimBotJoin.resolve(self, until_usec)
 
 
 func describe() -> Dictionary:

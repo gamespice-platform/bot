@@ -79,22 +79,7 @@ func begin_edges(kind: StringName, first_id: int, options: Dictionary = {}) -> D
 ## (false; 0 runs it out). Edges it adds reach the server's map when it is done; a job outlived by
 ## [method clear] or a new bake stops where it was.
 func step_edges(job: Dictionary, until_usec: int = 0) -> bool:
-	if bool(job["done"]):
-		return true
-	if int(job["generation"]) != _generation:
-		job["done"] = true
-		return true
-	var was := _batching
-	_batching = true
-	var finished: bool = _step_edges(job, until_usec)
-	_batching = was
-	if finished:
-		job["done"] = true
-		if not was:
-			if _batch_dirty and _map.is_valid():
-				NavigationServer3D.map_force_update(_map)
-			_batch_dirty = false
-	return finished
+	return GSSimBotJoin.step_edges(self, job, until_usec)
 
 
 static func _past(until_usec: int) -> bool:
@@ -103,6 +88,7 @@ static func _past(until_usec: int) -> bool:
 
 const GSBotNavPrep := preload("gs_bot_nav_prep.gd")
 var _prep: GSBotNavPrep = null
+var _prep_type := GSBotNavPrep
 
 
 func _stock_script() -> Script:
@@ -120,39 +106,6 @@ func _prep_step(until_usec: int, afresh: bool = false) -> bool:
 
 func _preparing() -> bool:
 	return _prep != null and not _prep.is_done() and _prep.is_of(mesh, _generation)
-
-
-## The search itself, in GameSpice Sim: the slices' rays, the landings and the pairs of rims run whole there.
-const NATIVE_EDGES := &"GSSimBotNavEdges"
-
-
-## One slice of [param job]: the prep, then the search, whose new edges become rides here.
-func _step_edges(job: Dictionary, until_usec: int) -> bool:
-	if not job.has("search"):
-		if not _prep_step(until_usec):
-			return false
-		if not ClassDB.class_exists(NATIVE_EDGES):
-			return true
-		var made: Object = ClassDB.instantiate(NATIVE_EDGES)
-		made.over(_map, _poly_index, mesh.get_vertices(), _prep.polys, _prep.offsets, _prep.uses, _island_of)
-		if job["kind"] == &"stitches":
-			made.begin_stitches(job["max_gap"], job["max_rise"], mesh.cell_height, job["limit"])
-		elif job["kind"] == &"lifts":
-			made.begin_lifts(job["rows"])
-		else:
-			made.begin_falls(PackedFloat64Array(job["reaches"]), job["min_drop"], job["max_drop"], job["spacing"], job["other_island"], job["limit"])
-		job["search"] = made
-		if _past(until_usec):
-			return false
-	var search: Object = job["search"]
-	var finished: bool = search.step(_space(), see_through, until_usec)
-	var edges: PackedVector3Array = search.take()
-	var id: int = int(job["first_id"]) + int(job["added"])
-	for i in range(0, edges.size(), 2):
-		add_ride(edges[i], edges[i + 1], id, job["cost"])
-		id += 1
-	job["added"] = id - int(job["first_id"])
-	return finished
 
 
 ## [param count] places spread over the mesh's largest island: farthest-point picks from random

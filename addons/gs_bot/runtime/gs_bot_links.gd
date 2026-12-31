@@ -206,100 +206,9 @@ func join(nav: GSBotNav) -> Dictionary:
 ## [method join] a slice at a time, for a map whose join outlasts a frame: true when done, [member joined] then set. Each call works until [param until_usec] (0 for [member slice_usec] from now, or to the end): teleports, ladders and platforms an item at a time, then the drop, hop and stitch searches with [member GSBotNav.held] set,
 ## then the one map update that takes every new edge in (on the navigation server's threads when there is a deadline, [method GSBotNav.release]).
 func join_step(nav: GSBotNav, until_usec: int = 0) -> bool:
-	if until_usec == 0 and slice_usec > 0:
-		until_usec = Time.get_ticks_usec() + slice_usec
-	if _stage == Stage.IDLE:
-		_stepping = {"joined": 0, "off_mesh": 0, "stranded": 0}
-		off_mesh.clear()
-		_cursor = 0
-		_stage = Stage.TELEPORTS
-		# every edge joined goes to the server in one map update at the end, not one each
-		nav.begin_batch()
-	if _stage == Stage.TELEPORTS:
-		while _cursor < teleports.size():
-			_join_teleport(nav, _cursor)
-			_cursor += 1
-			if _past(until_usec):
-				return false
-		_cursor = 0
-		_stage = Stage.LADDERS
-	if _stage == Stage.LADDERS:
-		if not ladders.is_empty():
-			while _cursor < ladders.size():
-				if _join_ladder(nav, _cursor):
-					_stepping["ladders"] = int(_stepping.get("ladders", 0)) + 1
-				_cursor += 1
-				if _past(until_usec):
-					return false
-			_stepping["ladders"] = int(_stepping.get("ladders", 0))
-		_cursor = 0
-		_stage = Stage.PLATFORMS
-	if _stage == Stage.PLATFORMS:
-		if not _platforms_joined:
-			while _cursor < platforms.size():
-				_stepping["platforms"] = int(_stepping.get("platforms", 0)) + _join_platform(nav, _cursor)
-				_cursor += 1
-				if _past(until_usec):
-					return false
-			_platforms_joined = true
-			_stepping["platforms"] = int(_stepping.get("platforms", 0))
-		_stage = Stage.EDGES
-		if drops and not _dropped_once:
-			_dropped_once = true
-			_jobs = [nav.begin_edges(&"lifts", LIFT_ID, {"lifts": lifts, "cost": Movers.LIFT_COST}), nav.begin_edges(&"drops", DROP_ID, {"min_drop": DROP_MIN}), nav.begin_edges(&"hops", HOP_ID), nav.begin_edges(&"stitches", STITCH_ID)]
-			nav.held = true
-	if _stage == Stage.EDGES:
-		while not _jobs.is_empty():
-			var job: Dictionary = _jobs[0]
-			if not nav.step_edges(job, until_usec):
-				return false
-			_jobs.pop_front()
-			var added := int(job["added"])
-			_stepping[String(job["kind"])] = added
-			if job["kind"] == &"drops":
-				dropped = added
-			elif job["kind"] == &"hops":
-				hopped = added
-			if not _jobs.is_empty() and _past(until_usec):
-				return false
-		# the islands each ride joins, while the nav is still held: else the first route after the release finds them all
-		if not nav.resolve_rides(until_usec):
-			return false
-		_stage = Stage.SETTLE
-		nav.release(until_usec > 0)
-	if not nav.settled():
-		return false
-	_stage = Stage.IDLE
-	joined = _stepping
-	return true
+	return GSSimBotJoin.step(self, nav, until_usec)
 
 
-func _join_teleport(nav: GSBotNav, i: int) -> void:
-	var t := teleports[i]
-	if _attached.has(i):
-		return
-	var from := _entry(nav, t["box"], ENTRY_SLACK)
-	if from == Vector3.INF:
-		_stepping["off_mesh"] += 1
-		var box: AABB = t["box"]
-		off_mesh.append({"entity": t["entity"], "box": box, "gap": nav.closest(box.get_center()).distance_to(box.get_center())})
-		return
-	var to: Vector3 = t["to"]
-	if nav.closest(to).distance_to(to) > DESTINATION_REACH:
-		_stepping["stranded"] += 1
-		return
-	nav.add_ride(from, to, TELEPORT_ID + i, TELEPORT_COST)
-	_attached[i] = true
-	t["from"] = from
-	_stepping["joined"] += 1
-
-
-static func _past(until_usec: int) -> bool:
-	return until_usec > 0 and Time.get_ticks_usec() >= until_usec
-
-
-## Joins [param boxes] (ladder volumes in world space) into [param nav] as one-way climbs and returns the links, or null when none attached.
-## Give the result's `ladder_of` to [member GSBotWorld.ladder_fn]; the game's own mesh needs no other change.
 static func link_ladders(nav: GSBotNav, boxes: Array) -> GSBotLinks:
 	if nav == null or boxes.is_empty():
 		return null
@@ -321,39 +230,6 @@ func ladder_of(ride_id: int) -> Dictionary:
 
 
 ## One-way up edge from ladder [param i]'s foot to its top, both on the mesh; false when it is joined already or has no ends.
-func _join_ladder(nav: GSBotNav, i: int) -> bool:
-	var l := ladders[i]
-	if l.has("from"):
-		return false
-	var box: AABB = l["box"]
-	var from := _ladder_end(nav, box, box.position.y, LADDER_FOOT_OFFSETS)
-	var to := _ladder_end(nav, box, box.end.y, LADDER_TOP_OFFSETS)
-	if from == Vector3.INF or to == Vector3.INF or to.y - from.y < LADDER_MIN_RISE:
-		return false
-	l["from"] = from
-	l["to"] = to
-	nav.add_ride(from, to, LADDER_ID + i, LADDER_COST)
-	return true
-
-
-## The mesh point nearest to where a body would stand at [param y] out from either face of the ladder.
-func _ladder_end(nav: GSBotNav, box: AABB, y: float, offsets: Array) -> Vector3:
-	var along_x := box.size.x < box.size.z
-	var centre := box.get_center()
-	var best := Vector3.INF
-	var best_d := LADDER_SNAP
-	for side in [-1.0, 1.0]:
-		for out: float in offsets:
-			var reach: float = (box.size.x if along_x else box.size.z) * 0.5 + out
-			var at := Vector3(centre.x + side * reach, y, centre.z) if along_x else Vector3(centre.x, y, centre.z + side * reach)
-			var near := nav.closest(at)
-			var d := Vector2(near.x - at.x, near.z - at.z).length()
-			if d < best_d and absf(near.y - y) < 0.8:
-				best = near
-				best_d = d
-	return best
-
-
 ## Takes in the teleports a button has enabled since [method read] and joins them. Returns how many are new.
 func refresh(nav: GSBotNav, destinations: Dictionary) -> int:
 	var fresh := 0
@@ -531,28 +407,6 @@ func platform_link_near(at: Vector3, reach: float) -> Dictionary:
 
 
 ## The legs of platform [param i]'s train between stops on the mesh, both ways; returns how many were added.
-func _join_platform(nav: GSBotNav, i: int) -> int:
-	var count := 0
-	var stops: Array = platforms[i]["stops"]
-	var top: float = platforms[i]["top"]
-	var points: Array = []
-	for stop: Vector3 in stops:
-		var near := nav.closest(Vector3(stop.x, top, stop.z))
-		var ok := Vector2(near.x - stop.x, near.z - stop.z).length() < 0.9 and absf(near.y - top) < 0.8
-		points.append(near if ok else Vector3.INF)
-	for k in stops.size() - 1:
-		if points[k] == Vector3.INF or points[k + 1] == Vector3.INF:
-			continue
-		for dir in 2:
-			var a := k if dir == 0 else k + 1
-			var b := k + 1 if dir == 0 else k
-			var id := PLATFORM_ID + platform_links.size()
-			nav.add_ride(points[a], points[b], id, TELEPORT_COST)
-			platform_links.append({"from": points[a], "to": points[b], "platform": i, "stop_from": a, "stop_to": b, "id": id})
-			count += 1
-	return count
-
-
 func describe() -> Dictionary:
 	return {"teleports": teleports.size(), "kills": kills.size(), "guarded": guarded.size(), "doors": doors.size(), "later": later.size(),
 		"gadgets": gadgets.size(), "ladders": ladders.size(), "swings": swings.size(), "platforms": platforms.size(), "legs": platform_links.size(), "lifts": lifts.size(), "skipped": skipped.duplicate(), "joined": joined.duplicate()}
@@ -773,23 +627,4 @@ func _grown(box: AABB) -> AABB:
 
 ## A mesh point inside [param box], nearest its middle, or INF when the floor never enters it.
 static func _entry(nav: GSBotNav, box: AABB, slack: float = 0.0) -> Vector3:
-	var best := Vector3.INF
-	var best_d := INF
-	var middle := box.get_center()
-	var steps_x := clampi(int(ceil(box.size.x / 0.5)), 1, 8)
-	var steps_z := clampi(int(ceil(box.size.z / 0.5)), 1, 8)
-	for ix in steps_x + 1:
-		for iz in steps_z + 1:
-			var sample := Vector3(
-				box.position.x + box.size.x * float(ix) / float(steps_x), box.position.y + 0.3,
-				box.position.z + box.size.z * float(iz) / float(steps_z))
-			var p := nav.closest(sample)
-			# a body's feet stand a little above the mesh; its column must meet the box
-			if p.x < box.position.x - slack or p.x > box.end.x + slack or p.z < box.position.z - slack \
-					or p.z > box.end.z + slack or p.y > box.end.y + MESH_FLOAT or p.y + 1.7 < box.position.y:
-				continue
-			var d := p.distance_to(middle)
-			if d < best_d:
-				best = p
-				best_d = d
-	return best
+	return GSSimBotJoin.entry(nav, box, slack)

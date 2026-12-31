@@ -87,32 +87,7 @@ func release(background: bool) -> void:
 ## True once the map update [method release] started in the background has landed, at once with none. Ask from the
 ## main thread, once a frame: it swaps in a finished update and turns the map's own iterations back to synchronous.
 func settled() -> bool:
-	if not _settling:
-		return true
-	if not _map.is_valid():
-		_settling = false
-		return true
-	var before := NavigationServer3D.map_get_iteration_id(_map)
-	# Threads on before the sync: a threaded build is collected only while they are, so one stranded by turning them
-	# off mid-build (here or by the core's _live) is picked up instead of blocking every later build. The sync picks up
-	# a finished build, or starts it if the server's slot was busy.
-	NavigationServer3D.map_set_use_async_iterations(_map, true)
-	NavigationServer3D.map_force_update(_map)
-	var now := NavigationServer3D.map_get_iteration_id(_map)
-	if now == before and now == _settle_from:
-		if settle_give_up_sec <= 0.0 or Time.get_ticks_msec() < _settle_until_msec:
-			return false
-		GSLog.warn("gs.bot.nav", "map update never landed; going on without waiting", {"iteration": now})
-	_settling = false
-	_threads_on = now == before
-	if not _threads_on:
-		# The id moved in this sync, which collects a build only after the step that starts one: nothing is building now,
-		# so threads go off safely, and whatever was dirtied while the update ran is built here.
-		NavigationServer3D.map_set_use_async_iterations(_map, false)
-		NavigationServer3D.map_force_update(_map)
-	# However the update landed: without this the native path search never gets the links and stays unused for good.
-	_links_landed()
-	return true
+	return GSSimBotJoin.settled(self)
 
 
 ## Called when the map holds every link made (gs_bot_nav_routes.gd takes them for the native path search).
@@ -123,28 +98,7 @@ func _links_landed() -> void:
 ## One map update, on this thread or (with [param background]) the server's; a background update still running is
 ## waited out first, so updates land in order and a synchronous caller sees its links on return.
 func _sync_map(background: bool) -> void:
-	if not _map.is_valid():
-		return
-	# Taken before a running update is waited out: that wait's last sync builds whatever is dirty, these links too,
-	# and an id taken after it waits for a build nothing is left to start (60 s of bots in the spawn bubble).
-	var from := NavigationServer3D.map_get_iteration_id(_map)
-	while not settled():
-		OS.delay_usec(200)
-	if not background and not _threads_on:
-		NavigationServer3D.map_force_update(_map)
-		_links_landed()
-		return
-	_settle_from = from
-	_settle_until_msec = Time.get_ticks_msec() + int(settle_give_up_sec * 1000.0)
-	NavigationServer3D.map_set_use_async_iterations(_map, true)
-	NavigationServer3D.map_force_update(_map)
-	_settling = true
-	if background:
-		var _landed := settled()
-		return
-	# threads were left on: block until the update lands in a sync of ours, which turns them off
-	while not settled():
-		OS.delay_usec(200)
+	GSSimBotJoin.sync(self, background)
 
 
 ## The ride edges added, as `{"id", "from", "to", "cost"}`.
@@ -166,16 +120,7 @@ func clear_rides() -> void:
 
 ## Sends the server the rides added while [member held] or batched, in one map update.
 func _link_pending(background: bool) -> void:
-	if not _map.is_valid():
-		return
-	var any := _batch_dirty
-	for ride in _rides:
-		if not (ride["rid"] as RID).is_valid():
-			_link(ride)
-			any = true
-	_batch_dirty = false
-	if any:
-		_sync_map(background)
+	GSSimBotJoin.pending(self, background)
 
 
 func _link(ride: Dictionary) -> void:

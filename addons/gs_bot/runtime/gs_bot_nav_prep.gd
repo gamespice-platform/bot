@@ -46,21 +46,4 @@ func is_done() -> bool:
 
 ## Works on until [param until_usec] (0 runs it out) and answers whether all is done; [param nav] has it from then on.
 func step(nav: Object, until_usec: int) -> bool:
-	if _done:
-		return true
-	if _prep != null and not _prep.step(POLYGONS_PER_LOOK, until_usec):
-		return false
-	_done = true
-	nav.set(&"_poly_grid_for", _size)
-	if _prep == null:
-		return true
-	polys = _prep.polys()
-	offsets = _prep.offsets()
-	uses = _prep.uses()
-	roots = _prep.roots()
-	nav.set(&"_islands", _prep.islands())
-	nav.set(&"_island_of", _prep.island_of())
-	nav.set(&"_poly_index", _prep.index())
-	nav.call(&"_native_routes_build", _prep.vertices(), polys, offsets)
-	_prep = null
-	return true
+	return GSSimBotJoin.prepare(nav, self, until_usec)
