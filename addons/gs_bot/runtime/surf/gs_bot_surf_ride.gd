@@ -52,6 +52,7 @@ var ticks: int = 0
 
 ## The recorded ride being played back, and the host's [code]func(action: PackedFloat32Array, state, intent)[/code] that applies a row.
 var recorded: Dictionary = {}
+var fc_recording := false
 var decode: Callable = Callable()
 ## The book entry this ride was picked from.
 var picked: Dictionary = {}
@@ -70,6 +71,7 @@ const _NO_RECORDING: Dictionary = {}
 ## [param tick_rate].
 func begin(cache: GSBotSurfPilot, p_course: GSBotSurfCourse, sim: Variant, now_tick: int,
 		tick_rate: float = 64.0, seconds: float = 20.0) -> GSBotSurfRide:
+	fc_recording = false
 	pilot = GSBotSurfPilot.new().share_cache(cache)
 	pilot.horizon = cache.horizon
 	pilot.check_every = cache.check_every

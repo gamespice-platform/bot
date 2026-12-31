@@ -124,5 +124,6 @@ extends RefCounted
 #    think or _roam; the steps in between (_perceive, _hear, _act, _fight and so on) are gone, as is batch_sensed.
 # 107: native contact table indexing and lazy view synchronization (gs_sim >= 429).
 # 108: native world sight scan, sensed rows, smoke and sound access (gs_sim >= 430).
-const LEVEL := 108
+# 109: native ride ranking and weighted choice (gs_sim >= 431).
+const LEVEL := 109
 const OLDEST := 1

@@ -1,5 +1,5 @@
 class_name GSBotRideBook
-extends RefCounted
+extends GSSimRideBook
 
 ## The rides known per edge on one map version: verified recordings and offline-searched seeds, ranked by measured success.
 ##
@@ -67,47 +67,12 @@ func edge_keys() -> PackedStringArray:
 	return PackedStringArray(_edges.keys())
 
 
-func recorded_count(key: String) -> int:
-	var n := 0
-	for r: Dictionary in _edges.get(key, []):
-		if r["source"] == RECORDED:
-			n += 1
-	return n
-
-
-## An edge's rides, best first.
-func ranked(key: String) -> Array:
-	var out: Array = (_edges.get(key, []) as Array).duplicate()
-	var recorded_first := recorded_count(key) >= config.target
-	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool:
-		if recorded_first and a["source"] != b["source"]:
-			return a["source"] == RECORDED
-		if not is_equal_approx(a["score"], b["score"]):
-			return a["score"] > b["score"]
-		return a["source"] == RECORDED and b["source"] != RECORDED)
-	return out
-
-
 ## An edge's success: its best ride's score, 0 with none.
 func success(key: String) -> float:
 	var best := 0.0
 	for r: Dictionary in _edges.get(key, []):
 		best = maxf(best, r["score"])
 	return best
-
-
-## One of an edge's top [member GSBotRideConfig.top] rides, weighted by score from [param rng]; empty with none.
-func choose(key: String, rng: GSRandomStream) -> Dictionary:
-	var top := ranked(key)
-	if top.size() > config.top:
-		top.resize(config.top)
-	if top.is_empty():
-		return {}
-	var weights := PackedFloat32Array()
-	for r: Dictionary in top:
-		weights.append(maxf(0.0, r["score"]) + config.floor_weight)
-	var at := rng.next_weighted(weights)
-	return top[maxi(at, 0)]
 
 
 func describe() -> Dictionary:
