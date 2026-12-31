@@ -38,7 +38,8 @@ func _check_routes(nav: GSBotNav) -> void:
 	nav.searches_per_tick = 1
 	nav._search_tick = -1
 	var before := nav.route_waits()
-	nav._count_search()
+	nav._searches = 1
+	nav._search_tick = Engine.get_physics_frames()
 	_check(not before and (nav.route_waits() or nav._search_tick != Engine.get_physics_frames()),
 		"searches_per_tick: an asker waits once the tick's searches are spent", "")
 	nav.searches_per_tick = 0

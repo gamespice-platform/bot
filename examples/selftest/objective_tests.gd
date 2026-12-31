@@ -275,10 +275,6 @@ func _test_objective_take(flags: GSBotObjective, focused: GSBotProfile) -> void:
 
 ## A supporter with no carrier to escort holds on its own side of the middle, not in the attackers' way.
 ## At 0.6 both teams' supporters met in midfield on cp-orange-x3 and the 25v25 attack never got through (0-0).
-## Where a supporter holds, as a share of the way from its own flag to the other (gs-sim's SUPPORT_AT).
-const SUPPORT_AT := 0.35
-
-
 func _test_objective_support_hold(focused: GSBotProfile) -> void:
 	var flags := _flags()
 	var supporters := focused.copy()

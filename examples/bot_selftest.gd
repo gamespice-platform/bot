@@ -321,7 +321,7 @@ func _test_contact_table() -> void:
 		c.grounded = i != 1
 		bodies.append(c)
 	var t := GSBotContactTable.from_contacts(7, bodies)
-	var same := t.size() == 4
+	var same := t.ids.size() == 4
 	for i in range(4):
 		var c: GSBotContact = bodies[i]
 		same = same and t.ids[i] == c.id and t.positions[i] == c.position and t.velocities[i] == c.velocity \
