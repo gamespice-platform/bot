@@ -1,5 +1,5 @@
 class_name GSBotRideBook
-extends GSSimRideBook
+extends GSSimBotRideBook
 
 ## The rides known per edge on one map version: verified recordings and offline-searched seeds, ranked by measured success.
 ##
