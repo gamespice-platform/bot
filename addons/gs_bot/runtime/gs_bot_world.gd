@@ -296,7 +296,7 @@ func _prune(now: float) -> void:
 ## The contact with [param id] among [param all], this think's [method contacts]. A world that
 ## keeps them by id overrides this; the brain asks it for every sound heard and every think of a fight.
 func contact_of(all: Array, id: int) -> GSBotContact:
-	var t := table() if all.is_empty() else null
+	var t: GSBotContactTable = table() if all.is_empty() else null
 	return t.contact_by_id(id) if t != null else find(all, id)
 
 
