@@ -142,26 +142,13 @@ func ride_ended(_arrived: bool) -> void:
 
 ## Being hit. [param from] is where the shot came from (INF when unknown).
 func hurt(from: Vector3, now: float) -> void:
-	_settle()
-	_mem_dirty = true
-	aim.hurt()
-	if from != Vector3.INF and settings.profile.hurt_delay > 0.0:
-		_hurt_pending_from = from
-		_hurt_pending_at = now + settings.profile.hurt_delay * (0.6 + 0.8 * _rng.next_unit())
-	elif from != Vector3.INF:
-		_hurt_from = from
-		_hurt_at = now
-		_known_enemy = from
+	_mind.life_hurt(self, from, now)
 
 
 ## Flashed: sees nothing for [param seconds] (hearing and pain still work). [param from] is where the
 ## flash went off, so the bot turns toward it afterwards (INF when unknown).
 func blind_for(now: float, seconds: float, from: Vector3 = Vector3.INF) -> void:
-	_settle()
-	_mem_dirty = true
-	_blind_until = maxf(_blind_until, now + seconds)
-	if from != Vector3.INF:
-		_known_enemy = from
+	_mind.life_blind(self, now, seconds, from)
 
 
 func is_blind(now: float) -> bool:

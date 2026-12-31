@@ -278,9 +278,7 @@ func projectile_speed(shooter: GSBotContact) -> float:
 ## Records a sound. [param loudness] scales every bot's hearing distance: 1 a gunshot, about
 ## 0.3 a footstep, 2 an explosion.
 func emit_sound(position: Vector3, loudness: float, source: int, now: float) -> void:
-	_seq += 1
-	_sound_rows = ClassDB.class_call_static(LISTS_CLASS, &"sound", sounds, _sound_rows, _seq, source, position, loudness, now,  # perf-lint: allow dynamic_call a native static, once a sound
-			SOUND_LIFETIME)
+	stock_sound(position, loudness, source, now)
 
 
 ## The sounds after number [param after_seq] (0 for all), oldest first.
