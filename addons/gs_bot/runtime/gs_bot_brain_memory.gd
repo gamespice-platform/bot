@@ -57,18 +57,7 @@ func _road_sync() -> void:
 
 ## Hands the mind the profile and style values it senses with, when any may have changed.
 func _rules_sync(me: GSBotContact, p: GSBotProfile) -> void:
-	if (settings == _rules_settings and settings.revision == _rules_rev and style.rev == _rules_style
-			and me.id == _rules_id and me.team == _rules_team and p.aim_error == _rules_error):
-		return
-	_rules_settings = settings
-	_rules_rev = settings.revision
-	_rules_style = style.rev
-	_rules_id = me.id
-	_rules_team = me.team
-	_rules_error = p.aim_error
-	_mind.set_rules(me.id, me.team, PackedFloat64Array([p.fov * 0.5, p.sight, p.hearing, p.stop_to_shoot + style.stop_b,  # perf-lint: allow alloc only when a setting, the style or the team changed
-		p.crouch + style.crouch_b, p.cover, p.hesitate, p.peek + style.peek_b, p.aggression + style.aggression_b, p.grenades,
-		p.reaction, p.react_jitter, p.notice, p.aim_error, p.memory]))
+	_mind.take_rules(self, me, p)
 
 
 func _memory_push() -> void:

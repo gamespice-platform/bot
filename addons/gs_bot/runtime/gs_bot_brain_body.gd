@@ -33,11 +33,7 @@ var _aim_style := -1
 
 ## The style's own aim factors into the aim, once per change of style.
 func _aim_styled() -> void:
-	if style.rev == _aim_style:
-		return
-	_aim_style = style.rev
-	aim.reach_k = style.reach_k
-	aim.burst_k = style.burst_k
+	_mind.take_style(self, style)
 
 
 ## Hands the body to the mind.

@@ -20,10 +20,7 @@ var mt_misses := 0
 
 ## Hands [member _mind] the world's sight LOD when it changed.
 func _lod_sync(world: GSBotWorld) -> void:
-	if world.sight_far != _lod_far or world.sight_far_reuse != _lod_reuse:
-		_lod_far = world.sight_far
-		_lod_reuse = world.sight_far_reuse
-		_mind.set_sight_lod(_lod_far, _lod_reuse)
+	_mind.take_lod(self, world)
 
 
 ## The 13 numbers (GSSimBotThinkMt.ROW) [method think] will hand GSSimBotMind.perceive_held this tick, for the threaded perceive pass; call on the main thread after [method par_ready], before [method think].
