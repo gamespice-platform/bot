@@ -201,18 +201,6 @@ static func _loadout(me: GSBotContact) -> PackedFloat64Array:
 	return mine
 
 
-## Whether [method step] would look at nothing on the floor now and answer nothing to fetch, so a native think may skip it.
-func idle(now: float, p: GSBotProfile) -> bool:
-	_take()
-	return plain() and (p.pickup_weapons < 0.5 or (_goal == -1 and p.replan_every > 0.0 and now < _look_next))
-
-
-## What [method step] leaves behind when it was [method idle].
-func idled(now: float) -> void:
-	cancel()
-	_last = now
-
-
 func cancel() -> void:
 	_take()
 	_goal = -1

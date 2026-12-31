@@ -185,7 +185,7 @@ func _fetch(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt
 		return false
 	var at: Vector3 = plan["position"]
 	out.state = &"pickup"
-	var _v := aim.look_at_point(me.eye(), at + Vector3.UP * 0.2, dt)
+	aim._n.think_style_look(self, me.eye(), Vector2.ZERO, GSBotStyle.LOOK_POINT, at + Vector3.UP * 0.2, dt)
 	if bool(plan["use"]):
 		out.use = true
 		_set_move(out, Vector2.ZERO)

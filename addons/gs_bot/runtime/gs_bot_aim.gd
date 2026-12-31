@@ -70,7 +70,7 @@ var first_shot_error: float = NAN
 var reach_k: float = 1.0
 var burst_k: float = 1.0
 var _rng: GSRandomStream = null
-## The owning brain's profile clock ([GSBotClock]): [method turn_to] and [method look_at_point] time into its ba_turn. Null: untimed.
+## The owning brain's profile clock ([GSBotClock]): [method turn_to] times into its ba_turn. Null: untimed.
 var clock: GSBotClock = null
 
 ## GameSpice Sim's class that holds this aim's private state and does its arithmetic (and the brain's fight step).
@@ -96,39 +96,9 @@ func _init(id: int = 0, p_settings: GSBotSettings = null) -> void:
 	_n.set_keys(_rng._key, 0)
 
 
-## Hands [member aim_solver] to the mind if it changed.
-func _solver_ready() -> void:
-	if aim_solver != _solver_had:
-		_n.set_aim_solver(aim_solver)
-		_solver_had = aim_solver
-
-
 ## The brain's own stream key, for the native fight step ([GSBotBrain] sets it).
 func _set_brain_key(key: int) -> void:
 	_n.set_keys(_rng._key, key)
-
-
-## [param io] with the aim profile written in the native mind's order from [param at]. Packed
-## arrays are copy-on-write values, so the caller keeps the returned one.
-func _pack_profile(io: PackedFloat64Array, at: int) -> PackedFloat64Array:
-	var p := settings.profile
-	io[at] = p.prediction
-	io[at + 1] = p.track_lag
-	io[at + 2] = p.overshoot
-	io[at + 3] = p.aim_floor
-	io[at + 4] = p.aim_settle
-	io[at + 5] = p.fire_cone
-	io[at + 6] = p.turn_smooth
-	io[at + 7] = p.turn_rate
-	io[at + 8] = p.max_range * reach_k
-	io[at + 9] = p.burst_range
-	io[at + 10] = p.burst * burst_k
-	io[at + 11] = p.burst_pause / burst_k
-	return io
-
-
-var _track_io := PackedFloat64Array()
-var _trigger_io := PackedFloat64Array()
 
 
 ## The view going into this tick, from the body.
@@ -143,22 +113,7 @@ func view_from(p_yaw: float, p_pitch: float) -> void:
 ## engagement (the reaction clock starts); false when it continues the current one or resumes
 ## one lost within [constant RESUME_WINDOW].
 func engage(id: int, eye: Vector3, point: Vector3, now: float) -> bool:
-	if id == target_id and now - last_seen_at <= CONTINUE_WINDOW:
-		last_seen_at = now
-		return false
-	var p := settings.profile
-	var resumed := id == target_id and now - last_seen_at <= minf(p.memory, RESUME_WINDOW)
-	var off := rad_to_deg(direction(yaw, pitch).angle_to(point - eye)) if eye.distance_to(point) > 0.01 else 0.0
-	target_id = id
-	last_seen_at = now
-	react_at = _n.engage(resumed, now, off, p.reaction, p.react_jitter, p.notice, p.aim_error)
-	if resumed:
-		return false
-	engaged_at = now
-	seen_at = now
-	first_shot_at = NAN
-	first_shot_error = NAN
-	return true
+	return _n.aim_engage(self, id, eye, point, now)
 
 
 ## Lets the target go (out of sight, dead, or something else matters more).
@@ -182,52 +137,26 @@ func hurt() -> void:
 ## the engagement's aim error, and returns the new (yaw, pitch). [param velocity] is the
 ## target's; [param projectile_speed] is 0 for a hitscan weapon.
 func track(eye: Vector3, point: Vector3, velocity: Vector3, now: float, dt: float, projectile_speed: float = 0.0) -> Vector2:
-	_solver_ready()
-	if _track_io.size() != 18:
-		_track_io.resize(18)
-	_track_io[0] = yaw
-	_track_io[1] = pitch
-	_track_io[2] = engaged_at
-	_track_io[3] = now
-	_track_io[4] = dt
-	_track_io[5] = projectile_speed
-	_track_io = _pack_profile(_track_io, 6)
-	var v: PackedFloat64Array = _n.track(eye, point, velocity, _track_io)
-	yaw = v[0]
-	pitch = v[1]
-	return Vector2(yaw, pitch)
+	return _n.aim_track(self, eye, point, velocity, now, dt, projectile_speed)
 
 
 ## Turns the view toward [param point] with no aim error (looking, not shooting).
 func look_at_point(eye: Vector3, point: Vector3, dt: float) -> Vector2:
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var p := settings.profile
-	var v: PackedFloat64Array = _n.look(yaw, pitch, eye, point, dt, p.prediction, p.turn_smooth, p.turn_rate)
-	yaw = v[0]
-	pitch = v[1]
-	if t:
-		GSBotClock.add(clock, GSBotClock.A_TURN, t)
-	return Vector2(yaw, pitch)
+	return _n.aim_look(self, eye, point, dt)
 
 
 ## Whether the trigger is down this tick: reacted, the view on its aim (within bot_fire_cone),
 ## within bot_max_range, and in a burst beyond bot_burst_range. Call once a tick, after
 ## [method track]; [param distance] is to the target.
 func trigger(now: float, distance: float) -> bool:
-	if _trigger_io.size() != 15:
-		_trigger_io.resize(15)
-	_trigger_io[0] = yaw
-	_trigger_io[1] = pitch
-	_trigger_io[2] = react_at
-	_trigger_io = _pack_profile(_trigger_io, 3)
-	return _n.trigger(now, distance, _trigger_io)
+	return _n.aim_trigger(self, now, distance)
 
 
 ## Records a shot at [param point] from [param eye], for [method engagement].
 func note_shot(eye: Vector3, point: Vector3, now: float) -> void:
 	if is_nan(first_shot_at):
 		first_shot_at = now
-		first_shot_error = rad_to_deg(direction(yaw, pitch).angle_to(point - eye))
+		first_shot_error = _n.shot_error(yaw, pitch, eye, point)
 
 
 ## Whether the view is within bot_fire_cone of where the bot means to aim.
@@ -272,13 +201,6 @@ func engagement() -> Dictionary:
 static func angles_to(from: Vector3, to: Vector3) -> Vector2:
 	var d := to - from
 	return Vector2(rad_to_deg(atan2(-d.x, -d.z)), rad_to_deg(atan2(d.y, Vector2(d.x, d.z).length())))
-
-
-## The direction a (yaw, pitch) looks along, -Z forward at yaw 0.
-static func direction(p_yaw: float, p_pitch: float) -> Vector3:
-	var y := deg_to_rad(p_yaw)
-	var p := deg_to_rad(p_pitch)
-	return Vector3(-sin(y) * cos(p), sin(p), -cos(y) * cos(p))
 
 
 func describe() -> Dictionary:
