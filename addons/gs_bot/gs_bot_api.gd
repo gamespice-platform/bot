@@ -123,5 +123,6 @@ extends RefCounted
 # 106: a whole think is one gs-sim call (GSSimBotMind.think_whole; needs gs_sim >= 420). A class over the brain overrides
 #    think or _roam; the steps in between (_perceive, _hear, _act, _fight and so on) are gone, as is batch_sensed.
 # 107: native contact table indexing and lazy view synchronization (gs_sim >= 429).
-const LEVEL := 107
+# 108: native world sight scan, sensed rows, smoke and sound access (gs_sim >= 430).
+const LEVEL := 108
 const OLDEST := 1

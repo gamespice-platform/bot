@@ -1,5 +1,5 @@
 class_name GSBotWorld
-extends RefCounted
+extends GSSimBotWorld
 
 ## Everything a bot brain may know about the world, and nothing else.
 ## [b]The brain cannot cheat because this is all it has:[/b] the bodies ([method contacts]), a line-of-sight answer ([method line_of_sight]), the sounds that were made and places to walk to; so "no shooting through walls" is structural.
@@ -90,7 +90,6 @@ var _handed_teams := PackedInt32Array()
 var _handed_alive := PackedByteArray()
 var _handed_eyes := PackedVector3Array()
 var _handed_positions := PackedVector3Array()
-const _NO_SENSED: Array = []  # perf-lint: allow untyped_array read-only empty list, dropped in for a handed one
 
 
 
@@ -105,13 +104,6 @@ var _sensed_table: GSBotContactTable = null
 ## the sight scan loads its columns. [method contacts] must still answer the same bodies, in the same order, for a caller that asks.
 func set_table(table: GSBotContactTable) -> void:
 	contact_table = table
-
-
-## The table handed for this [member contacts_version], or null (none, or an older one).
-func table() -> GSBotContactTable:
-	if contact_table != null and contact_table.version == contacts_version:
-		return contact_table
-	return null
 
 
 ## The contact table of [param version] (the [member contacts_version] it is for), filled by the game in the loop that builds its contacts, so [method senses] loads the native scan from it without walking the bodies again.
@@ -135,60 +127,6 @@ static func rows_of(all: Array) -> Array:
 
 func contacts() -> Array:
 	return contacts_fn.call() if contacts_fn.is_valid() else []  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
-
-
-## The native sight scan over [param all] packed once for this [member contacts_version] (at each call while the game does not bump it), or null on a worker thread.
-## The scan keeps its last answer, so a brain on a worker reads the handle [method GSBotBrain.par_ready] took on the main thread; [method sensed] maps its indices back.
-func senses(all: Array) -> Object:
-	if OS.get_thread_caller_id() != OS.get_main_thread_id():
-		return null
-	if _senses == null:
-		_senses = ClassDB.instantiate(SENSES_CLASS)
-	if contacts_version < 0 or _senses_version != contacts_version:
-		_senses_version = contacts_version
-		_senses.set_grid_cell(sight_grid)
-		var t := table()
-		if t != null:
-			_load_table(t)
-		else:
-			_sensed_table = null
-			if contacts_version >= 0 and _handed_version == contacts_version:
-				_load_columns(_handed_sensed, _handed_ids, _handed_points, _handed_teams, _handed_alive, _handed_eyes,
-						_handed_positions)
-			else:
-				var own := rows_of(all)
-				_load_columns(own[0], own[1], own[2], own[3], own[4], own[5], own[6])
-		_handed_version = -2
-		_handed_sensed = _NO_SENSED
-	return _senses
-
-
-## The bodies the last [method senses] packed, in its index order.
-func sensed() -> Array:
-	return _sensed_table.contacts() if _sensed_table != null else _sensed
-
-
-## The body at index [param i] of the last [method senses]: [code]sensed()[i][/code], writing only that one view when the scan loaded a table.
-func sensed_at(i: int) -> GSBotContact:
-	return _sensed_table.contact(i) if _sensed_table != null else _sensed[i]
-
-
-## Loads [param t]'s sight columns into the native scan.
-func _load_table(t: GSBotContactTable) -> void:
-	_sensed_table = t
-	_sensed = _NO_SENSED
-	_senses.load_contacts(t.ids, t.points, t.teams, t.alive)
-	_senses.load_eyes(t.eyes)
-	_senses.load_positions(t.positions)
-
-
-## Loads [method set_rows]'s columns into the native scan.
-func _load_columns(sensed: Array, ids: PackedInt64Array, points: PackedVector3Array, teams: PackedInt32Array,  # perf-lint: allow untyped_array the game's contact list as handed
-		alive: PackedByteArray, eyes: PackedVector3Array, positions: PackedVector3Array) -> void:
-	_sensed = sensed
-	_senses.load_contacts(ids, points, teams, alive)
-	_senses.load_eyes(eyes)
-	_senses.load_positions(positions)
 
 
 ## Sight LOD: a body farther than this (m) that was not seen keeps that answer for
@@ -217,31 +155,19 @@ var pair_sight: bool = false
 var sight_grid: float = 0.0
 
 
-## Whether [member pair_sight] is in effect.
-func pair_sight_on() -> bool:
-	return pair_sight
-
-
 ## `{center, radius, until}` per sight blocker (smoke), by id; a segment through one is not clear.
 var sight_blockers: Dictionary = {}
 var _blocker_seq: int = 0
 
 
 func line_of_sight(from: Vector3, to: Vector3) -> bool:
-	if not sight_blockers.is_empty() and ClassDB.class_call_static(LISTS_CLASS, &"hidden", sight_blockers, from, to):  # perf-lint: allow dynamic_call a native static, only while there is smoke
-		return false
-	return bool(line_of_sight_fn.call(from, to)) if line_of_sight_fn.is_valid() else true  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
+	return stock_line_of_sight(from, to)
 
 
 ## What a native mind asks sight through (`(from, to) -> bool`): [method line_of_sight] here. A game whose line_of_sight is one engine ray may hand a native one (GameSpice Sim's `GSSimSightRay.clear`), which the mind asks with no call into script.
 ## It must answer to the bit as the game's line_of_sight does. Asked once per native perceive, so the game may switch it from tick to tick.
 func sight_callable() -> Callable:
 	return Callable(self, &"line_of_sight")  # perf-lint: allow dynamic_call by name so a subclass's line_of_sight answers; once per native perceive
-
-
-## Changes whenever a sight blocker is added or removed, so cached sight results can be dropped.
-func sight_stamp() -> int:
-	return _blocker_seq * 4096 + sight_blockers.size()
 
 
 ## Blocks sight through a sphere until [param until] (game time); returns an id for [method remove_sight_blocker].
@@ -253,12 +179,6 @@ func add_sight_blocker(center: Vector3, radius: float, until: float) -> int:
 
 func remove_sight_blocker(id: int) -> void:
 	sight_blockers.erase(id)
-
-
-## Drops the blockers that ended by [param now]; the brain calls it each think.
-func prune_sight_blockers(now: float) -> void:
-	if not sight_blockers.is_empty():
-		ClassDB.class_call_static(LISTS_CLASS, &"clear_ended", sight_blockers, now)  # perf-lint: allow dynamic_call a native static, only while there is smoke
 
 
 func drops() -> Array:
@@ -398,19 +318,9 @@ func sounds_after(after_seq: int, now: float) -> Array[Dictionary]:
 	return sounds.slice(sounds.size() - clampi(_seq - after_seq, 0, sounds.size()))
 
 
-## The number of the newest sound.
-func last_sound() -> int:
-	return _seq
-
-
 func _prune(now: float) -> void:
 	if not sounds.is_empty():
 		_sound_rows = ClassDB.class_call_static(LISTS_CLASS, &"expire", sounds, _sound_rows, now, SOUND_LIFETIME)  # perf-lint: allow dynamic_call a native static, once a tick
-
-
-## [member sounds] as packed rows for GSSimBotMind.hear, kept by [method emit_sound] and the pruning (never write the list by hand).
-func sound_rows() -> PackedFloat64Array:
-	return _sound_rows
 
 
 ## The contact with [param id] among [param all], this think's [method contacts]. A world that
