@@ -111,33 +111,7 @@ func _preparing() -> bool:
 ## [param count] places spread over the mesh's largest island: farthest-point picks from random
 ## candidates, so rooms and corridors a spawn list never names get a waypoint. Empty when unbaked.
 func spread_points(count: int, stream: GSRandomStream, min_gap: float = 6.0) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	if not is_baked() or count <= 0:
-		return out
-	var main := islands()
-	var candidates: Array[Vector3] = []
-	for _i in range(count * 8):
-		var at := random_point(stream)
-		if main.is_empty() or island_at(at, 0.6) == 0:
-			candidates.append(at)
-	if candidates.is_empty():
-		return out
-	var gaps: Array[float] = []
-	gaps.resize(candidates.size())
-	gaps.fill(INF)
-	var next := 0
-	while out.size() < count:
-		var chosen := candidates[next]
-		out.append(chosen)
-		var far := -1.0
-		for i in range(candidates.size()):
-			gaps[i] = minf(gaps[i], candidates[i].distance_to(chosen))
-			if gaps[i] > far:
-				far = gaps[i]
-				next = i
-		if far < min_gap:
-			break
-	return out
+	return GSSimBotNavigation.spread_points(self, count, stream, min_gap)
 
 
 ## Builds now everything [method joined], [method route] and [method path] would build on first ask (islands, polygon index, ride graph, synced flag), so worker threads can then ask at once without a lock. True when ready; false (ask under a lock) before the bake lands or while held.
