@@ -133,11 +133,7 @@ static func merge_phases(brains: Array) -> void:
 ## route is asked for again from where the bot is now, because a ride lands anywhere on the far
 ## platform (or, failing, wherever the pit sent it).
 func ride_ended(_arrived: bool) -> void:
-	_settle()
-	_route_goal = Vector3.INF
-	_route = PackedVector3Array()
-	_route_rides = PackedInt32Array()
-	_unstick.reset()
+	_mind.life_ride_ended(self)
 
 
 ## Being hit. [param from] is where the shot came from (INF when unknown).

@@ -66,13 +66,6 @@ func _tell_last() -> void:
 		_row_seat.tell_last(self)
 
 
-## Ends the mind's keeping of the row: script's fields as of the latest think, and no plain intent left to read.
-func _row_end() -> void:
-	_settle()
-	_row_plain = false
-	_row_out = null
-
-
 ## Brings script's fields up to the last plain think, and has the next think write a new row. Call it before reading or
 ## writing what a think changes.
 # native-twin: GSSimBotSeat.settle_brain

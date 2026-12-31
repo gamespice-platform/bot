@@ -9,8 +9,6 @@ const G_WAYPOINT := 0
 const G_POST := 1
 const G_URGENT := 2
 
-## Whom the sensing sees this think; [method GSBotBrain.think] takes it.
-var _sensed: GSBotContact = null
 # Whether the mind already told the style of the target it met or killed (a row that marks).
 var _marks_told := false
 ## Thinks sensed natively, for a suite.
@@ -26,43 +24,10 @@ var _road_mind: Object = null
 var _road_goal := Vector3.INF  # the goal it holds it for
 var _bodies: Object = null
 var _bodies_at := NAN
-# What the mind's rules were last built from; see _rules_sync.
+# What the mind's rules were last built from.
 var _rules_settings: GSBotSettings = null
 var _rules_rev := -1
 var _rules_style := -1
 var _rules_id := -1
 var _rules_team := -1
 var _rules_error := NAN
-
-
-## The sensing's answer into the script's fields; the target seen, if any, in [member _sensed].
-func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
-	_sensed = _mind.sense_taken(self, r, world, now)
-
-
-## The target [param c] seen this think, with the event bits [param e]: a new engagement's rolls, then where it is.
-func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float, now: float) -> void:
-	_mind.sense_seen(self, c, e, react_at, hesitate_until, now)
-
-
-## Hands the mind the route when script has changed it, or forgotten its goal, since.
-func _road_sync() -> void:
-	if not _road_dirty and _mind == _road_mind and _route_goal == _road_goal:
-		return
-	_mind.road_load(_route_goal, _route, _route_rides)
-	_road_mind = _mind
-	_road_goal = _route_goal
-	_road_dirty = false
-
-
-## Hands the mind the profile and style values it senses with, when any may have changed.
-func _rules_sync(me: GSBotContact, p: GSBotProfile) -> void:
-	_mind.take_rules(self, me, p)
-
-
-func _memory_push() -> void:
-	_mind.memory_take(self)
-
-
-func _forget_target() -> void:
-	aim._n.life_forget(self)

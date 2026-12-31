@@ -65,20 +65,3 @@ var _glance_held: Object = null:
 		if value != _glance_held:
 			_glance_held = value
 			_row_touch()
-
-
-## Moves the glance into [param mind] (from the script vars, or from the mind that held it).
-func _glance_hand_to(mind: Object) -> void:
-	_glance_sync()
-	mind.glance_load(PackedFloat64Array([_glance_next, _glance_until, _glance_off]))
-	_glance_held = mind
-
-
-## Copies the glance a native mind holds into the script vars (a test reads them); the mind keeps it.
-func _glance_sync() -> void:
-	if _glance_held == null:
-		return
-	var g: PackedFloat64Array = _glance_held.glance_state()
-	_glance_next = g[0]
-	_glance_until = g[1]
-	_glance_off = g[2]

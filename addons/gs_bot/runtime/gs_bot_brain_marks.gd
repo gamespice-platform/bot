@@ -4,7 +4,7 @@ extends "gs_bot_brain_batch.gd"
 ## (GSSimBotMind.row_settle_into). Without it, or where a subclass replaces one of them, script is told of each.
 
 ## What a subclass may replace of what the mind marks.
-const MARK_HOOKS: PackedStringArray = ["_sense_apply", "_sense_seen", "_style_cover", "_style_hide", "_style_legs"]
+const MARK_HOOKS: PackedStringArray = ["_style_cover", "_style_hide", "_style_legs"]
 ## What a subclass may replace of what the mind does for a stuck bot and a wall run.
 const FREE_HOOKS: PackedStringArray = ["_free_if_stuck", "_stuck_act", "_side_floor"]
 const UNSTICK_HOOKS: PackedStringArray = ["step"]

@@ -12,16 +12,3 @@ var rides_native := 0
 var _ways_mind: Object = null
 var _ways_world := 0
 var _ways_team := 0
-
-
-## Whether the mind may walk by [param world], with its answers for [param team] and the route handed over.
-func _walk_ready(world: GSBotWorld, team: int) -> bool:
-	if world == null or _mind == null:
-		return false
-	if _mind != _ways_mind or world.get_instance_id() != _ways_world or team != _ways_team:
-		_mind.set_ways(Callable(world, &"route_detail_as").bind(team), Callable(world, &"ladder"))  # perf-lint: allow dynamic_call once per world and team; the mind asks through these
-		_ways_mind = _mind
-		_ways_world = world.get_instance_id()
-		_ways_team = team
-	_road_sync()
-	return true
