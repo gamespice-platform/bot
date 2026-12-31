@@ -98,101 +98,13 @@ func par_ready(world: GSBotWorld) -> void:
 
 
 ## What this bot does this tick.
+# native-twin: GSSimBotMind.think_whole
 func think(me: GSBotContact, world: GSBotWorld, now: float) -> GSBotIntent:
-	_row_end()
-	if phase_timers:
-		_clock.start()
-	var p := settings.profile
-	var dt := 0.0 if is_nan(_now) else clampf(now - _now, 0.0, MAX_STEP)
-	_now = now
-	var out := GSBotIntent.new()
-
-	if me == null or not me.alive:
-		return _dead(out)
-	if not _was_alive:
-		_respawned()
-
-	aim.view_from(me.view_yaw, me.view_pitch)
-	style.refresh(me, settings)
-	_aim_styled()
-
-	if world != null:
-		world.prune_sight_blockers(now)
-	# With a contact table the rows are read instead, and a body's object only where one is kept.
-	var all := world.contacts() if world != null and world.table() == null else []
-	if phase_timers:
-		_clock.lap(0)
-	var seen: GSBotContact = null
-	if _sense_can(world) and _sense(me, world.senses(all), world, p, now):
-		seen = _sensed
-		_sensed = null
-	else:
-		_body_out()
-		_notice_hurt(now)
-		seen = _perceive(me, all, world, p, now)
-	if phase_timers:
-		_clock.lap(1)
-	if world != null:
-		_hear(me, all, world, p, now)
-		if phase_timers:
-			_clock.lap(2)
-		if world.objective != null and goal.due(now):
-			_plan_goal(me, world, p, now)
-	if phase_timers:
-		_clock.lap(3)
-	var did := _think_native(me, seen, world, p, now, dt, out)
-	if did == T_SCRIPT:
-		_body_out()
-		_act(me, seen, world, p, now, dt, out)
-	return _finish(me, world, p, now, dt, did, out)
+	return _mind.think_whole(self, me, world, now, GSBotIntent.new())
 
 
 func _clock_fold() -> void:
 	_clock.fold(phase_us, phase_calls)
-
-
-func _act(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	# A carrier runs home, an attacker keeps going for the flag and a defender keeps to its post rather than chase
-	# what it lost or heard: an attacker that went after every shot it heard never got past midfield (cp-orange-x3).
-	var tethered := goal.urgent or goal.strays(me.position) or goal.presses_on()
-
-	_scene = &"roam"
-	_scene_up = 0.0
-	var quiet := seen == null and _quiet(now, p)
-	if not quiet:
-		pickup.cancel()
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	if seen != null:
-		_fight(me, seen, world, p, now, dt, out)
-		if t:
-			GSBotClock.add(_clock, GSBotClock.A_FIGHT, t)
-		if style.active and not (goal.urgent or goal.presses_on()):
-			var t_style := Time.get_ticks_usec() if t else 0
-			if not _style_fight_native(me, seen, world, now, out):
-				style.after_fight(self, me, seen, world, now, dt, out)
-			if t_style:
-				GSBotClock.add(_clock, GSBotClock.A_STYLE, t_style)
-	elif _calm_native(me, world, p, now, dt, out, tethered):
-		pass
-	elif style.active and _lead(me, world, now, dt, out, not tethered and goal.dest == Vector3.INF):
-		pass
-	elif not tethered and not quiet and _recall(me, world, p, now, dt, out):
-		pass
-	else:
-		t = Time.get_ticks_usec() if t else 0
-		_roam(me, world, p, now, dt, out)
-		if t:
-			GSBotClock.add(_clock, GSBotClock.A_ROAM, t)
-
-
-## [method GSBotStyle.lead], timed as ba_style.
-func _lead(me: GSBotContact, world: GSBotWorld, now: float, dt: float, out: GSBotIntent, free: bool) -> bool:
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var native := _style_lead_native(me, world, now, dt, out, free)
-	var led := native > 0 if native >= 0 else style.lead(self, me, world, now, dt, out, free)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_STYLE, t)
-	return led
 
 
 func _dead(out: GSBotIntent) -> GSBotIntent:
@@ -266,102 +178,6 @@ func engagement() -> Dictionary:
 
 # --- Seeing ---------------------------------------------------------------------
 
-func _perceive(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float) -> GSBotContact:
-	_mem_dirty = true
-	if now < _blind_until:
-		if _visible:
-			_lose(p, now)
-		return null
-	if _scan_waits(world):
-		_scan_turn += 1
-		return null
-	_scan_turn += 1
-	_me_id = me.id
-	var eye := me.eye()
-	var half := p.fov * 0.5
-	var through := p.through_walls >= 0.5 or world == null
-	# The native mind scans, keeps or picks and asks sight in one call over the world's packed bodies.
-	# On a worker the world hands out no scan; the mind then reads the one [method par_ready] held.
-	var senses := world.senses(all) if world != null else null
-	var held := senses == null and world != null and _held_version >= 0 and _held_version == world.contacts_version
-	var chosen: GSBotContact = null
-	if senses != null or held:
-		var los := world.sight_callable()
-		_lod_sync(world)
-		var flags := (1 if _visible else 0) | (2 if through else 0) | (4 if world.pair_sight_on() else 0)
-		var r: PackedInt32Array
-		if held:
-			r = _perceive_held_mt(me.id, me.team, eye, half, p.sight, flags, now, world.sight_stamp(), los)
-		else:
-			r = _mind.perceive(senses, me.id, me.team, eye, aim.yaw, aim.pitch, half, p.sight, target_id, flags, now, world.sight_stamp(), los)
-		if r.size() == 2:
-			if r[1] != 0:
-				_target_down()
-			if r[0] >= 0:
-				chosen = world.sensed_at(r[0])
-
-	if chosen == null:
-		if _visible:
-			_lose(p, now)
-		return null
-
-	if aim.engage(chosen.id, eye, chosen.aim_point(), now):
-		# A new engagement: how this fight will go, rolled once.
-		_roll_stop = _rng.next_unit() < p.stop_to_shoot + style.stop_b
-		_roll_crouch = _rng.next_unit() < p.crouch + style.crouch_b
-		_roll_cover = _rng.next_unit() < p.cover
-		if p.hesitate > 0.0:
-			_hesitate_until = now + p.hesitate * (0.3 + 0.7 * _rng.next_unit())
-		style.engage()
-		if GSLog.enabled(GSLog.Level.TRACE, CHANNEL):
-			GSLog.trace(CHANNEL, "bot acquires a target", {"bot": id, "target": chosen.id})  # perf-lint: allow alloc behind GSLog.enabled
-
-	_visible = true
-	target_id = chosen.id
-	_last_seen_pos = chosen.position
-	_last_seen_vel = chosen.velocity
-	_last_seen_at = now
-	_known_enemy = chosen.position
-	return chosen
-
-
-## [method _hear]'s loop in the native mind. False when it cannot (no packed bodies for the sources'
-## teams, or sound rows out of step): the sounds wait for the next think.
-func _hear_native(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float, newest: int) -> bool:
-	var senses := world.senses(all)
-	if senses == null and not (_held_version >= 0 and _held_version == world.contacts_version):
-		return false
-	var rows := world.sound_rows()
-	if rows.is_empty():
-		return false
-	var here := me.position
-	var io := _hear_io
-	_hear_io = PackedFloat64Array()  # one owner, so the writes below do not copy
-	if io.size() != 10:
-		io.resize(10)
-	io[0] = _heard_seq
-	io[1] = now
-	io[2] = here.x
-	io[3] = here.y
-	io[4] = here.z
-	io[5] = p.hearing
-	io[6] = me.id
-	io[7] = me.team
-	io[8] = p.aggression + style.aggression_b
-	io[9] = _rng._counter
-	_hear_io = io
-	var r: PackedFloat64Array = _mind.hear(senses, rows, io)
-	if r.size() != 6:
-		return false
-	_heard_seq = newest
-	_rng._counter = int(r[5])
-	if r[0] != 0.0:
-		_heard_pos = Vector3(r[1], r[2], r[3])
-		_heard_at = now
-		_chase_sound = r[4] != 0.0
-		_known_enemy = _heard_pos
-	return true
-
 
 ## Whether the gs_sim extension's GSSimBotMind can perceive on a worker over a held scan (hold_senses,
 ## perceive_held) and its objects may be called off the main thread at all (worker_safe: not on the web).
@@ -377,15 +193,5 @@ static func _held_available() -> bool:
 
 # --- Hearing --------------------------------------------------------------------
 
-func _hear(me: GSBotContact, all: Array, world: GSBotWorld, p: GSBotProfile, now: float) -> void:
-	var newest := world.last_sound()
-	if newest == _heard_seq:
-		return
-	_mem_dirty = true
-	_hear_native(me, all, world, p, now, newest)
-
 
 # --- Doing ----------------------------------------------------------------------
-
-func _fight(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
-	_fight_act(me, c, world, p, now, dt, out)

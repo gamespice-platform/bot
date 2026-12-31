@@ -6,30 +6,11 @@ extends RefCounted
 
 const CHANNEL := "gs.bot"
 
-## Within this distance a body is noticed whatever way the bot faces: somebody touching you.
-const CLOSE_NOTICE := 2.0
 
-## Health fraction under which a bot that rolled [member GSBotProfile.cover] backs out.
-const RETREAT_HEALTH := 0.35
 ## Seconds a bot may fight within [constant STALE_MOVE] metres of one spot, against anybody, before it pushes in.
 const STALE_FIGHT := 8.0
 ## How far a fighting bot has to get from where it stood for its fight to count as moving, metres.
 const STALE_MOVE := 3.0
-## How close a pushing bot walks in, metres.
-const STALE_CLOSE := 3.0
-
-
-## Seconds a bot that is not going after a sound or a lost target spends looking toward it.
-const GLANCE := 1.2
-
-## How long a line-of-sight answer for one target is reused, seconds. Sight is the dearest part of
-## a tick (up to two ray casts per enemy in the cone), and a person's eyes do not change their
-## mind about a doorway in 40 ms either.
-const SIGHT_REUSE := 0.045
-
-
-## Longest gap between thinks that is integrated as one step, seconds.
-const MAX_STEP := 0.25
 
 
 var id: int = 0
@@ -119,7 +100,7 @@ var _hurt_pending_at: float = INF
 var _hurt_pending_from: Vector3 = Vector3.INF
 var _known_enemy: Vector3 = Vector3.INF
 var _blind_until: float = -INF
-## Script wrote a field the native memory holds since [method GSBotBrain._sense] last synced them; set it beside every such write.
+## Script wrote a field the native memory holds since the last think synced them; set it beside every such write.
 var _mem_dirty := true:
 	set(value):
 		if value != _mem_dirty:
@@ -178,16 +159,6 @@ var _was_alive: bool = true:
 			_was_alive = value
 			_row_touch()
 var _rng: GSRandomStream = null
-var _fight_io := PackedFloat64Array()
-## The native hear's input row, reused across thinks.
-var _hear_io := PackedFloat64Array()
-
-
-## How long a lost target or a sound holds the bot's attention: its whole memory when it is
-## going after it or re-peeking, and a glance otherwise. A bot that stands staring at a wall
-## for four seconds because it heard a shot behind it reads as stuck, not as cautious.
-func _hold_time(p: GSBotProfile, committed: bool) -> float:
-	return p.memory if committed else minf(p.memory, GLANCE)
 
 
 func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
@@ -221,14 +192,6 @@ func _fetch(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt
 	else:
 		_set_move(out, _toward(me, world, at))
 	return true
-
-
-## No enemy in mind: nothing seen, remembered, heard or felt lately.
-func _quiet(now: float, p: GSBotProfile) -> bool:
-	if _last_seen_pos != Vector3.INF and now - _last_seen_at <= _hold_time(p, _peeking or _chase_lost):
-		return false
-	var last_noise := maxf(_heard_at, _hurt_at)
-	return not (last_noise > -INF and now - last_noise <= _hold_time(p, _chase_sound or _hurt_at >= _heard_at))
 
 
 func _nearest_enemy(me: GSBotContact, world: GSBotWorld) -> Vector3:
@@ -322,10 +285,3 @@ func describe_lines() -> PackedStringArray:
 	for key in d:
 		out.append("%s: %s" % [key, str(d[key])])
 	return out
-
-
-## Whether this think skips the scan for a new target ([member GSBotWorld.scan_every]): only when no
-## target is visible, so a brain in a fight always checks its target. Reads [member _scan_turn]
-## without counting it, so [method think_mt_row] asks the same question the think will.
-func _scan_waits(world: GSBotWorld) -> bool:
-	return not _visible and world != null and world.scan_every > 1 and (_scan_turn + id) % world.scan_every != 0

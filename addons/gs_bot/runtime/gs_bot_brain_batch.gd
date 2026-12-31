@@ -9,7 +9,6 @@ const O_FREES := 8192
 
 ## Thinks the batch call decided whole, and those it sensed for and script finished.
 static var batched := 0
-static var batch_sensed := 0
 # Whether a subclass's own methods keep this brain out of the batch: -1 not asked.
 var _hooked := -1
 # What the row said, for the answer.
@@ -22,10 +21,6 @@ var _picks_world := 0
 var _picks_knowledge := NAN
 var _batch_picks := false
 var _batch_looks := false
-
-
-func _act(_me: GSBotContact, _seen: GSBotContact, _world: GSBotWorld, _p: GSBotProfile, _tick_now: float, _dt: float, _out: GSBotIntent) -> void:
-	pass  # GSBotBrain's.
 
 
 ## GSBotBrain's script, found up the chain as the one built on gs_bot_brain_rows.gd. GSBotBrain must not hand over its own name
@@ -47,14 +42,6 @@ func _clock_fold() -> void:
 
 # gs-sim writes a think's row and takes its answer back (src/gs_bot), calling the methods here by name. A subclass
 # with `batch_row`, `row_sit` or `batch_take` of its own is called instead.
-
-# hot-script: only a think the mind left to script after its senses; the usual one is GSSimBotSeats.think_due
-## The rest of such a think, its job first: the mind plans none it thought no further for.
-func _think_sensed(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, out: GSBotIntent) -> int:
-	batch_sensed += 1
-	if world.objective != null and goal.due(now):
-		_plan_goal(me, world, p, now)
-	return _think_native(me, seen, world, p, now, _batch_dt, out)
 
 
 ## The end of a think of which [param did] (T_*) is done: tricks, a policy, the climb and the unstick.

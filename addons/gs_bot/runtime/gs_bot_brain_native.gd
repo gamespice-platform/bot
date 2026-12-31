@@ -12,8 +12,6 @@ var _held_version := -1
 ## The perceive row [method think_mt_row] gave GSSimBotThinkMt this tick, and its answer ([method think_mt_put]).
 var _mt_key := PackedFloat64Array()
 var _mt_r := PackedInt32Array()
-## [method _mt_answer]'s none; never written.
-var _no_answer := PackedInt32Array()
 ## Perceives answered from the threaded pass; and rows it answered that the brain then asked differently
 ## (always 0: a miss would mean the pass grew the sight cache on its own).
 var mt_hits := 0
@@ -37,7 +35,7 @@ func think_mt_row(me: GSBotContact, world: GSBotWorld, now: float) -> PackedFloa
 		return _mt_key
 	if _held_version < 0 or _held_version != world.contacts_version:
 		return _mt_key
-	if _scan_waits(world):
+	if not _visible and world.scan_every > 1 and (_scan_turn + id) % world.scan_every != 0:
 		return _mt_key
 	aim.view_from(me.view_yaw, me.view_pitch)
 	_lod_sync(world)
@@ -61,52 +59,6 @@ func think_mt_put(r: PackedInt32Array) -> void:
 		_mt_r = r
 	else:
 		_mt_key = PackedFloat64Array()
-
-
-## The threaded pass's answer when it was asked exactly this, else empty; used up either way.
-func _mt_answer(me_id: int, me_team: int, eye: Vector3, half: float, sight: float, flags: int, now: float, stamp: int) -> PackedInt32Array:
-	var key := _mt_key
-	if key.is_empty():
-		return _no_answer
-	_mt_key = PackedFloat64Array()
-	# Field by field rather than building the 13-number row again just to compare it (same values, no array per tick).
-	if (key.size() == 13 and key[0] == me_id and key[1] == me_team and key[2] == eye.x and key[3] == eye.y
-			and key[4] == eye.z and key[5] == aim.yaw and key[6] == aim.pitch and key[7] == half and key[8] == sight
-			and key[9] == target_id and key[10] == flags and key[11] == now and key[12] == stamp):
-		mt_hits += 1
-		return _mt_r
-	mt_misses += 1
-	return _no_answer
-
-
-## GSSimBotMind.perceive_held, or the threaded pass's answer when it was asked exactly this.
-func _perceive_held_mt(me_id: int, me_team: int, eye: Vector3, half: float, sight: float, flags: int, now: float, stamp: int, los: Callable) -> PackedInt32Array:
-	var given := _mt_answer(me_id, me_team, eye, half, sight, flags, now, stamp)
-	if given.size() == 2:
-		return given
-	return _mind.perceive_held(me_id, me_team, eye, aim.yaw, aim.pitch, half, sight, target_id, flags, now, stamp, los)
-
-
-## Takes GSSimBotMind.fight's (and fight_act's) first 15 values: the view, the stream, the intent, the scene and the
-## strafe. Whether the bot backs off.
-func _fight_apply(me: GSBotContact, c: GSBotContact, r: PackedFloat64Array, out: GSBotIntent) -> bool:
-	aim.yaw = r[0]
-	aim.pitch = r[1]
-	aim.first_shot_at = r[2]
-	aim.first_shot_error = r[3]
-	_rng._counter = int(r[4])
-	out.fire = r[5] != 0.0
-	out.crouch = r[6] != 0.0
-	out.jump = r[7] != 0.0
-	out.move = Vector2(r[8], r[9])
-	var retreat := r[11] != 0.0
-	out.state = &"retreat" if retreat else &"fight"
-	_scene = &"flee" if r[10] == 2.0 else (&"close" if r[10] == 1.0 else &"fight")
-	_scene_up = c.position.y - me.position.y
-	_strafe = r[12]
-	_strafe_until = r[13]
-	_strafe_eased = r[14]
-	return retreat
 
 
 ## The native mind that holds the glance (_glance_next, _glance_until, _glance_off) between steers, or null: the

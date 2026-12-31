@@ -139,12 +139,12 @@ func _test_batch_stock() -> void:
 	var plain := GDScript.new()
 	plain.source_code = "extends GSBotBrain\n"
 	var own := GDScript.new()
-	own.source_code = "extends GSBotBrain\nfunc _hear(_me: GSBotContact, _all: Array, _world: GSBotWorld, _p: GSBotProfile, _now: float) -> void:\n\tpass\n"
+	own.source_code = "extends GSBotBrain\nfunc _roam(_me: GSBotContact, _world: GSBotWorld, _p: GSBotProfile, _now: float, _dt: float, _out: GSBotIntent) -> void:\n\tpass\n"
 	_check(plain.reload() == OK and own.reload() == OK, "both subclasses compile")
 	var stock: Script = GSBotBrain.new()._stock_script()
 	_check(stock != null and stock.get_global_name() == &"GSBotBrain", "a brain finds GSBotBrain's script")
 	for script: GDScript in [plain, own]:
 		var brain: GSBotBrain = script.new()
-		var hooked := GSNativeHooks.overridden(brain, brain._stock_script(), PackedStringArray(["think", "_hear"]), "the batched bot think")
+		var hooked := GSNativeHooks.overridden(brain, brain._stock_script(), PackedStringArray(["think", "_roam"]), "the batched bot think")
 		_check(brain._stock_script() == stock and hooked == (script == own), "a subclass is hooked only by a method of its own")
 	_done()

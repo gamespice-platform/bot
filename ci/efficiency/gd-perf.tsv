@@ -18,9 +18,6 @@ addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::alloc	3
 addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::dynamic_call	1
 addons/gs_bot/runtime/gs_bot_arms.gd::pack_drops::untyped_array	1
 addons/gs_bot/runtime/gs_bot_arms.gd::wire::dynamic_call	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_hear::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_hear_native::untyped_array	1
-addons/gs_bot/runtime/gs_bot_brain.gd::_perceive::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::engagement::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain.gd::merge_phases::untyped_array	1
 addons/gs_bot/runtime/gs_bot_brain_state.gd::describe::untyped_array	1

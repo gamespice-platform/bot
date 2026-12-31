@@ -4,24 +4,15 @@ extends "gs_bot_brain_native.gd"
 ## same in one GSSimBotMind.sense call on the memory the mind keeps. The script fields stay current either way, so
 ## the script path can take over on any think. Split out of gs_bot_brain.gd for file size; nothing else names it.
 
-## GSSimBotMind.recall's first value: what the bot does.
-const R_SEARCH := 1
-const R_LISTEN_WALK := 3
-## gs_sim_brain::recall::did's bits.
-const D_THROW := 1
-const D_SEARCHED := 2
-const D_HEARD_OUT := 4
-const D_LEGS := 8
 ## GSSimBotMind.roam's modes: walk to the waypoint, go to the goal, go to an urgent goal.
 const G_WAYPOINT := 0
 const G_POST := 1
 const G_URGENT := 2
 
-## Whom [method _sense] sees this think; [method GSBotBrain.think] takes it.
+## Whom the sensing sees this think; [method GSBotBrain.think] takes it.
 var _sensed: GSBotContact = null
 # Whether the mind already told the style of the target it met or killed (a row that marks).
 var _marks_told := false
-var _no_sounds := PackedFloat64Array()  # never written
 ## Thinks sensed natively, for a suite.
 var senses_native := 0
 ## Searches and listens decided natively, and waypoints picked natively, for a suite.
@@ -44,54 +35,7 @@ var _rules_team := -1
 var _rules_error := NAN
 
 
-## Whether [method _sense] may be asked in [param world]: the mind owns the aim, and the library has the call.
-func _sense_can(world: GSBotWorld) -> bool:
-	return _mind != null and world != null and aim._n == _mind and aim.settings == settings
-
-
-## _notice_hurt, _perceive and _hear in one call on the mind's memory, the target in [member _sensed]. False, with
-## nothing changed, when there are no packed bodies ([param senses], or the held ones); the script then senses.
-func _sense(me: GSBotContact, senses: Object, world: GSBotWorld, p: GSBotProfile, now: float) -> bool:
-	var held := senses == null and _held_version >= 0 and _held_version == world.contacts_version
-	if senses == null and not held:
-		return false
-	_lod_sync(world)
-	_rules_sync(me, p)
-	if _mem_dirty:
-		_memory_push()
-	var blind := now < _blind_until
-	var skip := not blind and _scan_waits(world)
-	var eye := me.eye()
-	var stamp := world.sight_stamp()
-	var flags := (2 if p.through_walls >= 0.5 else 0) | (4 if world.pair_sight_on() else 0)
-	var answer := _no_answer
-	if held and not blind and not skip:
-		answer = _mt_answer(me.id, me.team, eye, p.fov * 0.5, p.sight, flags | (1 if _visible else 0), now, stamp)
-	# Sounds the packed rows cannot tell are left to _hear, which runs next and returns at once when none are new.
-	var newest := world.last_sound()
-	var sounds := _no_sounds
-	if newest != _heard_seq:
-		sounds = world.sound_rows()
-		if sounds.is_empty():
-			newest = _heard_seq
-	if not blind and not skip:
-		_me_id = me.id  # a sight query the call makes asks for this body
-	var r: PackedFloat64Array = _mind.sense(senses, eye, me.position, aim.yaw, aim.pitch, flags | (8 if skip else 0), now,
-		stamp, world.sight_callable(), answer, sounds, newest, _rng._counter)
-	if r.size() != 8:
-		return false
-	senses_native += 1
-	_bodies = senses
-	_bodies_at = now
-	if not blind:
-		_scan_turn += 1
-	_rng._counter = int(r[2])
-	_heard_seq = newest
-	_sense_apply(r, world, now)
-	return true
-
-
-## [method _sense]'s answer into the script's fields; the target seen, if any, in [member _sensed].
+## The sensing's answer into the script's fields; the target seen, if any, in [member _sensed].
 func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
 	_sensed = _mind.sense_taken(self, r, world, now)
 
@@ -99,63 +43,6 @@ func _sense_apply(r: PackedFloat64Array, world: GSBotWorld, now: float) -> void:
 ## The target [param c] seen this think, with the event bits [param e]: a new engagement's rolls, then where it is.
 func _sense_seen(c: GSBotContact, e: int, react_at: float, hesitate_until: float, now: float) -> void:
 	_mind.sense_seen(self, c, e, react_at, hesitate_until, now)
-
-
-## _search or _listen, whichever the memory calls for, in one call on the mind. False, with nothing changed, when it
-## calls for neither or the mind cannot; script then chooses.
-func _recall(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
-	if not _sense_can(world):
-		return false
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	if _mem_dirty:
-		_memory_push()
-	var r: PackedFloat64Array = _mind.recall(me.eye(), me.position, _last_seen_vel, aim.yaw, aim.pitch, now, dt, p.memory,
-		p.prediction, p.turn_smooth, p.turn_rate)
-	var what := int(r[0])
-	if what == 0:
-		return false
-	_recall_apply(me, world, r, 0, out)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_SEARCH if what == R_SEARCH else GSBotClock.A_LISTEN, t)
-	return true
-
-
-## GSSimBotMind.recall's answer, from [param i] on in [param r], into the script's fields and the intent.
-func _recall_apply(me: GSBotContact, world: GSBotWorld, r: PackedFloat64Array, i: int, out: GSBotIntent) -> void:
-	recalls_native += 1
-	var what := int(r[i])
-	var did := int(r[i + 5])
-	aim.yaw = r[i + 1]
-	aim.pitch = r[i + 2]
-	if what == R_SEARCH:
-		out.state = &"search"
-		_scene = &"cover" if _peeking else &"chase"
-	else:
-		out.state = &"listen"
-		_scene = &"chase" if _chase_sound else &"cover"
-	# The mind's memory has these already.
-	if did & D_THROW:
-		out.throw = true
-		_grenade_ready = false
-	if did & D_SEARCHED:
-		_last_seen_pos = Vector3.INF
-	if did & D_HEARD_OUT:
-		_heard_at = -INF
-		_hurt_at = -INF
-	if did & D_LEGS:
-		out.move = Vector2(r[i + 3], r[i + 4])
-	elif what == R_LISTEN_WALK:
-		_set_move(out, _toward(me, world, Vector3(r[i + 6], r[i + 7], r[i + 8])))
-
-
-## GSSimBotMind.roam's answer, from [param i] on in [param r], into the script's fields and the intent.
-func _roam_apply(r: PackedFloat64Array, i: int, out: GSBotIntent) -> void:
-	roams_native += 1
-	aim.yaw = r[i]
-	aim.pitch = r[i + 1]
-	_rng._counter = int(r[i + 2])
-	out.move = Vector2(r[i + 3], r[i + 4])
-	_corners_passed(int(r[i + 5]))
 
 
 ## Hands the mind the route when script has changed it, or forgotten its goal, since.
@@ -166,15 +53,6 @@ func _road_sync() -> void:
 	_road_mind = _mind
 	_road_goal = _route_goal
 	_road_dirty = false
-
-
-## Drops the [param passed] corners the mind has passed already from the script's route.
-func _corners_passed(passed: int) -> void:
-	if passed <= 0:
-		return
-	corners_native += passed
-	_route = _route.slice(passed)
-	_route_rides = _route_rides.slice(passed)
 
 
 ## Hands the mind the profile and style values it senses with, when any may have changed.
@@ -195,31 +73,6 @@ func _rules_sync(me: GSBotContact, p: GSBotProfile) -> void:
 
 func _memory_push() -> void:
 	_mind.memory_take(self)
-
-
-func _notice_hurt(now: float) -> void:
-	if now >= _hurt_pending_at:
-		# The shooter is only noticed a moment after the hit: pain first, then the turn.
-		_take_hurt(now)
-
-
-func _take_hurt(now: float) -> void:
-	aim._n.sense_hurt(self, now)
-
-
-func _lose(p: GSBotProfile, now: float) -> void:
-	_visible = false
-	_lost_at = now
-	aim.release()
-	_peeking = _rng.next_unit() < p.peek + style.peek_b
-	_chase_lost = _rng.next_unit() < p.aggression + style.aggression_b
-	_grenade_ready = _rng.next_unit() < p.grenades
-
-
-## The target died in plain view: forgotten, and the style hears of the kill.
-func _target_down() -> void:
-	_forget_target()
-	style.on_kill()
 
 
 func _forget_target() -> void:

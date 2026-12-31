@@ -1,16 +1,9 @@
 extends "gs_bot_brain_calm.gd"
 
-## [method GSBotBrain._fight] in one native call that keeps the profile and the standoff clock (GSSimBotMind.fight_act).
+## A fight in one native call, which keeps the profile and the standoff clock (GSSimBotMind.fight_act).
 ## Script still asks how fast the shot flies, and which way a carrier or an attacker is headed. Split out of
 ## gs_bot_brain.gd for file size; nothing else names it.
 
-## GSSimBotMind.fight_act's flags.
-const F_STOP := 1
-const F_CROUCH := 2
-const F_COVER := 4
-## How many values it takes and answers.
-const F_IO := 15
-const F_ROW := 17
 
 ## Fight thinks taken natively, and those of them on the way to a goal, for a suite.
 var fights_native := 0
@@ -56,48 +49,4 @@ func _fight_sync(p: GSBotProfile) -> bool:
 	_fight_rev = settings.revision
 	_fight_style = style.rev
 	_fight_engaged = aim.engaged_at
-	return true
-
-
-## GSBotBrain._fight on the mind. False, with nothing changed, when script must fight.
-func _fight_act(me: GSBotContact, c: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> bool:
-	aim._solver_ready()
-	if not _fight_sync(p):
-		return false
-	var speed := _shot_speed(me, world)
-	var t := Time.get_ticks_usec() if GSBotClock.on else 0
-	var io := _fight_io
-	_fight_io = PackedFloat64Array()  # one owner, so the writes below do not copy
-	if io.size() != F_IO:
-		io.resize(F_IO)
-	io[0] = aim.yaw
-	io[1] = aim.pitch
-	io[2] = aim.react_at
-	io[3] = aim.engaged_at
-	io[4] = aim.first_shot_at
-	io[5] = aim.first_shot_error
-	io[6] = _rng._counter
-	io[7] = now
-	io[8] = dt
-	io[9] = speed
-	io[10] = me.health
-	io[11] = _hesitate_until
-	io[12] = _strafe
-	io[13] = _strafe_until
-	io[14] = _strafe_eased
-	_fight_io = io
-	var flags := (F_STOP if _roll_stop else 0) | (F_CROUCH if _roll_crouch else 0) | (F_COVER if _roll_cover else 0)
-	var r: PackedFloat64Array = aim._n.fight_act(flags, me.eye(), c.aim_point(), c.velocity, me.position, c.position, io)
-	if t:
-		GSBotClock.add(_clock, GSBotClock.A_FIGHT_IO, t)
-	if r.size() < F_ROW:
-		return false
-	fights_native += 1
-	aim._n.think_standoff(self, me.position, now)
-	var retreat := _fight_apply(me, c, r, out)
-	if goal.urgent and goal.dest != Vector3.INF or not retreat and goal.presses_on():
-		# A flag carrier shoots on the move and keeps running home; an attacker keeps going for the flag.
-		fights_going += 1
-		out.crouch = false
-		_set_move(out, _toward(me, world, goal.dest) + Vector2(r[15], r[16]))
 	return true

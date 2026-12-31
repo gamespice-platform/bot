@@ -5,9 +5,8 @@ extends "gs_bot_brain_fetch.gd"
 ## game can (waypoints, walls; routes and rides where gs_sim cannot ask for them) where the call says it stopped. Split out of gs_bot_brain.gd for file size;
 ## nothing else names it.
 
-const _NO_ROW: PackedFloat64Array = []
 
-## How much of a think [method _think_native] did: nothing, the choice, the tricks as well, or all of it.
+## How much of a think its native call did: nothing, the choice, the tricks as well, or all of it.
 const T_SCRIPT := 0
 const T_ACTED := 1
 const T_TRICKED := 2
@@ -74,7 +73,7 @@ func _body_out() -> void:
 func _body_ready(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile) -> bool:
 	if world == null or _mind == null or aim._n != _mind:
 		return false
-	if (policy != null and policy.active(p, id)) or not _calm_ready(me, world, p):
+	if not _calm_ready(me, world, p):
 		return false
 	if seen != null:
 		aim._solver_ready()
@@ -117,15 +116,7 @@ func _think_sync(p: GSBotProfile) -> bool:
 	return true
 
 
-## GSBotBrain._act, the tricks and the unstick on the mind: how much of it was done (T_*). T_SCRIPT changed nothing.
-func _think_native(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> int:
-	if not _body_ready(me, seen, world, p):
-		return T_SCRIPT
-	var looks := seen == null and _fetch_ready(me, world, p)
-	return _think_ask(me, seen, world, p, now, dt, out, looks, _walk_ready(world, me.team), _NO_ROW)
-
-
-## [method _think_native] on a mind that has everything: [param looks] when it may look the floor over, [param ways] when
+## The rest of a think on a mind that has everything: [param looks] when it may look the floor over, [param ways] when
 ## it may walk. [param told] is the call's answer when a batch already asked it, else empty. In gs-sim.
 func _think_ask(me: GSBotContact, seen: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent,
 		looks: bool, ways: bool, told: PackedFloat64Array) -> int:

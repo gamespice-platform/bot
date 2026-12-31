@@ -120,5 +120,7 @@ extends RefCounted
 # 103: what a bot sensed, and its memory for the mind, go through gs-sim (GSSimBotMind.sense_taken, memory_take; needs gs_sim >= 411).
 # 104: a think that stops for a vantage point goes on in gs-sim (GSSimBotMind.think_ask, vantage_taken; needs gs_sim >= 413).
 # 105: roaming, walks, cover and the look with them go through gs-sim (GSSimBotMind.think_roam and the rest of rest.rs; needs gs_sim >= 414).
-const LEVEL := 105
+# 106: a whole think is one gs-sim call (GSSimBotMind.think_whole; needs gs_sim >= 420). A class over the brain overrides
+#    think or _roam; the steps in between (_perceive, _hear, _act, _fight and so on) are gone, as is batch_sensed.
+const LEVEL := 106
 const OLDEST := 1

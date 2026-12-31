@@ -5,9 +5,6 @@ addons/gs_bot/core/gs_bot_persona.gd::schema::unported_gdscript	12
 addons/gs_bot/core/gs_bot_settings.gd::_style_script::unported_gdscript	3
 addons/gs_bot/core/gs_bot_settings.gd::style_stamp::unported_gdscript	1
 addons/gs_bot/core/gs_bot_settings.gd::style_table::unported_gdscript	3
-addons/gs_bot/runtime/gs_bot_brain_batch.gd::_ride_out::unported_gdscript	3
-addons/gs_bot/runtime/gs_bot_brain_batch.gd::_think_sensed::unported_gdscript	4
-addons/gs_bot/runtime/gs_bot_brain_body.gd::_body_told::unported_gdscript	8
 addons/gs_bot/runtime/gs_bot_brain_goal.gd::_goal_stock::unported_gdscript	4
 addons/gs_bot/runtime/gs_bot_brain_marks.gd::_marks_ok::unported_gdscript	13
 addons/gs_bot/runtime/gs_bot_brain_rows.gd::roam_target::unported_gdscript	2
