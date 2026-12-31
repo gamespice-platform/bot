@@ -197,6 +197,10 @@ class DropTable:
 	var packed: Variant = null
 
 
+var _drop_type := DropTable
+var _drop_packer: Object
+var _fc_drop_source := false
+var _stock_drop_fn := Callable()
 var _drop_table: DropTable = null
 ## The table before [member _drop_table], refilled for the next pack (a reader of the last one keeps it whole).
 var _drop_spare: DropTable = null
@@ -213,45 +217,13 @@ var _drop_ready := -2
 ## on workers, so they only read it: no lock, no worker refreshing while the others wait. Call it after the version is
 ## bumped and before the threaded thinks; a game that does not call it keeps the locked first-asker build.
 func prepare_drops() -> void:
-	_drop_ready = -2
-	if contacts_version < 0:
-		return
-	var _t := drop_table()
-	_drop_ready = contacts_version
+	stock_prepare_drops()
 
 
 ## [method drops] packed once per [member contacts_version] (built by [method prepare_drops] on the main thread, or else
 ## by the first brain to ask, on any thread); at each ask while the game does not bump the version.
 func drop_table() -> DropTable:
-	if contacts_version >= 0 and _drop_ready == contacts_version:
-		# Built before the threaded thinks and read-only until the version moves on.
-		return _drop_table
-	_drop_lock.lock()
-	var t := _drop_table
-	if contacts_version < 0 or t == null or t.version != contacts_version:
-		var packed: Variant = drop_table_fn.call() if drop_table_fn.is_valid() else null  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
-		if t != null and packed is Array and is_same(packed, t.packed):
-			# Nothing the pack reads changed: the same columns (readers only read them).
-			t.version = contacts_version
-			_drop_lock.unlock()
-			return t
-		var spare := _drop_spare
-		_drop_spare = t
-		t = spare if spare != null else DropTable.new()
-		t.version = contacts_version
-		# New columns, never the old ones cleared: a packer may still hold those.
-		var columns: Variant = packed if packed is Array else ClassDB.class_call_static(LISTS_CLASS, &"drops", drops())  # perf-lint: allow dynamic_call a native static, once a tick
-		t.ids = columns[0]
-		t.at = columns[1]
-		t.rows = columns[2]
-		t.packed = packed
-		_drop_table = t
-	_drop_lock.unlock()
-	return t
-
-
-func wall_ahead(from: Vector3, dir: Vector3, reach: float) -> Dictionary:
-	return wall_fn.call(from, dir, reach) if wall_fn.is_valid() else {}  # perf-lint: allow dynamic_call game-injected Callable hook; no typed target to call instead
+	return stock_drop_table()
 
 
 ## The nearest standable point to [param at], or [constant Vector3.INF] when the game has none.

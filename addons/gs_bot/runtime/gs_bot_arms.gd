@@ -87,6 +87,8 @@ static func wire(world: GSBotWorld, drops_source: Callable, arsenal_source: Call
 	# A lambda holds the packer: a bound method Callable would not keep the RefCounted alive, and the world would have no table.
 	var packer := DropPacker.new(drops_source, arsenal_source, rater)
 	world.drop_table_fn = func() -> Variant: return packer.table()
+	world._drop_packer = packer
+	world._stock_drop_fn = world.drop_table_fn
 
 
 ## [member GSBotWorld.drop_table_fn] as [method wire] sets it: [method pack_drops] of the sources, handing back the very same columns (the same [Array]) while nothing the last pack read changed: the drops' [code]revision()[/code], the catalogue object, and each definition read. Drops with no [code]revision()[/code] pack every time.
