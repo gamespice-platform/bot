@@ -7,8 +7,7 @@ extends "gs_bot_brain_fight.gd"
 
 ## Goals planned and ladders begun natively, for a suite.
 ## [GSBotGoal]'s methods a native plan answers for itself.
-const PLAN_HOOKS: PackedStringArray = ["plan", "due", "strays", "presses_on", "arrived", "_plan_point", "_aim_at", "_clear",
-		"_takes_flag", "_recover", "_take_spot", "_musters", "_teammate_carrier", "_spot_near"]
+const PLAN_HOOKS: PackedStringArray = ["plan", "due", "strays", "presses_on", "arrived"]
 var _goal_seen: GSBotGoal = null
 var _goal_stock_is := false
 var goals_native := 0
