@@ -4,6 +4,8 @@ extends "res://examples/selftest/trick_tests.gd"
 
 const RED_HOME := Vector3(0.0, 0.0, 0.0)
 const BLUE_HOME := Vector3(60.0, 0.0, 0.0)
+## How far along the line between the homes a supporter holds (gs-sim-brain goal.rs).
+const SUPPORT_AT := 0.35
 
 
 func _flags(blue_state: int = GSBotObjective.HOME, blue_at: Vector3 = BLUE_HOME, carrier: int = -1, red_state: int = GSBotObjective.HOME, red_at: Vector3 = RED_HOME) -> GSBotObjective:
@@ -273,6 +275,10 @@ func _test_objective_take(flags: GSBotObjective, focused: GSBotProfile) -> void:
 
 ## A supporter with no carrier to escort holds on its own side of the middle, not in the attackers' way.
 ## At 0.6 both teams' supporters met in midfield on cp-orange-x3 and the 25v25 attack never got through (0-0).
+## Where a supporter holds, as a share of the way from its own flag to the other (gs-sim's SUPPORT_AT).
+const SUPPORT_AT := 0.35
+
+
 func _test_objective_support_hold(focused: GSBotProfile) -> void:
 	var flags := _flags()
 	var supporters := focused.copy()
@@ -280,7 +286,7 @@ func _test_objective_support_hold(focused: GSBotProfile) -> void:
 	supporters.role_attack = 0.0
 	var _s := flags.assign(200, 1, supporters)
 	var hold := _planned(flags, _red(200, Vector3(2.0, 0.0, 0.0)), supporters)
-	_check(hold.kind == &"hold" and hold.dest.distance_to(RED_HOME.lerp(BLUE_HOME, GSBotGoal.SUPPORT_AT)) <= supporters.defend_radius + 0.01 and GSBotGoal.SUPPORT_AT < 0.5, "a supporter holds on its own side of the middle", "%s %s" % [hold.kind, hold.dest])
+	_check(hold.kind == &"hold" and hold.dest.distance_to(RED_HOME.lerp(BLUE_HOME, SUPPORT_AT)) <= supporters.defend_radius + 0.01 and SUPPORT_AT < 0.5, "a supporter holds on its own side of the middle", "%s %s" % [hold.kind, hold.dest])
 
 
 ## A team-wide cap on the bots that pursue the enemy flag: 32 attackers a side never let a capture count (the own flag was always away), 0 lifts it.
