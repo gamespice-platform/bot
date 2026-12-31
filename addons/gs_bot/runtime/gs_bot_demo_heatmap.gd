@@ -93,15 +93,7 @@ func fight_share_at(pos: Vector3, label: String = "") -> float:
 
 ## [param points] with each repeated one to [param max_copies] times by how often people stand in its cell, so a uniform pick among them is weighted. A point in an unused cell appears once.
 func weighted(points: PackedVector3Array, label: String = "", max_copies: int = 4) -> PackedVector3Array:
-	var top := _top(label)
-	var out := PackedVector3Array()
-	for point in points:
-		var copies := 1
-		if top > 0.0 and max_copies > 1:
-			copies += roundi((max_copies - 1) * weight_at(point, label) / top)
-		for _i in copies:
-			out.append(point)
-	return out
+	return GSSimDemoHeatmap.weight(self, points, label, max_copies)
 
 
 ## A `GSBotWorld.waypoints_fn` returning [param points] weighted by this map.
@@ -139,22 +131,6 @@ func _row(cell: Vector2i, label: String) -> Array:
 	if sum.is_empty() or sum[1] < min_count or sum[3] < min_episodes:
 		return []
 	return sum
-
-
-func _top(label: String) -> float:
-	if _max_weight.has(label):
-		return _max_weight[label]
-	var best := 0.0
-	var seen := {}
-	for key: String in _cells:
-		for cell: Vector2i in _cells[key]:
-			if not seen.has(cell):
-				seen[cell] = true
-				var row := _row(cell, label)
-				if not row.is_empty():
-					best = maxf(best, row[0])
-	_max_weight[label] = best
-	return best
 
 
 ## 1 for today, halving every half-life; an unreadable day counts as today.
