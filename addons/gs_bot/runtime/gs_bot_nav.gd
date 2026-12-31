@@ -39,7 +39,7 @@ func _run_edges(job: Dictionary) -> int:
 ## `&"stitches"`) as a job [method step_edges] works through a slice at a time, for a map whose search
 ## outlasts a frame, checking [param until_usec] per rim sample. [param options] are those methods' parameters by name; a `limit` of 0 is no limit, and past one the drops and hops still join islands not joined yet. Same edges, ids and count (`"added"`).
 func begin_edges(kind: StringName, first_id: int, options: Dictionary = {}) -> Dictionary:
-	var job := {"kind": kind, "first_id": first_id, "generation": _generation, "added": 0, "done": not _live()}
+	var job := {"kind": kind, "first_id": first_id, "generation": _generation, "added": 0, "done": not GSSimBotNavigation.live(self)}
 	var limit_default: int = 400 if kind == &"drops" else (800 if kind == &"hops" else 600)
 	job["limit"] = int(options.get("limit", limit_default))
 	job["cost"] = float(options.get("cost", 2.0 if kind == &"drops" else 3.0))

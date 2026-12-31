@@ -390,22 +390,7 @@ func _take_in() -> GSResult:
 ## Baked, and taken in by the navigation server, which happens on a later frame (it syncs its maps on the process frame), never during [method bake]: a query before then answers with the origin or fails.
 ## [method random_point] needs only the bake. False while [member held].
 func is_ready() -> bool:
-	return not held and not _settling and _live()
-
-
-func _live() -> bool:
-	if _synced:
-		return true
-	if not is_baked() or NavigationServer3D.map_get_iteration_id(_map) == 0:
-		return false
-	# The map's first synchronisation can come before it holds the region (an empty map answers
-	# every query with the origin), so ready is the region answering for its own first vertex.
-	var probe := mesh.get_vertices()[mesh.get_polygon(0)[0]]
-	_synced = NavigationServer3D.map_get_closest_point_owner(_map, probe) == _region
-	if _synced:
-		NavigationServer3D.map_set_use_async_iterations(_map, false)
-		NavigationServer3D.region_set_use_async_iterations(_region, false)
-	return _synced
+	return GSSimBotNavigation.ready(self)
 
 
 func is_baked() -> bool:
@@ -414,31 +399,7 @@ func is_baked() -> bool:
 
 ## A walkable path from [param from] to [param to] (both snapped to the mesh), or empty.
 func path(from: Vector3, to: Vector3) -> PackedVector3Array:
-	if not is_ready():
-		return PackedVector3Array()
-	_count_search()
-	var search := _route_search()
-	if search != null:
-		var points: PackedVector3Array = search.path(from, to)
-		if not points.is_empty():
-			return points
-	return _ask_server(from, to, NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_NONE).path
-
-
-## The navigation server's answer, searching every polygon when [param to] can be reached and no more than
-## [constant SEARCH_MAX] when it cannot.
-# hot-script: only fills the engine's query, whose search is compiled; GSSimNavRoute answers first
-func _ask_server(from: Vector3, to: Vector3, metadata: int) -> NavigationPathQueryResult3D:
-	var query := NavigationPathQueryParameters3D.new()
-	query.map = _map
-	query.start_position = from
-	query.target_position = to
-	query.metadata_flags = metadata
-	if mesh != null and mesh.get_polygon_count() > SEARCH_MAX and joined(from, to):
-		query.path_search_max_polygons = 0
-	var result := NavigationPathQueryResult3D.new()
-	NavigationServer3D.query_path(query, result)
-	return result
+	return GSSimBotNavigation.path(self, from, to)
 
 
 ## The length of [method path], or INF when there is none.
@@ -457,9 +418,7 @@ func path_length(from: Vector3, to: Vector3) -> float:
 
 ## The nearest point on the mesh to [param at].
 func closest(at: Vector3) -> Vector3:
-	if not is_ready():
-		return at
-	return snap(at)
+	return GSSimBotNavigation.closest(self, at)
 
 
 ## The physics space of the world last baked in, or null (never baked, or that world is gone).
@@ -548,45 +507,14 @@ const LINK_RADIUS := 1.5
 ## PackedInt32Array}`, where `rides[i]` is the id of the ride edge that starts at `points[i]` (its
 ## end is `points[i + 1]`), or -1 for a walked corner. Empty points when unreachable.
 func route(from: Vector3, to: Vector3) -> Dictionary:
-	if not is_ready():
-		return {"points": PackedVector3Array(), "rides": PackedInt32Array()}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
-	_count_search()
-	var search := _route_search()
-	if search != null:
-		var way: Dictionary = search.way_from(from, to, NOBODY)  # perf-lint: allow untyped_array the caller owns the answer, as below
-		if not way.is_empty():
-			return way
-	# a body a little off the mesh (island -1) gets a one-point stub unless snapped
-	var start := closest(from)
-	var result := _ask_server(start, to, NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_TYPES | NavigationPathQueryParameters3D.PATH_METADATA_INCLUDE_RIDS)
-	var points := result.path
-	var types := result.path_types
-	var rids := result.path_rids
-	var marks := PackedInt32Array()
-	marks.resize(points.size())
-	marks.fill(-1)
-	for i in range(points.size()):
-		if i < types.size() and types[i] == NavigationPathQueryResult3D.PATH_SEGMENT_TYPE_LINK and i < rids.size() and _ride_of_link.has(rids[i]):
-			# The link's start is the point flagged as the link; its end is the next one.
-			marks[i] = int(_ride_of_link[rids[i]])
-	# A link can be reported on both of its points: keep the first of a run.
-	for i in range(points.size() - 1, 0, -1):
-		if marks[i] >= 0 and marks[i - 1] == marks[i]:
-			marks[i] = -1
-	# Fresh per call, not a reused member: a game (FC) asks under its lock from bot threads and reads it after unlocking.
-	return {"points": points, "rides": marks}  # perf-lint: allow alloc the caller owns the answer: a game hands it on from its bot threads
+	return GSSimBotNavigation.route(self, from, to, null)
 
 
 ## [method route] for a body of [param side], round the ground it keeps off ([method keep_off]). An answer with [code]"short": true[/code]
 ## ends as near [param to] as that side may go: it stands there rather than walk on.
 # native-twin: GSSimNavRoute.way_from
 func route_as(from: Vector3, to: Vector3, side: int) -> Dictionary:  # perf-lint: allow untyped_array the caller owns the answer, as [method route]'s
-	var search := _route_search() if _kept.has(side) and is_ready() else null
-	if search == null:
-		return route(from, to)
-	_count_search()
-	var way: Dictionary = search.way_from(from, to, side)  # perf-lint: allow untyped_array the caller owns the answer, as in [method route]
-	return way if not way.is_empty() else route(from, to)
+	return GSSimBotNavigation.route(self, from, to, side)
 
 
 # Islands.
@@ -636,33 +564,7 @@ func island_triangles(indices: PackedInt32Array) -> PackedFloat64Array:
 ## A game with its own idea of "reachable" passes a Callable to [method GSBotHiding.choose] instead.
 # native-twin: GSSimNavRoute.joined
 func joined(from: Vector3, to: Vector3) -> bool:
-	if mesh == null:
-		return true
-	# no walk until a join's slices have built the islands and the polygon grid: building them here
-	# took one tick 100 ms on a 50k-polygon map (the nav is held then, so no path answers anyway)
-	if _preparing():
-		return false
-	var search := _route_search()
-	if search != null and is_ready():
-		return search.joined(from, to)
-	var a := _island_near(from)
-	var b := _island_near(to)
-	if a < 0 or b < 0:
-		return false
-	if a == b:
-		return true
-	_rides_between_islands()
-	if not _ride_reach.has(a):
-		return false
-	var reach: PackedByteArray = _ride_reach[a]
-	return b < reach.size() and reach[b] == 1
-
-
-## The island under [param at] snapped to the mesh: the polygon grid's nearest polygon within a metre up or down,
-## one bucket per ask (not a pass over every island, whose grids a converted map with hundreds of islands built on
-## the first route after a join: 40-630 ms on the main thread).
-func _island_near(at: Vector3) -> int:
-	return island_at(closest(at) if is_ready() else at, 1.0)
+	return GSSimBotNavigation.joined(self, from, to)
 
 
 ## Whether this bake's islands and polygon grid are being built a slice at a time ([GSBotNav]'s join).

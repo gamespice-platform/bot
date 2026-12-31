@@ -23,15 +23,7 @@ var _search_tick: int = -1
 ## Whether this physics tick's [member searches_per_tick] are spent: a bot that can walk on as it was asks again next
 ## think ([method GSBotWorld.route_detail] answering [code]"later"[/code]).
 func route_waits() -> bool:
-	return searches_per_tick > 0 and _searches >= searches_per_tick and _search_tick == Engine.get_physics_frames()
-
-
-func _count_search() -> void:
-	var tick := Engine.get_physics_frames()
-	if tick != _search_tick:
-		_search_tick = tick
-		_searches = 0
-	_searches += 1
+	return GSSimBotNavigation.waits(self)
 
 
 ## Keeps the bodies of [param side] out of [param boxes] (where their feet may not be: [member GSBotLinks.guarded]) in
