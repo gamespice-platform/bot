@@ -54,43 +54,11 @@ var resyncs: int = 0
 var lookahead_ticks: int = 0
 var veto_ticks: int = 0
 
-var _override: int = -1
-var _override_left: int = 0
-var _tracked: int = -1
-var _tracked_left: int = 0
-var _following: int = -1
-var _tick: int = 0
-
-# The kept forecast: positions and velocities after each future tick from _pred_head on, the
-# state at its far end and how many override ticks that end still had to run.
-var _pred_p: PackedVector3Array = PackedVector3Array()
-var _pred_v: PackedVector3Array = PackedVector3Array()
-var _pred_head: int = 0
-var _end: Variant = null
-var _end_override: int = -1
-var _end_override_left: int = 0
-var _end_event: int = 0
-var _cooldown: int = 0
-var _hopeless_streak: int = 0
-var _forecast_tick: int = -1000
-var _fc_left: int = 0
-var _fc_pending: bool = false
-# A veto in progress: the state it started from, the action being tried, that action's future so
-# far and the best found.
-var _vt_pending: bool = false
-var _vt_state: Variant = null
-var _vt_a: int = 0
-var _vt_s: Variant = null
-var _vt_t: int = 0
-var _vt_best: int = -1
-var _vt_best_score: float = -INF
-# What the last _survives scored: its score when it survived, else the ticks it lasted.
+# What the last future scored: its score when it survived, else the ticks it lasted.
 var _future_score := 0.0
-var _vt_longest: int = -1
-var _vt_longest_t: float = -1.0
+# A scripted pilot's forecast, veto and held action between turns (gs-sim's; made on its first turn).
+var _turns: RefCounted = null
 
-## What a subclass may define for itself: a future's ticks then stay in script.
-const AHEAD_HOOKS: PackedStringArray = ["policy", "command_for", "heading_of", "nearest"]
 ## The simulator [member _ahead_ok] was asked of.
 var _ahead_sim: Variant = null
 var _ahead_ok: bool = false
@@ -101,8 +69,6 @@ var _drive_asked: bool = false
 var _scripted: bool = false
 var _drive_sim: Variant = null
 var _drive_base: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
-# What the last tick _run ran ended in.
-var _ran_event: int = 0
 
 
 ## Uses [param other]'s cache, without copying it: many bots riding one ramp share one lookup.
@@ -115,30 +81,14 @@ func share_cache(other: GSBotSurfPilot) -> GSBotSurfPilot:
 	return self
 
 
-## Whether the ridden state has [code]is_grounded[/code]: -1 until asked, again after [method reset].
-var _grounded_api: int = -1
-
-
 # Riding.
 
 ## Start over (a new ride): nothing held, no forecast.
 func reset() -> void:
-	_override = -1
-	_override_left = 0
-	_tracked = -1
-	_tracked_left = 0
-	_following = -1
-	_tick = 0
-	_cooldown = 0
-	_hopeless_streak = 0
-	_forecast_tick = -1000
-	_vt_pending = false
-	_vt_state = null
-	_grounded_api = -1
 	_drive = null
 	_drive_asked = false
 	_scripted = false
-	_drop_forecast()
+	_turns = null
 
 
 ## The action the nearest remembered state took, or 0 (coast) with no entries.
@@ -194,273 +144,8 @@ func ride(start: Variant, ride_sim: Variant, max_ticks: int, keep_every: int = 1
 ## [param first] for [member check_every] ticks when it is not -1. Returns
 ## `[survived: bool, score (survived) or ticks survived (fell)]`.
 func future(state: Variant, first: int, ticks: int) -> Array:
-	var survived := _survives(state, first, ticks)
-	return [survived, _future_score]  # perf-lint: allow alloc public answer; the pilot's own check reads _survives
-
-
-## [method future] without building its answer: whether it survived, the score left in [member _future_score].
-# native-twin: GSSimSurfHooks.survives
-func _survives(state: Variant, first: int, ticks: int) -> bool:
-	return _hooks.survives(self, state, first, ticks)
-
-
-## Runs [param s] on, [param first] held its next [param held] ticks, then the policy: up to [param ticks] in one native
-## call, else one here. Returns the ticks run, the last one's event in [member _ran_event]; [param keep] stores the path.
-# native-twin: GSSimSurfHooks.run
-func _run(s: Variant, ticks: int, first: int, held: int, keep: bool = false) -> int:
-	return _hooks.run(self, s, ticks, first, held, keep)
-
-
-## Whether [member sim] runs whole futures and nothing they replace is a subclass's own; asked once a simulator.
-# hot-script: a cached answer; the checks run once per simulator
-func _advances() -> bool:
-	if not is_same(_ahead_sim, sim):
-		_ahead_sim = sim
-		_ahead_ok = (
-			(sim as Object).has_method(&"advance") and _index.has_method(&"set_moves")  # perf-lint: allow dynamic_call once a simulator, then cached
-			and not GSNativeHooks.overridden(self, GSBotSurfPilot, AHEAD_HOOKS, "the surf look-ahead")
-		)
-	return _ahead_ok
-
-
-## The veto: when the policy's own future falls, the action whose future survives best.
-func _check(state: Variant) -> void:
-	checks += 1
-	if _survives(state, -1, horizon):
-		return
-	_veto(state)
-
-
-func _veto(state: Variant) -> void:
-	vetoes += 1
-	_vt_pending = true
-	_vt_state = state.duplicate_state()
-	if veto_budget > 0:
-		_advance_for_latency(_vt_state)
-	_vt_a = 0
-	_vt_s = null
-	_vt_best = -1
-	_vt_best_score = -INF
-	_vt_longest = -1
-	_vt_longest_t = -1.0
-	_veto_run()
-
-
-## A spread veto answers about VETO_STEPS / [member veto_budget] ticks late, so it starts that many
-## ticks ahead (the held action, then the policy) and its answer fits the state it lands on.
-# native-twin: GSSimSurfHooks.advance_for_latency
-func _advance_for_latency(s: Variant) -> void:
-	_hooks.advance_for_latency(self, s)
-
-
-## A veto, then the forecast again from its action; with the veto unfinished the forecast waits for it.
-func _veto_then_forecast(state: Variant) -> void:
-	_veto(state)
-	if not _vt_pending:
-		_forecast(state, _override, _override_left)
-
-
-## Runs up to [member forecast_budget] steps of the pending veto: every action's future in turn.
-func _veto_run() -> void:
-	var n := veto_budget if veto_budget > 0 else 1 << 30
-	while _vt_a < ACTIONS.size() and n > 0:
-		if _vt_s == null:
-			_vt_s = _vt_state.duplicate_state()
-			_vt_t = 0
-		# At least one tick even at the horizon, as a step at a time always ran.
-		var ran := _run(_vt_s, clampi(horizon - _vt_t, 1, n), _vt_a, check_every - _vt_t)
-		var event := _ran_event
-		veto_ticks += ran
-		n -= ran
-		_vt_t += ran
-		var ended := true
-		if event == GSBotSurfCourse.EVENT_GOAL or (event == GSBotSurfCourse.EVENT_NONE and _vt_t >= horizon):
-			var sc: float = INF if event == GSBotSurfCourse.EVENT_GOAL else (float(score.call(_vt_s)) if score.is_valid() else 0.0)  # perf-lint: allow dynamic_call the planner's injected score
-			if sc > _vt_best_score:
-				_vt_best_score = sc
-				_vt_best = _vt_a
-		elif event != GSBotSurfCourse.EVENT_NONE:
-			if float(_vt_t - 1) > _vt_longest_t:
-				_vt_longest_t = float(_vt_t - 1)
-				_vt_longest = _vt_a
-		else:
-			ended = false
-		if ended:
-			_vt_a += 1
-			_vt_s = null
-			if _vt_best_score == INF:
-				# Reaching the goal scores INF and only a higher score replaces the best: no later
-				# action can, so the rest are not run.
-				_vt_a = ACTIONS.size()
-	if _vt_a >= ACTIONS.size():
-		_vt_pending = false
-		_vt_state = null
-		_veto_apply()
-
-
-func _veto_apply() -> void:
-	var best := _vt_best
-	if best < 0:
-		# No way out in sight: put the fall off as long as possible, which is the most time for
-		# the next check to find one.
-		hopeless += 1
-		_hopeless_streak += 1
-		best = _vt_longest
-	else:
-		_hopeless_streak = 0
-	if best >= 0:
-		_override = best
-		_override_left = check_every
-		_tracked_left = 0
-	# After a veto that found no way out, the next waits longer (twice, four times, at most eight
-	# times as long): a doomed ride vetoing every check_every ticks was most of a hard edge's cost.
-	_cooldown = check_every * (1 << mini(_hopeless_streak, 3))
-
-
-## The rolling veto: keeps the forecast while the real state is on it, extends it by a tick at
-## the far end, and vetoes when the far end falls. See the class notes.
-func _keep_forecast(state: Variant) -> void:
-	if _fc_pending:
-		# The real state moves on while the forecast catches up; the head follows it.
-		_pred_head += 1
-		_run_forecast()
-		if not _fc_pending:
-			_judge(state)
-		return
-	var on_it := false
-	if _end != null and _pred_head < _pred_p.size():
-		var p: Vector3 = state.position
-		var v: Vector3 = state.velocity
-		on_it = p.distance_to(_pred_p[_pred_head]) <= FORECAST_SLACK and v.distance_to(_pred_v[_pred_head]) <= FORECAST_SLACK * 10.0
-		_pred_head += 1
-	if _end != null and not on_it and _tick > 0:
-		resyncs += 1
-	if not on_it:
-		if _end != null and (_cooldown > 0 or _tick - _forecast_tick < RESYNC_GAP):
-			# Just vetoed, or just forecast: wait, as the plain check does.
-			return
-		if _grounds(state) and state.is_grounded():
-			# Walking to the ramp: nothing to fall from yet, and the forecast follows when it leaves.
-			_drop_forecast()
-			return
-		_forecast(state, _override if _override_left > 0 else -1, _override_left)
-		if not _fc_pending:
-			_judge(state)
-		return
-	# On the forecast: one more tick at the far end, unless it already ended.
-	if _end_event != GSBotSurfCourse.EVENT_NONE:
-		if _end_event != GSBotSurfCourse.EVENT_GOAL and _cooldown <= 0:
-			_veto_then_forecast(state)
-		return
-	lookahead_ticks += _run(_end, 1, _end_override, _end_override_left, true)
-	_end_override_left = maxi(_end_override_left - 1, 0)
-	_end_event = _ran_event
-	if _pred_head > 512:
-		_pred_p = _pred_p.slice(_pred_head)
-		_pred_v = _pred_v.slice(_pred_head)
-		_pred_head = 0
-	if _end_event != GSBotSurfCourse.EVENT_NONE and _end_event != GSBotSurfCourse.EVENT_GOAL and _cooldown <= 0:
-		_veto_then_forecast(state)
-
-
-## A fresh forecast from [param state]: [param first] held for [param first_left] ticks, then the
-## policy, [member horizon] ticks or until it ends.
-func _forecast(state: Variant, first: int, first_left: int) -> void:
-	checks += 1
-	_forecast_tick = _tick
-	_drop_forecast()
-	_end = state.duplicate_state()
-	_end_override = first
-	_end_override_left = first_left if first >= 0 else 0
-	_fc_left = horizon
-	_fc_pending = true
-	_run_forecast()
-
-
-## Vetoes when a completed forecast ends in a fall, then forecasts again from the veto's action.
-func _judge(state: Variant) -> void:
-	if _end_event != GSBotSurfCourse.EVENT_NONE and _end_event != GSBotSurfCourse.EVENT_GOAL and _cooldown <= 0:
-		_veto_then_forecast(state)
-
-
-## Runs up to [member forecast_budget] steps of the pending forecast.
-func _run_forecast() -> void:
-	var n := forecast_budget if forecast_budget > 0 else _fc_left
-	while _fc_left > 0 and n > 0:
-		var ran := _run(_end, mini(n, _fc_left), _end_override, _end_override_left, true)
-		n -= ran
-		_fc_left -= ran
-		_end_override_left = maxi(_end_override_left - ran, 0)
-		_end_event = _ran_event
-		lookahead_ticks += ran
-		if _end_event != GSBotSurfCourse.EVENT_NONE:
-			_fc_left = 0
-	_fc_pending = _fc_left > 0
-
-
-func _drop_forecast() -> void:
-	_pred_p = PackedVector3Array()
-	_pred_v = PackedVector3Array()
-	_pred_head = 0
-	_end = null
-	_end_event = GSBotSurfCourse.EVENT_NONE
-	_end_override_left = 0
-	_fc_left = 0
-	_fc_pending = false
-
-
-# Tracking.
-
-## The action whose [member track_every]-tick future ends nearest where the nearest remembered
-## ride was that many ticks later. One that reaches the goal wins outright; one that falls is
-## never chosen while another does not.
-func _track(state: Variant) -> int:
-	var i := _follow(state)
-	if i < 0:
-		return 0
-	var target := mini(i + track_every, _ride_end[i] - 1)
-	var best := int(entries[i * STRIDE + 6])
-	var best_d := INF
-	for a in range(ACTIONS.size()):
-		var s: Variant = state.duplicate_state()
-		var event := 0
-		var t := 0
-		while t < track_every and event == 0:
-			t += _run(s, track_every - t, a, track_every - t)
-			event = _ran_event
-		if event == GSBotSurfCourse.EVENT_GOAL:
-			return a
-		if event != 0:
-			continue
-		var d: float = _index.distance_squared(target, s.position, s.velocity)
-		if d < best_d:
-			best_d = d
-			best = a
-	return best
-
-
-## How far along its ride (entries) the followed entry may move in one look, how much nearer
-## (squared distance, times) another ride must be to switch to it, and a floor under that in
-## square metres so two rides a few centimetres apart do not trade places.
-const FOLLOW_WINDOW := 48
-const SWITCH_RATIO := 4.0
-const SWITCH_SLACK := 0.25
-
-
-## The entry to track from: the next stretch of the ride already being followed, unless another
-## ride is much nearer. [b]Sticky, because the rides disagree.[/b] Re-matching to the globally
-## nearest entry every 8 ticks hopped between rides on different lines (one face of an A-frame
-## ramp and the other), and a mix of two good lines is a bad one.
-func _follow(state: Variant) -> int:
-	var position: Vector3 = state.position
-	var velocity: Vector3 = state.velocity
-	var anywhere := nearest(state)
-	if anywhere < 0 or _index == null or _following < 0 or _following >= size():
-		_following = anywhere
-		return anywhere
-	var end := mini(_ride_end[_following], _following + FOLLOW_WINDOW)
-	_following = _index.follow(_following, end, anywhere, position, velocity, SWITCH_RATIO, SWITCH_SLACK)
-	return _following
+	var survived: bool = _hooks.survives(self, state, first, ticks)
+	return [survived, _future_score]
 
 
 func describe() -> Dictionary:
@@ -473,10 +158,3 @@ func describe_lines() -> PackedStringArray:
 	var d := describe()
 	return PackedStringArray(["surf pilot  %d entries, horizon %d%s; %d futures, %d vetoes (%d hopeless), %d resyncs" % [
 		d["entries"], d["horizon"], " rolling" if rolling else "", d["checks"], d["vetoes"], d["hopeless"], d["resyncs"]]])
-
-
-## Whether [param state] answers [code]is_grounded[/code] (duck typed), asked once a ride.
-func _grounds(state: Variant) -> bool:
-	if _grounded_api < 0:
-		_grounded_api = 1 if (state as Object).has_method(&"is_grounded") else 0  # perf-lint: allow dynamic_call once a ride, then cached
-	return _grounded_api == 1

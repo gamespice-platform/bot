@@ -27,15 +27,6 @@ const HEADING_SPEED := 1.143
 ## Floats per entry: x, y, z, vx, vy, vz, action.
 const STRIDE := 7
 
-## How far (metres, and m/s) the real state may be from the forecast and still be it.
-const FORECAST_SLACK := 0.01
-## Simulator steps a veto spends in all (eight futures), for its latency estimate.
-const VETO_STEPS := 2000
-## The fewest ticks between two fresh forecasts. A bot whose game turns its keys for its own view
-## walks off the forecast on the ground every tick (a backward key is slower there), and a fresh
-## 192-tick forecast every tick was half a core (game-fatal-contact).
-const RESYNC_GAP := 16
-
 const CACHE_CLASS := &"GSSimSurfCache"
 var entries: PackedFloat32Array = PackedFloat32Array()
 ## Per entry: the index one past the last entry of its ride.

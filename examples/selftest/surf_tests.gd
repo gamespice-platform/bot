@@ -92,7 +92,7 @@ func _test_surf() -> void:
 
 	# Saved and read back as a game's file keeps it, in units of 2 cm.
 	var rows := GSBotSurfPilot.entries_to_rows(built["rides"], 0.02)
-	var pilot: GSBotSurfPilot = OwnJudgePilot.new()
+	var pilot: GSBotSurfPilot = OwnPolicyPilot.new()
 	pilot.load_stage({"entries": rows, "lengths": Array(built["lengths"]), "reference_yaw": course.reference_yaw()}, 0.02)
 	_check(pilot.size() == (built["rides"] as PackedFloat32Array).size() / GSBotSurfPilot.STRIDE,
 		"the cache reads back from its rows", "%d entries" % pilot.size())
@@ -103,7 +103,6 @@ func _test_surf() -> void:
 	_surf_far(pilot)
 	var tries := _toy_starts(20, 4)
 	_surf_ride_modes(pilot, sim, tries)
-	_surf_forecast(pilot, sim, tries)
 
 	# Riding while aiming elsewhere: the keys are turned for the view, and the wish is the same.
 	var heading_view := GSBotSurfPilot.move_toward(30.0, 30.0)
@@ -114,10 +113,10 @@ func _test_surf() -> void:
 		"a wish is held from any view (the keys turn, the direction does not)", "%s and %s" % [str(wish_a), str(wish_b)])
 	_done()
 
-## The toy simulator has no native pilot: a hook of its own keeps the veto in script, which these cases check.
-class OwnJudgePilot extends GSBotSurfPilot:
-	func _judge(state: Variant) -> void:
-		super(state)
+## The toy simulator has no native pilot: a hook of its own has gs-sim look ahead through script, which these cases check.
+class OwnPolicyPilot extends GSBotSurfPilot:
+	func policy(state: Variant) -> int:
+		return super(state)
 
 
 func _surf_lookup(pilot: GSBotSurfPilot) -> void:
@@ -194,56 +193,6 @@ func _surf_ride_modes(pilot: GSBotSurfPilot, sim: ToySim, tries: Array) -> void:
 	_check(pilot.resyncs == 0, "on an exact simulator a kept forecast never stops matching", "%d resyncs" % pilot.resyncs)
 	_check(rolling_cost < plain_cost * 0.5, "and keeping the forecast costs under half the lookahead of running it afresh",
 		"%.2f against %.2f simulated ticks a ridden tick; %s" % [rolling_cost, plain_cost, str(pilot.describe())])
-
-
-func _surf_forecast(pilot: GSBotSurfPilot, sim: ToySim, tries: Array) -> void:
-	# A forecast spread over ticks ends where, and with the verdict, an all-at-once one does.
-	var same := 0
-	var steps_ok := true
-	pilot.sim = sim
-	pilot.rolling = true
-	for s: ToyState in tries:
-		pilot.forecast_budget = 0
-		pilot._forecast(s, -1, 0)
-		var whole_event: int = pilot._end_event
-		var whole_n: int = pilot._pred_p.size()
-		var whole_end: Vector3 = pilot._end.position
-		pilot.forecast_budget = 7
-		pilot._forecast(s, -1, 0)
-		var calls := 1
-		while pilot._fc_pending:
-			pilot._run_forecast()
-			calls += 1
-		same += 1 if pilot._end_event == whole_event and pilot._pred_p.size() == whole_n and pilot._end.position.is_equal_approx(whole_end) else 0
-		steps_ok = steps_ok and calls == ceili(float(whole_n) / 7.0)
-	var veto_same := 0
-	for s: ToyState in tries:
-		pilot.veto_budget = 5
-		pilot._override = -2
-		pilot._override_left = 0
-		var ahead: ToyState = s.duplicate_state()
-		pilot._advance_for_latency(ahead)
-		pilot.veto_budget = 0
-		pilot._hopeless_streak = 0
-		pilot._veto(ahead)
-		var whole_action: int = pilot._override
-		var whole_wait: int = pilot._cooldown
-		pilot.veto_budget = 5
-		pilot._hopeless_streak = 0
-		pilot._override = -2
-		pilot._override_left = 0
-		pilot._veto(s)
-		var veto_calls := 1
-		while pilot._vt_pending:
-			pilot._veto_run()
-			veto_calls += 1
-		veto_same += 1 if pilot._override == whole_action and pilot._cooldown == whole_wait and veto_calls > 1 else 0
-	pilot.veto_budget = 0
-	pilot.forecast_budget = 24
-	pilot._drop_forecast()
-	_check(same == tries.size(), "a forecast spread over ticks ends where an all-at-once one does, with the same event", "%d of %d" % [same, tries.size()])
-	_check(steps_ok, "and takes no more steps a tick than its budget")
-	_check(veto_same == tries.size(), "and a veto spread over ticks picks the action and the wait an all-at-once one from the state it is late by does", "%d of %d" % [veto_same, tries.size()])
 
 
 static func _wish(view_yaw: float, move: Vector2) -> Vector3:
