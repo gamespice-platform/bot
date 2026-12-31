@@ -48,6 +48,7 @@ static var phase_timers := false:
 const PHASES: Array[StringName] = [&"bb_setup", &"bb_perceive", &"bb_hear", &"bb_goal", &"bb_act", &"bb_tricks", &"bb_unstick",
 		&"bq_sight", &"bq_route", &"bq_ladder", &"bq_walkable", &"bq_waypoints", &"bq_wall", &"bq_sounds", &"bq_drops", &"bq_projectile",
 		&"ba_fight", &"ba_fight_io", &"ba_style", &"ba_search", &"ba_listen", &"ba_roam", &"ba_pickup", &"ba_walk", &"ba_toward", &"ba_turn"]
+var _phase_script := GSBotBrain
 static var phase_us := _zeros()
 static var phase_calls := _zeros()
 
