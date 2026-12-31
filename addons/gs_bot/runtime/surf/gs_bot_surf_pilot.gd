@@ -167,7 +167,7 @@ func _worth(s: Variant) -> float:
 
 ## This tick's command for a player in [param state], the view along the heading.
 func command(state: Variant) -> Object:
-	return command_for(sim, action(state), state, reference_yaw)
+	return GSSimRideHarvest.command(self, state)
 
 
 ## Rides from [param start] (not changed) on [param ride_sim] for at most [param max_ticks].

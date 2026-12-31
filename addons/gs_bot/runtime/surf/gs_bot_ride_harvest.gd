@@ -28,6 +28,8 @@ var turned_away: int = 0
 var replays: int = 0
 var piloted_replays: int = 0
 
+var _run_type := Run
+var _pilot_type := GSBotSurfPilot
 var _pilot_ep: Variant = null
 var _pilot: GSBotSurfPilot = null
 
@@ -109,23 +111,7 @@ class Run:
 
 	## Steps until [param deadline_usec] (0 for no time limit) or [param max_steps] (0 for no step limit): [constant RUNNING] if either stopped it, else the verdict. At least one step runs.
 	func advance(deadline_usec: int, max_steps: int) -> int:
-		var done := 0
-		while verdict == RUNNING:
-			if left <= 0:
-				verdict = GOING
-				break
-			left -= 1
-			steps += 1
-			done += 1
-			var event: int = harvest.sim.step(state, pilot.command(state))
-			var landed: int = harvest.host.landing(state, event, ep)
-			if landed != GOING:
-				verdict = landed
-			elif event != 0:
-				verdict = FAILED
-			if verdict == RUNNING and ((max_steps > 0 and done >= max_steps) or (deadline_usec > 0 and Time.get_ticks_usec() >= deadline_usec)):
-				return RUNNING
-		return verdict
+		return GSSimRideHarvest.advance(self, deadline_usec, max_steps)
 
 
 ## [method replay] on the recorded commands themselves.
