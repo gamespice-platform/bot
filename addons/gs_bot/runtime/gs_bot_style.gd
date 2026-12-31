@@ -6,8 +6,6 @@ extends RefCounted
 ## [b]Cheap.[/b] Per tick a string compare and a few branches; cover costs up to six rays per peek, a vantage up to eighteen per hold, from this bot's own [GSRandomStream] ([code]gs_bot_style[/code]), so a bot with no weapon class, or `bot_styles 0`, plays exactly as before.
 
 const CHANNEL := "gs.bot"
-## Read-only "no rows for this weapon" default.
-const _NO_ROWS: Array = []
 
 ## Phases.
 const NONE := 0
@@ -16,15 +14,6 @@ const RETURN := 2
 const MOVE := 3
 const HOLD := 4
 const PHASE_NAMES: PackedStringArray = ["", "hide", "return", "move", "hold"]
-
-## A fight closer than this is fought where it stands: no hiding, no flank.
-const CLOSE := 5.0
-## Metres from a spot that count as there.
-const ARRIVE := 1.3
-## Seconds a walk to a spot may take before it is given up.
-const TRAVEL_MAX := 12.0
-## Metres a vantage may be from the bot.
-const VANTAGE_FAR := 60.0
 
 ## What a style row means when it leaves a key out: the generic fight.
 const NEUTRAL := {
@@ -130,17 +119,7 @@ static func build_table(base: Dictionary, json_text: String, weights: String) ->
 
 ## Index of the row [param u] (0..1) picks from [param rows] by weight; -1 when all weigh nothing.
 static func pick(rows: Array, u: float) -> int:
-	var total := 0.0
-	for row: Dictionary in rows:
-		total += maxf(0.0, float(row.get("weight", 1.0)))
-	if total <= 0.0:
-		return -1
-	var at := u * total
-	for i in rows.size():
-		at -= maxf(0.0, float((rows[i] as Dictionary).get("weight", 1.0)))
-		if at < 0.0:
-			return i
-	return rows.size() - 1
+	return GSSimBotStyleState.pick_row(rows, u)
 
 
 # One bot
@@ -275,100 +254,6 @@ func on_kill() -> void:
 ## Hands the phase to the mind with the row it plays by.
 func home_to(mind: Object) -> bool:
 	return _native_style.home_to(self, mind)
-
-
-# Places
-
-## Directions tried for cover, degrees off straight away from the threat, and how far.
-const COVER_TURNS: PackedFloat32Array = [0.0, 55.0, 110.0]
-const COVER_REACH: PackedFloat32Array = [3.5, 7.0]
-const COVER_RAYS := 6
-
-## A standable spot near [param here] that [param threat_eye] cannot see (a crouched head), tried
-## away from the threat and to either side; failing that, a few metres straight back.
-static func cover_near(here: Vector3, threat_pos: Vector3, threat_eye: Vector3, world: GSBotWorld, rng: GSRandomStream,
-		clock: GSBotClock = null) -> Vector3:
-	var away := Vector2(here.x - threat_pos.x, here.z - threat_pos.z)
-	away = away.normalized() if away.length() > 0.01 else Vector2(0.0, 1.0)
-	var flip := 1.0 if rng.next_unit() < 0.5 else -1.0
-	var snaps := world.walkable_fn.is_valid()
-	var rays := 0
-	for reach in COVER_REACH:
-		for turn in COVER_TURNS:
-			for sgn in 2:
-				if turn == 0.0 and sgn == 1:
-					continue
-				var d := away.rotated(deg_to_rad(turn) * flip * (1.0 if sgn == 0 else -1.0))
-				var at := here + Vector3(d.x, 0.0, d.y) * reach
-				if snaps:
-					var t_walk := Time.get_ticks_usec() if GSBotClock.on else 0
-					at = world.walkable_near(at)
-					if t_walk:
-						GSBotClock.add(clock, GSBotClock.Q_WALKABLE, t_walk)
-					if at == Vector3.INF:
-						continue
-				rays += 1
-				var t_sight := Time.get_ticks_usec() if GSBotClock.on else 0
-				var open := world.line_of_sight(threat_eye, at + Vector3.UP * 0.9)
-				if t_sight:
-					GSBotClock.add(clock, GSBotClock.Q_SIGHT, t_sight)
-				if not open:
-					return at
-				if rays >= COVER_RAYS:
-					return _back_off(here, away, world, snaps, clock)
-	return _back_off(here, away, world, snaps, clock)
-
-
-static func _back_off(here: Vector3, away: Vector2, world: GSBotWorld, snaps: bool, clock: GSBotClock = null) -> Vector3:
-	var at := here + Vector3(away.x, 0.0, away.y) * 5.0
-	if snaps:
-		var t_walk := Time.get_ticks_usec() if GSBotClock.on else 0
-		var snapped := world.walkable_near(at)
-		if t_walk:
-			GSBotClock.add(clock, GSBotClock.Q_WALKABLE, t_walk)
-		return snapped if snapped != Vector3.INF else here
-	return at
-
-
-## A vantage: a waypoint that sees other waypoints far off, higher the better, not too near
-## [param away_from]. `{at, face}` or empty.
-static func vantage(here: Vector3, away_from: Vector3, world: GSBotWorld, rng: GSRandomStream,
-		clock: GSBotClock = null) -> Dictionary:
-	var t_way := Time.get_ticks_usec() if GSBotClock.on else 0
-	var points := world.waypoints()
-	if t_way:
-		GSBotClock.add(clock, GSBotClock.Q_WAYPOINTS, t_way)
-	var n := points.size()
-	if n == 0:
-		return {}
-	var best: Dictionary = {}
-	var best_score := -INF
-	for _i in 6:
-		var at := points[mini(n - 1, int(rng.next_unit() * n))]
-		var far := at.distance_to(here)
-		if far > VANTAGE_FAR or (away_from != Vector3.INF and at.distance_to(away_from) < 4.0):
-			continue
-		var eye := at + Vector3.UP * 1.6
-		var seen := 0
-		var face := Vector3.INF
-		for _j in 3:
-			var q := points[mini(n - 1, int(rng.next_unit() * n))]
-			var gap := q.distance_to(at)
-			if gap < 8.0 or gap > 70.0:
-				continue
-			var t_sight := Time.get_ticks_usec() if GSBotClock.on else 0
-			var sees := world.line_of_sight(eye, q + Vector3.UP * 1.2)
-			if t_sight:
-				GSBotClock.add(clock, GSBotClock.Q_SIGHT, t_sight)
-			if sees:
-				seen += 1
-				if face == Vector3.INF:
-					face = q
-		var score := float(seen) + (at.y - here.y) * 0.1 - far * 0.02 + rng.next_unit() * 0.5
-		if score > best_score:
-			best_score = score
-			best = {"at": at, "face": face}
-	return best
 
 
 func describe() -> Dictionary:

@@ -90,15 +90,8 @@ var _cursor: int = 0
 ## Microseconds a [method join_step] called with no deadline may work before it returns (0 = unlimited, the
 ## whole join in one call, its map update on this thread). A game's per-tick budget for the join, so a converted map's first slice stays in a tick.
 var slice_usec: int = 0
-## Metres a button may be used from, and how far from the mesh a teleport box may lie and still be entered by a step.
-const USE_REACH := 1.6
-const ENTRY_SLACK := 1.0
 ## The mesh floats this far above the floor a body stands on, so a flat volume laid in the floor lies just below it.
 const MESH_FLOAT := 0.35
-
-## Metres a shot button may be shot from: a bot with no weapon in hand is the map's own damage on it, so the reach is a
-## stand-in for a sight line, not a ranged attack.
-const SHOOT_REACH := 3.0
 
 ## Damage at or above which a hurt volume counts as a kill, and the metres a kill box is grown by.
 var lethal: float = 100.0
@@ -229,80 +222,27 @@ func ladder_of(ride_id: int) -> Dictionary:
 	return ladders[i]
 
 
-## One-way up edge from ladder [param i]'s foot to its top, both on the mesh; false when it is joined already or has no ends.
 ## Takes in the teleports a button has enabled since [method read] and joins them. Returns how many are new.
 func refresh(nav: GSBotNav, destinations: Dictionary) -> int:
-	var fresh := 0
-	for l in later.duplicate():
-		var node: Object = l["node"]
-		if node.has_method("active") and node.call("active"):
-			later.erase(l)
-			var before := teleports.size()
-			_add_teleport(node, destinations)
-			fresh += teleports.size() - before
-	if fresh > 0:
-		var _stats := join(nav)
-	return fresh
+	return GSSimBotLinks.refresh(self, nav, destinations)
 
 
 ## The nearest gadget not in [param done] whose teleport is still disabled ([param any]: every gadget), within [param within] metres of walking from [param feet];
 ## it gains `"at"` (the mesh point) and `"metres"`, or an empty dictionary.
 func next_gadget(nav: GSBotNav, feet: Vector3, done: Dictionary, any: bool = false, within: float = 60.0) -> Dictionary:
-	var best := {}
-	var best_metres := within
-	for g in gadgets:
-		if done.has(g["index"]) or not (any or _wanted(g)) or not _available(g):
-			continue
-		var at := _stand(nav, g)
-		if at == Vector3.INF:
-			continue
-		var path := nav.path(feet, at)
-		if path.size() < 2 and feet.distance_to(at) > 1.0:
-			continue
-		if not path.is_empty() and path[path.size() - 1].distance_to(at) > 1.0:
-			continue
-		var metres := 0.0
-		for i in range(1, path.size()):
-			metres += path[i - 1].distance_to(path[i])
-		if metres < best_metres:
-			best_metres = metres
-			best = g.duplicate()
-			best["at"] = at
-			best["metres"] = metres
-	return best
+	return GSSimBotLinks.next_gadget(self, nav, feet, done, any, within)
 
 
 ## The nearest joined teleport not in [param taken] (teleport index to anything) that a bot at [param feet] can walk to:
 ## `{"index", "kind": "teleport", "box", "at", "metres"}` shaped like a gadget, or an empty dictionary.
 func next_teleport(nav: GSBotNav, feet: Vector3, taken: Dictionary) -> Dictionary:
-	var best := {}
-	var best_metres := INF
-	for i in teleports.size():
-		var t := teleports[i]
-		if taken.has(TELEPORT_ID + i) or not _attached.has(i):
-			continue
-		var at: Vector3 = t["from"]
-		var path := nav.path(feet, at)
-		if path.is_empty() or path[path.size() - 1].distance_to(at) > 1.0:
-			continue
-		var metres := 0.0
-		for j in range(1, path.size()):
-			metres += path[j - 1].distance_to(path[j])
-		if metres < best_metres:
-			best_metres = metres
-			best = {"index": TELEPORT_ID + i, "kind": "teleport", "box": t["box"], "at": at, "metres": metres}
-	return best
+	return GSSimBotLinks.next_teleport(self, nav, feet, taken)
 
 
 ## Whether a body at [param feet] (radius, height) is where [param gadget] fires: inside a trigger's volume, or
 ## within reach of a button.
 func at_gadget(gadget: Dictionary, feet: Vector3, radius: float = 0.35, height: float = 1.8) -> bool:
-	var box: AABB = gadget["box"]
-	if gadget["kind"] == "shoot":
-		return box.grow(SHOOT_REACH).has_point(feet + Vector3(0.0, 0.9, 0.0))
-	if gadget["kind"] == "use":
-		return box.grow(USE_REACH).has_point(feet + Vector3(0.0, 0.9, 0.0))
-	return box.grow(0.1).intersects(AABB(feet - Vector3(radius, 0.0, radius), Vector3(radius * 2.0, height, radius * 2.0)))
+	return GSSimBotLinks.at_gadget(gadget, feet, radius, height)
 
 
 ## The entity indices of the touch doors a body at [param feet] (radius, height) is overlapping.
@@ -574,33 +514,6 @@ func _read_gadgets(world: Object, io: Object) -> void:
 		gadgets.append(g)
 
 
-## Whether a teleport the gadget feeds is still disabled.
-func _wanted(gadget: Dictionary) -> bool:
-	for l in later:
-		if (gadget["feeds"] as PackedInt32Array).has(int(l["entity"])):
-			return true
-	return false
-
-
-## Whether the gadget can fire now: a trigger volume that is enabled.
-func _available(gadget: Dictionary) -> bool:
-	var node: Object = gadget["node"]
-	if node == null:
-		return true
-	if gadget["kind"] == "walk":
-		return node.has_method("active") and bool(node.call("active"))
-	return not bool(node.get("locked")) and bool(node.get("alive"))
-
-
-## The mesh point a bot stands on to fire [param gadget], INF when the mesh never gets there.
-func _stand(nav: GSBotNav, gadget: Dictionary) -> Vector3:
-	var box: AABB = gadget["box"]
-	if gadget["kind"] == "walk":
-		return _entry(nav, box, 0.0)
-	var near := nav.closest(box.get_center())
-	return near if at_gadget(gadget, near) else Vector3.INF
-
-
 func _skip(why: String) -> void:
 	skipped[why] = int(skipped.get(why, 0)) + 1
 
@@ -623,8 +536,3 @@ func _feet(box: AABB) -> AABB:
 
 func _grown(box: AABB) -> AABB:
 	return AABB(box.position - Vector3(margin, 0.0, margin), box.size + Vector3(margin * 2.0, 0.0, margin * 2.0))
-
-
-## A mesh point inside [param box], nearest its middle, or INF when the floor never enters it.
-static func _entry(nav: GSBotNav, box: AABB, slack: float = 0.0) -> Vector3:
-	return GSSimBotJoin.entry(nav, box, slack)

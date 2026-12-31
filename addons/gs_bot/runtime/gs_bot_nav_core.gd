@@ -421,37 +421,9 @@ func closest(at: Vector3) -> Vector3:
 	return GSSimBotNavigation.closest(self, at)
 
 
-## The physics space of the world last baked in, or null (never baked, or that world is gone).
-func _space() -> PhysicsDirectSpaceState3D:
-	return _space_state
-
-
 ## A point on the mesh, drawn from [param stream] weighted by area.
 func random_point(stream: GSRandomStream) -> Vector3:
-	if not is_baked():
-		return Vector3.ZERO
-	var pick := stream.next_range_f(0.0, _total_area)
-	var lo := 0
-	var hi := _areas.size() - 1
-	while lo < hi:
-		var mid := (lo + hi) / 2
-		if _areas[mid] < pick:
-			lo = mid + 1
-		else:
-			hi = mid
-	var polygon := mesh.get_polygon(lo)
-	var vertices := mesh.get_vertices()
-	# A triangle of the fan, then a point in it.
-	var fan := stream.next_range_i(1, maxi(polygon.size() - 2, 1))
-	var a := vertices[polygon[0]]
-	var b := vertices[polygon[fan]]
-	var c := vertices[polygon[mini(fan + 1, polygon.size() - 1)]]
-	var u := stream.next_unit()
-	var v := stream.next_unit()
-	if u + v > 1.0:
-		u = 1.0 - u
-		v = 1.0 - v
-	return a + (b - a) * u + (c - a) * v
+	return GSSimBotNavigation.random_point(self, stream)
 
 
 ## Frees the navigation map. Call when the map it was baked from goes away.
