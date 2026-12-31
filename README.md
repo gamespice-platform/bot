@@ -20,7 +20,7 @@ How well it does all that is a profile of about forty numbers. Four presets (`ea
 It also has a pool of bot names, so a scoreboard never shows "Bot 2", and a roster that adds or removes bots to reach a count (GameSpice Server's `GSBotQuota` says what the count is).
 
 ## Install / Getting started
-You need [Godot 4.7](https://godotengine.org/download). The easiest way to get this addon and the ones it needs is [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap), which clones every project and links the addons into each one.
+You need [Godot 4.7+](https://godotengine.org/download). The easiest way to get this addon and the ones it needs is [GameSpice Bootstrap](https://github.com/gamespice-platform/bootstrap), which clones every project and links the addons into each one.
 
 ```bash
 git clone https://github.com/gamespice-platform/bot
