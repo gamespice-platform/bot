@@ -83,7 +83,7 @@ static func drops_of(drops: Object, arsenal: Object, rater: Callable = Callable(
 ## Sets [member GSBotWorld.drops_fn]. [param drops_source] returns the drop set (or null),
 ## [param arsenal_source] any arsenal whose catalogue knows the weapons.
 static func wire(world: GSBotWorld, drops_source: Callable, arsenal_source: Callable, rater: Callable = Callable()) -> void:
-	world.drops_fn = func() -> Array: return drops_of(drops_source.call(), arsenal_source.call(), rater)
+	world.drops_fn = func() -> Array: return drops_of(drops_source.call(), arsenal_source.call(), rater)  # hot-script: hook callback for events, setup or a script override, not on a traced tick path. Per-tick work here: WRITE IT IN RUST.
 	world._drop_packer = DropPacker.new(drops_source, arsenal_source, rater)
 	world._stock_drop_fn = world.drops_fn
 
