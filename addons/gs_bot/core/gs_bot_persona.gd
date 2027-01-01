@@ -115,6 +115,7 @@ func profile_over(base: GSBotProfile) -> GSBotProfile:
 ## Writes this persona's profile for one bot into [param out], in place: [param base] (or the persona's
 ## difficulty), its skill values, its scale, then the bot's own [member spread] drawn from [param bot_seed].
 ## turn_rate never rises above the base's: bot_turn_rate is the server's promise of the fastest view.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func derive_into(out: GSBotProfile, base: GSBotProfile, bot_seed: int) -> void:
 	var start: GSBotProfile = GSBotProfile.preset(difficulty) if difficulty != "" else null
 	out.copy_from(start if start != null else base)

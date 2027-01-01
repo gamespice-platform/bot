@@ -78,6 +78,7 @@ static func _vouched(brain: GSBotBrain) -> bool:
 
 
 ## [member audit]'s log line for each row of [param stale]; gs-sim counts them.
+# hot-script: rules logs when a script override keeps a turn off the native path. Per-tick work here: WRITE IT IN RUST.
 static func _warn_stale(brains: Array[GSBotBrain], stale: PackedInt32Array) -> void:
 	for i in stale:
 		GSLog.warn(CHANNEL, "a seat vouched for a stale row", {"bot": brains[i].id})

@@ -45,6 +45,7 @@ var held := false:
 
 ## Adds a one-way edge from [param from] to [param to] that is ridden, not walked (a surf ramp, a drop), under [param id]; [method route] crosses it when cheaper and says where. [param cost] scales its length. Kept across a re-bake; [method clear_rides] drops them.
 ## It is a navigation link because the bake leaves out faces steeper than the slope limit, so surf maps are islands.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func add_ride(from: Vector3, to: Vector3, id: int, cost: float = 1.0) -> void:
 	var ride := {"id": id, "from": from, "to": to, "cost": cost, "rid": RID()}
 	_rides.append(ride)
@@ -74,6 +75,7 @@ func end_batch() -> void:
 ## Ends [member held] and any [method begin_batch], links the rides they kept back and sends the map its one update:
 ## on this thread, or with [param background] on the navigation server's threads, the map's link sync costing time
 ## in links times polygons (a second on a big converted map). [method is_ready] answers false until [method settled].
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func release(background: bool) -> void:
 	_batching = false
 	_release_background = background

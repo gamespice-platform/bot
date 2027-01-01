@@ -135,6 +135,7 @@ static func derived(base: GSBotSettings, persona: GSBotPersona, bot_seed: int) -
 
 
 ## Re-derives from the base when it changed since; true when it did. One int compare otherwise.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func sync() -> bool:
 	if _base == null or _base.revision == _base_revision:
 		return false
@@ -144,6 +145,7 @@ func sync() -> bool:
 	return true
 
 
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func difficulty() -> String:
 	return profile.preset_name
 
@@ -427,6 +429,7 @@ func bind_console(local: Object) -> bool:
 
 # Reading it
 
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func _bump() -> void:
 	revision += 1
 	changed.emit()

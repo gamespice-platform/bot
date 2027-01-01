@@ -42,6 +42,7 @@ func _init(p_config: GSBotRideConfig, p_schema: Variant, p_sim: Variant, p_host:
 
 
 ## True when the host has what a replay needs; otherwise the reason.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func ready() -> GSResult:
 	for m in [&"replay_start", &"replay_command", &"landing"]:
 		if host == null or not host.has_method(m):

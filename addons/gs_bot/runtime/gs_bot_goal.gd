@@ -37,6 +37,7 @@ func due(now: float) -> bool:
 
 
 ## Forgets the job (a respawn); the next think plans again.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func reset() -> void:
 	kind = &""
 	dest = Vector3.INF

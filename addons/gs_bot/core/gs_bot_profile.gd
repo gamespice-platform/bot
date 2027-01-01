@@ -227,6 +227,7 @@ static var moved := 0
 
 
 ## A profile set to [param name]'s column, or null for a name that is not a preset.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func preset(name: String) -> GSBotProfile:
 	var column := preset_column(name)
 	if column < 0:
@@ -237,6 +238,7 @@ static func preset(name: String) -> GSBotProfile:
 
 
 ## The SPEC column for a preset name, or -1.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func preset_column(name: String) -> int:
 	var index := PRESETS.find(name.strip_edges().to_lower())
 	return COL_FIRST_PRESET + index if index >= 0 else -1
@@ -251,6 +253,7 @@ static func fields() -> PackedStringArray:
 
 
 ## The SPEC row for [param field], or an empty array.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func spec_for(field: String) -> Array:
 	for row: Array in SPEC:
 		if row[COL_FIELD] == field:
@@ -269,6 +272,7 @@ static func preset_value(name: String, field: String) -> float:
 
 ## Every field to [param name]'s column. A name that is not a preset is refused and nothing
 ## changes, so a typo leaves the bots as they were rather than half-changed.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func apply_preset(name: String) -> GSResult:
 	var column := preset_column(name)
 	if column < 0:
@@ -281,6 +285,7 @@ func apply_preset(name: String) -> GSResult:
 
 ## Whether [param field]'s maximum is a fact, not a taste: a chance or fraction (max 1) or the view cone
 ## (360 degrees) has nothing above it. Every other maximum is a guide; a value over it is used, with a warning.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func is_hard_max(field: String) -> bool:
 	var row := spec_for(field)
 	return not row.is_empty() and (float(row[COL_MAX]) <= 1.0 or field == "fov")
@@ -288,6 +293,7 @@ static func is_hard_max(field: String) -> bool:
 
 ## Why [param value] is not acceptable for [param row]'s field, or "" when it is: under the minimum
 ## (zero or below where the minimum is above zero is physically meaningless) or over a [method is_hard_max].
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func _refusal(row: Array, value: float) -> String:
 	var field := String(row[COL_FIELD])
 	if is_nan(value) or value < float(row[COL_MIN]):
@@ -298,6 +304,7 @@ static func _refusal(row: Array, value: float) -> String:
 
 
 ## A value over a field's guide maximum is used as given; this says so, once per field.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func _warn_over(row: Array, value: float) -> void:
 	var field := String(row[COL_FIELD])
 	if value > float(row[COL_MAX]) and not _warned_over.has(field):
@@ -330,6 +337,7 @@ func set_field(field: String, text: String) -> GSResult:
 ## Sets one field to a number; false for an unknown field. A derived value (a persona's scale and
 ## spread) under the minimum or over a fact-maximum is pulled to it with a warning, once per field;
 ## over a guide maximum it is used as given.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func set_number(field: String, value: float) -> bool:
 	var row := spec_for(field)
 	if row.is_empty():
@@ -348,6 +356,7 @@ func set_number(field: String, value: float) -> bool:
 
 
 ## Every field copied from [param other], in place, so a brain holding this sees it.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func copy_from(other: GSBotProfile) -> void:
 	preset_name = other.preset_name
 	for row: Array in SPEC:
@@ -355,6 +364,7 @@ func copy_from(other: GSBotProfile) -> void:
 		set(key, other.get(key))
 
 
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 func get_field(field: String) -> float:
 	return float(get(StringName(field)))
 
@@ -386,6 +396,7 @@ func describe_lines() -> PackedStringArray:
 	return out
 
 
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func _fmt(value: float) -> String:
 	if is_equal_approx(value, roundf(value)):
 		return str(int(roundf(value)))

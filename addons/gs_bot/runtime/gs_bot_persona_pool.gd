@@ -30,6 +30,7 @@ func load_from(set: Object) -> int:
 
 
 ## `"medic:3,scout:1"` into `{medic: 3.0, scout: 1.0}`; bad pieces are skipped. A bare id weighs 1.
+# hot-script: rules runs when a bot is made, its settings change or navigation is built. Per-tick work here: WRITE IT IN RUST.
 static func parse_override(text: String) -> Dictionary:
 	var out := {}
 	for piece in text.split(",", false):
