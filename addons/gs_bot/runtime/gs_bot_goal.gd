@@ -1,5 +1,5 @@
 class_name GSBotGoal
-extends RefCounted
+extends GSSimBotGoalState
 
 ## One bot's current job in a flag or hill mode: where to go and how much else may distract it, re-planned every [constant REPLAN] seconds from the [GSBotObjective] the world holds.
 ## Carrying a flag: capture (run home, no pickups, fights on the move; urgent), but first return its own flag when that lies loose within NEAR_FLAG (nothing scores while it is away). Own flag dropped: return (defenders and supporters, and anybody close). Own flag carried: intercept (chase the carrier; defenders, supporters, anybody close). Attack: grab the enemy flag, or escort a teammate who has it. Support: escort a carrier, else hold the ground between the bases. Defend: patrol within bot_defend_radius of home, hold and watch the way in; does not chase a sound or a lost target beyond twice that. A hill instead: defend holds on it, attack takes it when another team has it (else hunts), support holds a ring around it facing in.
@@ -16,49 +16,8 @@ const ARRIVED_HEIGHT := 1.5
 var role: StringName = GSBotObjective.ROAM
 ## &"" when the bot has no job this moment (free roam or no objective).
 var kind: StringName = &""
-## The native seat of the brain this serves (GSSimBotSeat), told of every write its row was made from; null without one.
-var row_seat: Object = null
-
-var dest: Vector3 = Vector3.INF:
-	set(value):
-		if value != dest:
-			dest = value
-			if row_seat != null:
-				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
-## Carrying a flag: nothing but enemies in its face distracts it.
-var urgent: bool = false:
-	set(value):
-		if value != urgent:
-			urgent = value
-			if row_seat != null:
-				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
-## Where [member leash] is measured from; INF for no leash.
-var anchor: Vector3 = Vector3.INF:
-	set(value):
-		if value != anchor:
-			anchor = value
-			if row_seat != null:
-				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
-var leash: float = INF:
-	set(value):
-		if value != leash:
-			leash = value
-			if row_seat != null:
-				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
-## Where an arrived bot looks while it holds; INF to look about.
-var face: Vector3 = Vector3.INF:
-	set(value):
-		if value != face:
-			face = value
-			if row_seat != null:
-				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
-
-var _next: float = -INF:
-	set(value):
-		if value != _next:
-			_next = value
-			if row_seat != null:
-				row_seat.call(&"row_touch")  # perf-lint: allow dynamic_call an optional native class; only on a change
+# row_seat, dest, urgent, anchor, leash, face and _next are GSSimBotGoalState's (gs-sim, gs_bot/goal.rs): a write that
+# changes one tells the brain's seat (GSSimBotSeat) that its row is stale.
 var _free_until: float = -INF
 var _hold_until: float = -INF
 var _offset: float = 0.0
