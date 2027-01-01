@@ -19,7 +19,7 @@ var _pushes: Object = ClassDB.instantiate(NATIVE_CLASS) if ClassDB.class_exists(
 ## A unit flat push (or zero) per entry, away from the others of its group within [member radius]. An entry whose group
 ## is negative is neither pushed nor avoided. [param ids] must be distinct; they break the tie between coincident bodies.
 ## Without GameSpice Sim's library nobody is pushed.
-func pushes(ids: PackedInt64Array, at: PackedVector3Array, groups: PackedInt32Array) -> PackedVector3Array:
+func pushes(ids: PackedInt64Array, at: PackedVector3Array, groups: PackedInt32Array) -> PackedVector3Array:  # hot-script: hook the stock spacing is native; asked only for a subclass. Per-tick work here: WRITE IT IN RUST.
 	if _pushes != null:
 		return _pushes.pushes(ids, at, groups, radius)
 	var out := PackedVector3Array()
@@ -29,6 +29,7 @@ func pushes(ids: PackedInt64Array, at: PackedVector3Array, groups: PackedInt32Ar
 
 ## [param move] (x right, y forward, as GSFpsCommand's) with [param push] (world space) added for a view of
 ## [param yaw] degrees, no longer than a full input.
+# hot-script: hook the stock spacing is native; asked only for a subclass. Per-tick work here: WRITE IT IN RUST.
 func nudge(move: Vector2, yaw: float, push: Vector3) -> Vector2:
 	if push == Vector3.ZERO:
 		return move

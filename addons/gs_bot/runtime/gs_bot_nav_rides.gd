@@ -97,6 +97,7 @@ func _links_landed() -> void:
 
 ## One map update, on this thread or (with [param background]) the server's; a background update still running is
 ## waited out first, so updates land in order and a synchronous caller sees its links on return.
+# hot-script: hook runs when the map or ride changes. Per-tick work here: WRITE IT IN RUST.
 func _sync_map(background: bool) -> void:
 	GSSimBotJoin.sync(self, background)
 
@@ -119,6 +120,7 @@ func clear_rides() -> void:
 
 
 ## Sends the server the rides added while [member held] or batched, in one map update.
+# hot-script: hook runs when the map or ride changes. Per-tick work here: WRITE IT IN RUST.
 func _link_pending(background: bool) -> void:
 	GSSimBotJoin.pending(self, background)
 

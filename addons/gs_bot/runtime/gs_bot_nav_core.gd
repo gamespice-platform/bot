@@ -564,6 +564,7 @@ func _rides_between_islands() -> Dictionary:
 
 ## Finds the islands at each ride edge's two ends not yet found for this mesh, until [param until_usec] (0 runs it out), and answers whether all are found. Otherwise [method joined]'s first ask snaps every end at once (100 ms on a 50k-polygon map).
 ## [GSBotLinks]'s join runs it a slice at a time before it releases the nav.
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func resolve_rides(until_usec: int) -> bool:
 	return GSSimBotJoin.resolve(self, until_usec)
 

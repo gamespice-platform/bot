@@ -19,6 +19,7 @@ var mt_misses := 0
 
 
 ## Hands [member _mind] the world's sight LOD when it changed.
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _lod_sync(world: GSBotWorld) -> void:
 	_mind.take_lod(self, world)
 

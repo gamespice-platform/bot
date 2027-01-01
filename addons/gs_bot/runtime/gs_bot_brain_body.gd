@@ -32,5 +32,6 @@ var _aim_style := -1
 
 
 ## The style's own aim factors into the aim, once per change of style.
+# hot-script: hook asked only for a subclass that overrides it. Per-tick work here: WRITE IT IN RUST.
 func _aim_styled() -> void:
 	_mind.take_style(self, style)

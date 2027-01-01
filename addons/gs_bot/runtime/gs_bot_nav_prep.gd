@@ -47,5 +47,6 @@ func is_done() -> bool:
 
 
 ## Works on until [param until_usec] (0 runs it out) and answers whether all is done; [param nav] has it from then on.
+# hot-script: rules runs while a file loads. Per-tick work here: WRITE IT IN RUST.
 func step(nav: Object, until_usec: int) -> bool:
 	return GSSimBotJoin.prepare(nav, self, until_usec)
