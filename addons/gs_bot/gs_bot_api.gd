@@ -125,5 +125,8 @@ extends RefCounted
 # 107: native contact table indexing and lazy view synchronization (gs_sim >= 429).
 # 108: native world sight scan, sensed rows, smoke and sound access (gs_sim >= 430).
 # 109: native ride ranking and weighted choice (gs_sim >= 431).
-const LEVEL := 109
-const OLDEST := 1
+# 110: Gone with the move into GameSpice Sim (needs 1129): GSBotContactTable.size, GSBotAim.direction, GSBotArms.pack_drops,
+#      GSBotClock.lap, GSBotObjective.flag_at, GSBotPickup.idle and idled, GSBotStyle.after_fight, lead, cover_near and
+#      vantage, GSBotTricks.sync_out and take, GSBotUnstick.take, GSBotWorld.wall_ahead. New: GSBotSurfRide.fc_recording.
+const LEVEL := 110
+const OLDEST := 110
