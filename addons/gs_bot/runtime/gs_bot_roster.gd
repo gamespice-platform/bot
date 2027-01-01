@@ -37,6 +37,7 @@ var _given: int = 0
 ## [code](name: String) -> id[/code], where 0, null or "" means the game refused (and adding
 ## stops); [param remove] is [code](id) -> void[/code]. [param taken] is every name in use,
 ## people included, so a bot never shares a person's name. Returns the ids after.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func keep(wanted: int, current: Array, add: Callable, remove: Callable, taken: Array = []) -> Array:
 	var ids := current.duplicate()
 	var names := taken.duplicate()
@@ -58,6 +59,7 @@ func keep(wanted: int, current: Array, add: Callable, remove: Callable, taken: A
 
 
 ## The next name, not in [param taken].
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func next_name(taken: Array) -> String:
 	_given += 1
 	return GSBotNames.pick(taken, _given, pool, prefix)

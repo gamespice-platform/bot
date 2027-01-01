@@ -36,6 +36,7 @@ var _samples: int = 0
 
 
 ## Folds one episode; a different kind, map or version is refused (false). [param today] is `YYYY-MM-DD` UTC, empty for now.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func fold(ep: GSBotDemoEpisode, today: String = "") -> bool:
 	if ep.kind != KIND or ep.sample_count() == 0 or ep.frame_size <= maxi(x_index, maxi(z_index, fight_index)):
 		return false
@@ -67,6 +68,7 @@ func fold(ep: GSBotDemoEpisode, today: String = "") -> bool:
 
 
 ## Folds the `place` episodes of a store for the labels named (a label is an episode key such as a team); the value is how many were folded.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func fold_store(store: GSBotDemoStore, p_map_id: String, p_version: String, labels: Array, limit: int = 500, today: String = "") -> GSResult:
 	var folded := 0
 	for label: String in labels:

@@ -526,6 +526,7 @@ const ISLAND_CELL := 2.0
 ## The triangles of the islands [param indices] by grid cell, eleven values each (cell x and z, three corners): the landing of
 ## a simulated ride's course, as gs-player-controller's `GSFpsSimulator.set_ahead` takes it.
 # native-twin: GSSimNavPoly.island_triangles
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func island_triangles(indices: PackedInt32Array) -> PackedFloat64Array:
 	if islands().is_empty() or _poly_index == null:
 		return PackedFloat64Array()

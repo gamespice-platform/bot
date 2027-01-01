@@ -35,6 +35,7 @@ const SPREAD_FIELDS: PackedStringArray = ["reaction", "aim_error", "aim_floor", 
 
 
 ## The `bot` profile schema as plain dictionaries (the shape of GameSpice Profile's field()), so GameSpice Bot needs no GameSpice Profile.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func schema() -> Array:
 	var out: Array = [
 		{"name": "name", "type": "string", "default": ""},

@@ -36,6 +36,7 @@ var _row_through := false
 
 ## Learns of the plain thinks GSBotThinkAll did not tell this brain of (GSSimBotSeat.sync_brain).
 # native-twin: GSSimBotSeat.sync_brain
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _row_sync() -> void:
 	if _row_seat != null:
 		_row_seat.sync_brain(self)
@@ -56,6 +57,7 @@ func row_plain() -> bool:
 
 ## The intent of the latest think when it was plain, else null. The same object until the next think.
 # native-twin: GSSimBotSeat.brain_intent
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func row_intent() -> GSBotIntent:
 	return _row_seat.brain_intent(self) if _row_seat != null else null
 

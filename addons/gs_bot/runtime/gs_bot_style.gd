@@ -220,6 +220,7 @@ func _init(id: int = 0) -> void:
 	_rng = GSRandomStream.new(id).stream(&"gs_bot_style")  # a seed key, not a name: renaming it reshuffles every bot
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func label() -> String:
 	return "%s/%s" % [klass, str(row.get("name", ""))] if active else ""
 

@@ -56,6 +56,7 @@ var _total: int = 0
 
 
 ## Folds one episode; another kind, map or version, a frame too small, or no first shot is refused (false), a cheat or excluded one is dropped (false, counted).
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func fold(ep: GSBotDemoEpisode) -> bool:
 	if ep.kind != KIND or ep.sample_count() == 0 or ep.rate <= 0.0 or ep.frame_size <= maxi(error_index, maxi(fire_index, track_index)):
 		return false
@@ -99,6 +100,7 @@ func fold(ep: GSBotDemoEpisode) -> bool:
 
 
 ## Folds the `engage` episodes of a store for the labels named (a label is an episode key such as a game); the value is how many were folded.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func fold_store(store: GSBotDemoStore, p_map_id: String, p_version: String, labels: Array, limit: int = 500) -> GSResult:
 	var folded := 0
 	for label: String in labels:
@@ -194,6 +196,7 @@ func describe_lines() -> PackedStringArray:
 	return PackedStringArray(["aim stats %s@%s: %d episodes, %d dropped, %d labels" % [map_id, map_version, _total, dropped, _sketches.size()]])
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func _add(sketch: Dictionary, metric: String, value: float) -> void:
 	var bins: PackedInt32Array = sketch.get(metric, PackedInt32Array())
 	if bins.is_empty():

@@ -105,6 +105,7 @@ static var _native: Object = null
 
 ## What [param state] is in: the goal, a pit, below the course, or none of those. Override for
 ## a course whose goal or pits are not boxes and callables.
+# hot-script: hook asked by gs-sim only where a game overrides it. Per-tick work here: WRITE IT IN RUST.
 func event_at(state: Variant) -> int:
 	if _native == null:
 		_native = ClassDB.instantiate(&"GSSimSurfRide")

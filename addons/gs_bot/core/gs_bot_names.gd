@@ -70,6 +70,7 @@ const POOL := [
 ## A name not in [param taken], chosen from [param salt]. [param pool] is tried first, for a game
 ## with its own theme, and [constant POOL] once the theme runs out; [param prefix] goes in front
 ## ("[BOT] " for a game that wants it).
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func pick(taken: Array, salt: int, pool: Array = [], prefix: String = "") -> String:
 	var pools: Array = [POOL] if pool.is_empty() else [pool, POOL]
 	var used := {}

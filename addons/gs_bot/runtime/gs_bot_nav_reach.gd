@@ -6,6 +6,7 @@ const NO_NEXT: Array = []  ## Read-only "no edges" default for graph lookups.
 
 
 ## Per island with a ride out of it, which islands rides reach from there (a walk over each from [param graph]).
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 static func reach_of(graph: Dictionary) -> Dictionary[int, PackedByteArray]:  # perf-lint: allow untyped_array the ride graph as _rides_between_islands builds it
 	var size := 0
 	for a: int in graph:

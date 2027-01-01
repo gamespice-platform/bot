@@ -86,6 +86,7 @@ func eye() -> Vector3:
 	return position + Vector3.UP * eye_height
 
 
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func aim_point() -> Vector3:
 	return position + Vector3.UP * aim_height
 

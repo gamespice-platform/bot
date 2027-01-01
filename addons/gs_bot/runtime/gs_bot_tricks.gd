@@ -51,6 +51,7 @@ var clock: GSBotClock = null
 
 
 ## Forgets a plan: a respawn, or a trick the world changed under.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func reset() -> void:
 	_phase = Phase.IDLE
 	_wall = Vector3.ZERO

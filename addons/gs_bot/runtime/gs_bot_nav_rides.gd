@@ -103,6 +103,7 @@ func _sync_map(background: bool) -> void:
 
 
 ## The ride edges added, as `{"id", "from", "to", "cost"}`.
+# hot-script: rules runs at load, on an event or for tools. Per-tick work here: WRITE IT IN RUST.
 func rides() -> Array[Dictionary]:
 	var out: Array[Dictionary] = []
 	for ride in _rides:
