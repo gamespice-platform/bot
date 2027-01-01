@@ -76,7 +76,7 @@ static func pick(taken: Array, salt: int, pool: Array = [], prefix: String = "")
 	var used := {}
 	for t in taken:
 		used[String(t)] = true
-	var at := GSRandomStream.new(salt).stream(&"gs_bot_names").unit_at(0)
+	var at: float = GSRandomStream.new(salt).stream(&"gs_bot_names").unit_at(0)
 	for round_ in range(1, 100):
 		for names: Array in pools:
 			var start := int(at * float(names.size()))

@@ -82,7 +82,7 @@ func _test_duels() -> void:
 
 ## One round: +1 the bot won, -1 it lost, 0 nobody died in ten seconds.
 func _duel(s: GSBotSettings, round_: int) -> int:
-	var rng := GSRandomStream.new(round_).stream(&"duel")
+	var rng: GSRandomStream = GSRandomStream.new(round_).stream(&"duel")
 	# Who has the drop varies, as it does in a match: the bot may face the opponent or have
 	# its back to them (and then only hears the first shots), and the opponent's own reaction
 	# varies from round to round around OPP_REACTION.
