@@ -123,6 +123,7 @@ func _link_pending(background: bool) -> void:
 	GSSimBotJoin.pending(self, background)
 
 
+# hot-script: rules runs once at load or setup: map load. Per-tick work here: WRITE IT IN RUST.
 func _link(ride: Dictionary) -> void:
 	var link := NavigationServer3D.link_create()
 	NavigationServer3D.link_set_map(link, _map)

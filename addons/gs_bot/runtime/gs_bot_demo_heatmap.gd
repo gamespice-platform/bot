@@ -134,6 +134,7 @@ func _row(cell: Vector2i, label: String) -> Array:
 
 
 ## 1 for today, halving every half-life; an unreadable day counts as today.
+# hot-script: rules runs once at load or setup: and tool/report: hot weighting is native. Per-tick work here: WRITE IT IN RUST.
 func _decay(day: String, today: String) -> float:
 	var then := Time.get_unix_time_from_datetime_string(day + "T00:00:00") if day != "" else 0.0
 	var now := Time.get_unix_time_from_datetime_string(today + "T00:00:00") if today != "" else Time.get_unix_time_from_system()

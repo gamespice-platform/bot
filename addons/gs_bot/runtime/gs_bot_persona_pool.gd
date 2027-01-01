@@ -41,6 +41,7 @@ static func parse_override(text: String) -> Dictionary:
 	return out
 
 
+# hot-script: rules runs on an event: bot join, leave or admin command. Per-tick work here: WRITE IT IN RUST.
 func set_override(text: String) -> void:
 	override = parse_override(text)
 
@@ -120,11 +121,13 @@ func deal(bot: StringName, rng: RandomNumberGenerator) -> GSBotPersona:
 	return best
 
 
+# hot-script: rules runs on an event: bot join, leave or admin command. Per-tick work here: WRITE IT IN RUST.
 func release(bot: StringName) -> void:
 	_given.erase(bot)
 
 
 ## Forgets who has what, so the next draw is new (after the personas or the override changed).
+# hot-script: rules runs on an event: bot join, leave or admin command. Per-tick work here: WRITE IT IN RUST.
 func reset_assignments() -> void:
 	_given.clear()
 

@@ -494,7 +494,7 @@ func route_as(from: Vector3, to: Vector3, side: int) -> Dictionary:  # perf-lint
 ## The mesh's islands: polygons joined by shared edges, biggest first, as `{"index", "area",
 ## "polygons": PackedInt32Array, "bounds": AABB, "centre": Vector3}`. What a walked route cannot
 ## leave: on a combat surf map each platform group is one, and a ride edge joins two.
-func islands() -> Array[Dictionary]:
+func islands() -> Array[Dictionary]:  # hot-script: rules runs once at load or setup. Per-tick work here: WRITE IT IN RUST.
 	if not _islands.is_empty() or mesh == null:
 		return _islands
 	var _ready := _prep_step(0, true)

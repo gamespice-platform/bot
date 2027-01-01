@@ -403,6 +403,7 @@ func _scores(volume: Object) -> bool:
 	return false
 
 
+# hot-script: rules runs once at load or setup: link graph build. Per-tick work here: WRITE IT IN RUST.
 func _add_teleport(node: Object, destinations: Dictionary) -> void:
 	var volume: Object = node.get("volume")
 	if str(volume.get("filter")) != "":
@@ -514,6 +515,7 @@ func _read_gadgets(world: Object, io: Object) -> void:
 		gadgets.append(g)
 
 
+# hot-script: rules runs once at load or setup: link graph build. Per-tick work here: WRITE IT IN RUST.
 func _skip(why: String) -> void:
 	skipped[why] = int(skipped.get(why, 0)) + 1
 

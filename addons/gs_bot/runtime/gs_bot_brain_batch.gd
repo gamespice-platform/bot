@@ -45,6 +45,7 @@ func _clock_fold() -> void:
 
 
 ## The end of a think of which [param did] (T_*) is done: tricks, a policy, the climb and the unstick.
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func _finish(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, did: int, out: GSBotIntent) -> GSBotIntent:
 	aim._n.think_end(self, me, world, p, now, dt, did, out)
 	return out

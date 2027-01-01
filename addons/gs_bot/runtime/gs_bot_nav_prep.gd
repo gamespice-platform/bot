@@ -35,11 +35,13 @@ func _init(of_mesh: NavigationMesh, of_generation: int) -> void:
 
 
 ## Whether this is of [param of_mesh] as baked in [param of_generation] (a mesh edited since has other counts).
+# hot-script: rules runs once at load or setup: bake prep. Per-tick work here: WRITE IT IN RUST.
 func is_of(of_mesh: NavigationMesh, of_generation: int) -> bool:
 	return mesh == of_mesh and generation == of_generation and _size.y == of_mesh.get_polygon_count() \
 			and _size.x == of_mesh.get_vertices().size()
 
 
+# hot-script: rules runs once at load or setup: bake prep. Per-tick work here: WRITE IT IN RUST.
 func is_done() -> bool:
 	return _done
 

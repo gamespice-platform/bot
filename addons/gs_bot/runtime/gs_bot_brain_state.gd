@@ -161,6 +161,7 @@ var _was_alive: bool = true:
 var _rng: GSRandomStream = null
 
 
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func _roam(me: GSBotContact, world: GSBotWorld, p: GSBotProfile, now: float, dt: float, out: GSBotIntent) -> void:
 	aim._n.think_roam(self, me, world, p, now, dt, out)
 
@@ -171,6 +172,7 @@ func roam_target() -> Vector3:
 
 
 ## Turns the view [param rate] deg/s on for [param dt] seconds, the same turn per elapsed second however often the bot thinks.
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func _drift(rate: float, dt: float) -> void:
 	aim._n.think_drift(self, rate, dt)
 
@@ -201,16 +203,18 @@ func _nearest_enemy(me: GSBotContact, world: GSBotWorld) -> Vector3:
 ## The flat direction to walk toward [param goal]: along the world's route to it when the world
 ## has one ([method GSBotWorld.route]), straight at it when not. The route is asked for once per
 ## goal and walked corner by corner; gs-sim passes the corners it reaches.
-func _toward(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:
+func _toward(me: GSBotContact, world: GSBotWorld, goal: Vector3) -> Vector2:  # hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 	return aim._n.think_toward(self, me, world, goal)
 
 
 ## A bot that pushes and does not move, in any state: re-plan, hop, crouch-hop and side-step, then walk to the nearest standable point.
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func _free_if_stuck(me: GSBotContact, world: GSBotWorld, now: float, out: GSBotIntent) -> void:
 	aim._n.think_free(self, me, world, now, out)
 
 
 ## What the unstick's step asks for, into the intent.
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func _stuck_act(me: GSBotContact, world: GSBotWorld, out: GSBotIntent) -> void:
 	aim._n.think_stuck(self, me, world, out)
 
@@ -221,6 +225,7 @@ func _side_floor(me: GSBotContact, world: GSBotWorld) -> bool:
 	return aim._n.think_side_floor(self, me, world)
 
 
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func _set_move(out: GSBotIntent, world_dir: Vector2) -> void:
 	aim._n.think_set_move(self, out, world_dir)
 

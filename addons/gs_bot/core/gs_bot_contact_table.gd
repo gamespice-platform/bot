@@ -80,6 +80,7 @@ static func from_contacts(p_version: int, all: Array) -> GSBotContactTable:
 
 
 ## [member flags] of [param c].
+# hot-script: rules for tools and reports: only from_contacts in the suite. Per-tick work here: WRITE IT IN RUST.
 static func flags_of(c: GSBotContact) -> int:
 	return (ALIVE if c.alive else 0) | (GROUNDED if c.grounded else 0) | (SLIDING if c.sliding else 0) \
 		| (WALL_RUNNING if c.wall_running else 0) | (AIR_JUMP if c.air_jump_ready else 0)

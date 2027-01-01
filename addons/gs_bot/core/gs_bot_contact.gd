@@ -81,6 +81,7 @@ static func make(p_id: int, p_position: Vector3, p_team: int = 0) -> GSBotContac
 	return c
 
 
+# hot-script: hook a game may override it: gs-sim runs the stock body itself and calls this only when a game class overrides it. Per-tick work here: WRITE IT IN RUST.
 func eye() -> Vector3:
 	return position + Vector3.UP * eye_height
 

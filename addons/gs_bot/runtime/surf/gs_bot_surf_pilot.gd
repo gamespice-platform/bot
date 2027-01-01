@@ -73,6 +73,7 @@ var _drive_base: PackedInt64Array = PackedInt64Array([0, 0, 0, 0, 0, 0])
 
 ## Uses [param other]'s cache, without copying it: many bots riding one ramp share one lookup.
 ## Neither may load into it afterwards (reload makes new arrays, so the other keeps the old).
+# hot-script: rules runs once at load or setup. Per-tick work here: WRITE IT IN RUST.
 func share_cache(other: GSBotSurfPilot) -> GSBotSurfPilot:
 	entries = other.entries
 	_ride_end = other._ride_end
@@ -84,6 +85,7 @@ func share_cache(other: GSBotSurfPilot) -> GSBotSurfPilot:
 # Riding.
 
 ## Start over (a new ride): nothing held, no forecast.
+# hot-script: rules runs once at load or setup: once a ride. Per-tick work here: WRITE IT IN RUST.
 func reset() -> void:
 	_drive = null
 	_drive_asked = false
