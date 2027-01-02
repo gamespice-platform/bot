@@ -142,13 +142,6 @@ func ride(start: Variant, ride_sim: Variant, max_ticks: int, keep_every: int = 1
 
 # The future.
 
-## Runs the policy [param ticks] ahead from a copy of [param state], first holding
-## [param first] for [member check_every] ticks when it is not -1. Returns
-## `[survived: bool, score (survived) or ticks survived (fell)]`.
-func future(state: Variant, first: int, ticks: int) -> Array:
-	var survived: bool = _hooks.survives(self, state, first, ticks)
-	return [survived, _future_score]
-
 
 func describe() -> Dictionary:
 	return {"entries": size(), "tracking": tracking, "horizon": horizon, "rolling": rolling,

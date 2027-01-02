@@ -230,8 +230,6 @@ func phase_name() -> String:
 
 
 static var _native_style := GSSimBotStyleState.new()
-var _neutral: Dictionary = NEUTRAL
-var _default_table: Dictionary = DEFAULTS
 
 
 ## Follows the weapon in hand and the settings.
